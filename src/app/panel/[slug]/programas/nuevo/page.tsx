@@ -20,7 +20,7 @@ export default async function NewProgramPage({ params }: PageProps<"/panel/[slug
           <ProgramForm
             action={createProgramAction.bind(null, slug)}
             submitLabel="Crear programa"
-            redirectTo={(id: string) => `/panel/${slug}/programas/${id}`}
+            redirectPrefix={`/panel/${slug}/programas/`}
           />
         </CardContent>
       </Card>

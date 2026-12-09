@@ -20,9 +20,8 @@ export function JoinForm({ slug, programId, businessName, terms, accent }: { slu
   return (
     <ActionForm<JoinOutcome>
       action={action}
-      redirectTo={(d) => ("redirectTo" in d ? d.redirectTo : "")}
       onSuccess={(d) => {
-        if ("checkEmail" in d) setCheckEmail(true);
+        if (d.checkEmail) setCheckEmail(true);
       }}
     >
       <TextField label="Tu nombre" name="name" autoComplete="given-name" required autoFocus />

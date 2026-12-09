@@ -19,7 +19,8 @@ export async function loginAction(_: ActionResult<string> | null, form: FormData
     const ctx = await requestContext();
     const session = await loginStaff(formToObject(form), ctx);
     await setSessionCookie(STAFF_COOKIE, session.token, session.expiresAt);
-    return safeNext(form.get("next")) ?? "/panel";
+    // Redirección en el servidor: al fijar la cookie Next vuelve a renderizar la ruta actual.
+    redirect(safeNext(form.get("next")) ?? "/panel");
   });
 }
 
@@ -54,6 +55,6 @@ export async function acceptInvitationAction(_: ActionResult<string> | null, for
     const ctx = await requestContext();
     const r = await acceptInvitation(formToObject(form), ctx);
     await setSessionCookie(STAFF_COOKIE, r.token, r.expiresAt);
-    return "/panel";
+    redirect("/panel");
   });
 }

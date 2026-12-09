@@ -25,16 +25,17 @@ export function ProgramForm<T>({
   defaults = {},
   lockStamps,
   submitLabel,
-  redirectTo,
+  redirectPrefix,
 }: {
   action: FormAction<T>;
   defaults?: ProgramDefaults;
   lockStamps?: boolean;
   submitLabel: string;
-  redirectTo?: (d: T) => string;
+  /** Prefijo de redirección tras éxito: `${prefijo}${resultado}` (serializable desde el servidor). */
+  redirectPrefix?: string;
 }) {
   return (
-    <ActionForm action={action} successMessage="Programa guardado" redirectTo={redirectTo}>
+    <ActionForm action={action} successMessage="Programa guardado" redirectTo={redirectPrefix ? (d: T) => `${redirectPrefix}${String(d)}` : undefined}>
       <section className="grid gap-4 sm:grid-cols-2">
         <TextField label="Nombre del programa" name="name" defaultValue={defaults.name} placeholder="Café gratis" required />
         <TextField label="Icono del sello" name="stampIcon" defaultValue={defaults.stampIcon ?? "☕"} hint="Un emoji: ☕ ✂️ 🍦 🥐 🚗" maxLength={8} />

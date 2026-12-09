@@ -7,7 +7,7 @@ import { loginAction } from "../actions";
 
 export function LoginForm({ next }: { next?: string }) {
   return (
-    <ActionForm action={loginAction} redirectTo={(to) => to}>
+    <ActionForm action={loginAction}>
       <input type="hidden" name="next" value={next ?? ""} />
       <TextField label="Correo electrónico" name="email" type="email" autoComplete="email" required autoFocus />
       <TextField label="Contraseña" name="password" type="password" autoComplete="current-password" required />

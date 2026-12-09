@@ -1,13 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert } from "@/components/ui/misc";
 import { consumeAccessAction } from "../../../actions";
 
 export function ConsumeAccess({ token }: { token: string }) {
-  const router = useRouter();
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
@@ -20,8 +18,8 @@ export function ConsumeAccess({ token }: { token: string }) {
         onClick={() =>
           start(async () => {
             const r = await consumeAccessAction(token);
-            if (r.ok) router.replace(r.data);
-            else setError(r.error.message);
+            // En éxito la acción redirige desde el servidor.
+            if (r && !r.ok) setError(r.error.message);
           })
         }
       >

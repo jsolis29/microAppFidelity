@@ -21,7 +21,7 @@ export default async function NewBusinessPage() {
             showOwner
             submitLabel="Crear negocio"
             defaults={{ country: general.defaultCountry, timezone: general.defaultTimezone, currency: general.defaultCurrency }}
-            redirectTo={(id: string) => `/admin/negocios/${id}`}
+            redirectPrefix="/admin/negocios/"
           />
         </CardContent>
       </Card>

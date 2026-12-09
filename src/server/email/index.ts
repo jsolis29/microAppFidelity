@@ -24,6 +24,10 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
     // Solo desarrollo (env() exige SMTP_URL en producción): se muestra el texto para poder usar los enlaces.
     logger.warn({ subject: message.subject }, "SMTP_URL no configurado: correo no enviado (modo desarrollo)");
     console.info(`\n──── CORREO (desarrollo) ────\nPara: ${message.to}\nAsunto: ${message.subject}\n\n${message.text}\n─────────────────────────────\n`);
+    // Buzón local de desarrollo (lo usan también las pruebas E2E): .data/dev-mail/*.json
+    const fs = await import("node:fs/promises");
+    await fs.mkdir(".data/dev-mail", { recursive: true });
+    await fs.writeFile(`.data/dev-mail/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`, JSON.stringify({ ...message, at: new Date().toISOString() }));
     return;
   }
   transporter ??= nodemailer.createTransport(cfg.SMTP_URL);

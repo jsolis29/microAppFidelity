@@ -10,7 +10,7 @@ import { joinProgram } from "@/server/modules/cards/service";
 import { runAction } from "@/server/web/action";
 import { CUSTOMER_COOKIE, clearSessionCookie, getCustomerActor, requestContext, setSessionCookie } from "@/server/web/session";
 
-export type JoinOutcome = { redirectTo: string } | { checkEmail: true };
+export type JoinOutcome = { checkEmail: true };
 
 export async function joinProgramAction(
   slug: string,
@@ -23,9 +23,9 @@ export async function joinProgramAction(
     const r = await joinProgram(slug, programId, formToObject(form), ctx, await getCustomerActor());
     if (r.status === "SESSION_CREATED") {
       await setSessionCookie(CUSTOMER_COOKIE, r.session.token, r.session.expiresAt);
-      return { redirectTo: `/mis-tarjetas/${r.cardId}?nueva=1` };
+      redirect(`/mis-tarjetas/${r.cardId}?nueva=1`);
     }
-    if (r.status === "CARD_ISSUED") return { redirectTo: `/mis-tarjetas/${r.cardId}?nueva=1` };
+    if (r.status === "CARD_ISSUED") redirect(`/mis-tarjetas/${r.cardId}?nueva=1`);
     return { checkEmail: true as const };
   });
 }
@@ -40,7 +40,7 @@ export async function consumeAccessAction(token: string): Promise<ActionResult<s
   return runAction("customer_consume_access", async () => {
     const s = await consumeCustomerLoginLink(token, await requestContext());
     await setSessionCookie(CUSTOMER_COOKIE, s.token, s.expiresAt);
-    return "/mis-tarjetas";
+    redirect("/mis-tarjetas");
   });
 }
 

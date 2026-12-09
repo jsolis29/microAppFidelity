@@ -66,7 +66,7 @@ export async function updatePlatformSettings(
 /** Estado de integraciones (sin exponer secretos). */
 export function integrationStatus() {
   const e = process.env;
-  const apple = ["APPLE_PASS_TYPE_ID", "APPLE_TEAM_ID", "APPLE_PASS_CERT_PEM_BASE64", "APPLE_PASS_KEY_PEM_BASE64", "APPLE_WWDR_CERT_PEM_BASE64"];
+  const apple = ["WALLET_AUTH_SECRET", "APPLE_PASS_TYPE_ID", "APPLE_TEAM_ID", "APPLE_PASS_CERT_PEM_BASE64", "APPLE_PASS_KEY_PEM_BASE64", "APPLE_WWDR_CERT_PEM_BASE64"];
   const google = ["GOOGLE_WALLET_ISSUER_ID", "GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64"];
   const missing = (keys: string[]) => keys.filter((k) => !e[k]);
   return {

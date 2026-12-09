@@ -12,6 +12,14 @@ describe("Seguridad de la base de datos", () => {
     expect(rows[0]).toEqual({ rolsuper: false, rolbypassrls: false });
   });
 
+  it("el reloj de SQL (now()) y las fechas escritas desde JS coinciden (sesión en UTC)", async () => {
+    // Regresión: con la zona horaria del servidor ≠ UTC el adaptador desfasaba now() horas
+    // y el worker de wallets nunca encontraba eventos "vencidos".
+    const [row] = await prismaBase().$queryRaw<{ n: Date; tz: string }[]>`SELECT now() AS n, current_setting('TimeZone') AS tz`;
+    expect(row!.tz).toBe("UTC");
+    expect(Math.abs(row!.n.getTime() - Date.now())).toBeLessThan(60_000);
+  });
+
   it("sin contexto de tenant no se ve ninguna fila (falla cerrado)", async () => {
     await createTestBusiness();
     const count = await prismaBase().business.count();

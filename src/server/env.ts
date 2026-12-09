@@ -23,6 +23,9 @@ const schema = z.object({
   // Tareas programadas
   CRON_SECRET: optional,
 
+  /** Secreto (≥32 caracteres) para derivar los authenticationToken de los pases de Apple. */
+  WALLET_AUTH_SECRET: optional,
+
   // Apple Wallet (todas necesarias para habilitar la integración)
   APPLE_PASS_TYPE_ID: optional,
   APPLE_TEAM_ID: optional,

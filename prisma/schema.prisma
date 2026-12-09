@@ -6,6 +6,10 @@ generator client {
   provider     = "prisma-client"
   output       = "../src/generated/prisma"
   moduleFormat = "esm"
+  // Carga los include con JOIN en una sola consulta. Sin esto, Prisma lanza las relaciones en
+  // paralelo sobre la conexión de la transacción y pg avisa "client is already executing a query"
+  // (dejará de aceptarlo en pg@9). Probado en tests/integration/pg-concurrency.test.ts.
+  previewFeatures = ["relationJoins"]
 }
 
 datasource db {

@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { assertPermission, assignableRoles, can, PERMISSIONS, type MembershipInfo, type StaffActor } from "@/server/auth/rbac";
+import { AppError } from "@/server/lib/errors";
+
+const BIZ = "biz-1";
+const OTHER = "biz-2";
+
+function actor(role: MembershipInfo["role"] | null, opts: { superAdmin?: boolean; status?: MembershipInfo["businessStatus"] } = {}): StaffActor {
+  return {
+    kind: "staff",
+    userId: "u",
+    sessionId: "s",
+    email: "u@x.test",
+    name: "U",
+    platformRole: opts.superAdmin ? "SUPER_ADMIN" : "USER",
+    memberships: role
+      ? [{ membershipId: "m", businessId: BIZ, businessSlug: "b", businessName: "B", businessStatus: opts.status ?? "ACTIVE", role }]
+      : [],
+  };
+}
+
+function codeOf(fn: () => void): string | undefined {
+  try {
+    fn();
+    return undefined;
+  } catch (e) {
+    return e instanceof AppError ? e.code : "OTHER";
+  }
+}
+
+describe("matriz de permisos", () => {
+  it("el propietario tiene todos los permisos en su negocio", () => {
+    for (const p of PERMISSIONS) expect(can(actor("OWNER"), p, BIZ)).toBe(true);
+  });
+
+  it("el empleado solo opera la caja", () => {
+    const allowed = PERMISSIONS.filter((p) => can(actor("EMPLOYEE"), p, BIZ));
+    expect(allowed.sort()).toEqual(["card:read", "customer:read", "reward:redeem", "stamp:create"]);
+  });
+
+  it("el administrador no ve la auditoría", () => {
+    expect(can(actor("MANAGER"), "audit:read", BIZ)).toBe(false);
+    expect(can(actor("MANAGER"), "stamp:adjust", BIZ)).toBe(true);
+  });
+
+  it("ningún rol tiene permisos en otro negocio", () => {
+    for (const p of PERMISSIONS) expect(can(actor("OWNER"), p, OTHER)).toBe(false);
+  });
+
+  it("un negocio suspendido no puede operar", () => {
+    expect(can(actor("OWNER", { status: "SUSPENDED" }), "stamp:create", BIZ)).toBe(false);
+    expect(can(actor("EMPLOYEE", { status: "ARCHIVED" }), "reward:redeem", BIZ)).toBe(false);
+  });
+
+  it("el super admin gestiona cualquier negocio pero no sella ni canjea", () => {
+    const sa = actor(null, { superAdmin: true });
+    expect(can(sa, "program:manage", OTHER)).toBe(true);
+    expect(can(sa, "stamp:create", OTHER)).toBe(false);
+    expect(can(sa, "reward:redeem", OTHER)).toBe(false);
+  });
+});
+
+describe("assertPermission", () => {
+  it("responde NOT_FOUND sin relación con el negocio (no revela que existe)", () => {
+    expect(codeOf(() => assertPermission(actor("OWNER"), "card:read", OTHER))).toBe("NOT_FOUND");
+  });
+
+  it("responde FORBIDDEN cuando es miembro sin el permiso", () => {
+    expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "program:manage", BIZ))).toBe("FORBIDDEN");
+  });
+
+  it("no lanza con el permiso", () => {
+    expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "stamp:create", BIZ))).toBeUndefined();
+  });
+});
+
+describe("assignableRoles", () => {
+  it("nadie puede asignar un rol igual o superior al propio (salvo el super admin)", () => {
+    expect(assignableRoles("SUPER_ADMIN")).toEqual(["OWNER", "MANAGER", "EMPLOYEE"]);
+    expect(assignableRoles("OWNER")).toEqual(["MANAGER", "EMPLOYEE"]);
+    expect(assignableRoles("MANAGER")).toEqual(["EMPLOYEE"]);
+    expect(assignableRoles("EMPLOYEE")).toEqual([]);
+  });
+});

@@ -45,8 +45,13 @@ function imageUri(cfg: GoogleConfig, key: string | null) {
   return key && cfg.appUrl.startsWith("https://") ? { sourceUri: { uri: `${cfg.appUrl}/api/files/${key}` } } : undefined;
 }
 
+export const DEFAULT_LOGO_PATH = "/api/brand/wallet-logo";
+
 export function buildLoyaltyClass(cfg: GoogleConfig, s: PassSource, images: { logoKey: string | null; iconKey: string | null }) {
-  const logo = imageUri(cfg, images.iconKey ?? images.logoKey);
+  // programLogo es obligatorio para Google: si el negocio no subió imagen, se usa el logo genérico.
+  const logo =
+    imageUri(cfg, images.iconKey ?? images.logoKey) ??
+    (cfg.appUrl.startsWith("https://") ? { sourceUri: { uri: `${cfg.appUrl}${DEFAULT_LOGO_PATH}` } } : undefined);
   return {
     id: googleClassId(cfg, s.program.id),
     issuerName: s.business.name.slice(0, 20),

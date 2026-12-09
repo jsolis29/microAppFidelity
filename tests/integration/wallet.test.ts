@@ -12,8 +12,9 @@ import { resetEnvCache } from "@/server/env";
 import { joinProgram } from "@/server/modules/cards/service";
 import { addStamp } from "@/server/modules/loyalty/service";
 import { appleAuthToken, buildApplePassJson } from "@/server/wallet/apple";
-import { GoogleApiError } from "@/server/wallet/google";
+import { buildLoyaltyClass, DEFAULT_LOGO_PATH, GoogleApiError } from "@/server/wallet/google";
 import {
+  loadPassSource,
   appleLatestPass,
   appleRegisterDevice,
   appleUnregisterDevice,
@@ -91,6 +92,17 @@ afterAll(async () => {
 async function applePass() {
   return withTenant(t.business.id, (tx) => tx.walletPass.findUniqueOrThrow({ where: { cardId_platform: { cardId, platform: "APPLE" } } }));
 }
+
+describe("Google Wallet", () => {
+  it("la clase siempre lleva programLogo (obligatorio): logo genérico si el negocio no subió imagen", async () => {
+    const { source } = await withTenant(t.business.id, (tx) => loadPassSource(tx, cardId));
+    const cfg = { issuerId: "3388000000000000000", clientEmail: "x", privateKey: "y", appUrl: "https://app.example.com" };
+    const cls = buildLoyaltyClass(cfg, source, { logoKey: null, iconKey: null });
+    expect(cls.programLogo?.sourceUri.uri).toBe(`https://app.example.com${DEFAULT_LOGO_PATH}`);
+    const own = buildLoyaltyClass(cfg, source, { logoKey: null, iconKey: "b/icon.png" });
+    expect(own.programLogo?.sourceUri.uri).toBe("https://app.example.com/api/files/b/icon.png");
+  });
+});
 
 describe("Apple Wallet", () => {
   it("pass.json refleja el progreso con campos nativos (sin HTML)", () => {

@@ -43,13 +43,17 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 `docker-compose.yml` (postgres, migrate, web, worker, mailpit), CI en GitHub Actions. Ver
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
+**Pruebas con túnel**: `npm run tunnel` / `npm run tunnel:dev` exponen la app local con una URL pública de Cloudflare
+(verificado: login del propietario, enlace del QR y registro de cliente a través del túnel). Ver
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#0-pruebas-rápidas-app-local--túnel-de-cloudflare).
+
 **i18n**: interfaz en español con todos los textos en `src/i18n/es.ts` y formato de fechas y números por locale.
 
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **72/72** ✅ | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **79/79** ✅ | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |
@@ -59,7 +63,8 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
   tiempo mínimo entre sellos, máximo diario, ajustes) y matriz RBAC (NOT_FOUND vs FORBIDDEN, negocio suspendido,
   super admin sin caja), contraste de colores, opciones de país/zona horaria/moneda (Costa Rica por defecto,
   todas válidas para el esquema del negocio) un chequeo de tipos que impide pasar `encType`/`method` a `ActionForm` y la elección del botón de wallet
-  según el celular (iPhone → Apple, Android → Google, nunca un wallet sin credenciales).
+  según el celular (iPhone → Apple, Android → Google, nunca un wallet sin credenciales) y el script del túnel
+  (URL de cloudflared, conexión registrada, chequeos previos de SMTP y build).
 - **Integración** (`tests/integration`):
   - RLS: rol sin privilegios, falla cerrado y no permite escribir en otro negocio; reloj UTC.
   - Aislamiento: IDOR al sellar o canjear, búsqueda por QR ajeno, `businessId` falsificado, FKs compuestas,

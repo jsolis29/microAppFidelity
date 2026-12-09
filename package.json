@@ -81,6 +81,8 @@
     "build": "next build",
     "start": "next start",
     "test:e2e": "playwright test",
-    "worker": "tsx scripts/worker.ts"
+    "worker": "tsx scripts/worker.ts",
+    "tunnel": "tsx scripts/tunnel.ts",
+    "tunnel:dev": "tsx scripts/tunnel.ts --dev"
   }
 }

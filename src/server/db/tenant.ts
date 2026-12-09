@@ -41,3 +41,12 @@ export async function withPlatform<T>(fn: (tx: Tx) => Promise<T>, opts: TxOption
     { timeout: opts.timeout ?? 10_000, isolationLevel: opts.isolationLevel },
   );
 }
+
+/**
+ * Dentro de una transacción de withPlatform: abandona el bypass y aplica RLS del negocio
+ * para el resto de la transacción (operaciones mixtas, p. ej. alta de cliente + tarjeta).
+ */
+export async function switchToTenant(tx: Tx, businessId: string): Promise<void> {
+  if (!UUID_RE.test(businessId)) throw new Error("switchToTenant: businessId inválido");
+  await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'off', true), set_config('app.business_id', ${businessId}, true)`;
+}

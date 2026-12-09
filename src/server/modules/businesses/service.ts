@@ -1,0 +1,334 @@
+import type { Prisma } from "@/generated/prisma/client";
+import { assertPermission, assertSuperAdmin, type StaffActor } from "@/server/auth/rbac";
+import { withPlatform, withTenant } from "@/server/db/tenant";
+import { audit } from "@/server/lib/audit";
+import { isUniqueViolation } from "@/server/lib/db-errors";
+import { AppError, errors } from "@/server/lib/errors";
+import type { RequestContext } from "@/server/lib/request-context";
+import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
+import { getPlatformSettings } from "@/server/modules/platform/service";
+import { createInvitationTx, sendInvitationEmail } from "@/server/modules/staff/service";
+import { deleteStoredFile, storeImage, type ImageKind } from "@/server/storage";
+import {
+  businessListQuerySchema,
+  createBusinessSchema,
+  purgeBusinessSchema,
+  slugify,
+  statusChangeSchema,
+  updateBusinessSchema,
+} from "./schemas";
+
+const SLUG_TAKEN = () => new AppError("CONFLICT", "Ese identificador público ya está en uso.", { slug: ["Ya está en uso."] });
+
+/** Campos visibles en la página pública del negocio. */
+export const PUBLIC_BUSINESS_SELECT = {
+  id: true,
+  slug: true,
+  name: true,
+  description: true,
+  category: true,
+  primaryColor: true,
+  secondaryColor: true,
+  logoKey: true,
+  iconKey: true,
+  status: true,
+  timezone: true,
+  address: true,
+  phone: true,
+  email: true,
+} satisfies Prisma.BusinessSelect;
+
+// ───────────────────────── Super admin ─────────────────────────
+
+export async function createBusiness(actor: StaffActor, input: unknown, ctx: RequestContext) {
+  assertSuperAdmin(actor);
+  const data = parseInput(createBusinessSchema, input);
+  const { ownerEmail, ownerName: _ownerName, slug: requestedSlug, ...profile } = data;
+
+  const result = await withPlatform(async (tx) => {
+    let slug = requestedSlug ?? slugify(profile.name);
+    if (!requestedSlug) {
+      // Slug automático: añade sufijo si ya existe.
+      for (let i = 2; await tx.business.findUnique({ where: { slug }, select: { id: true } }); i++) {
+        slug = `${slugify(profile.name).slice(0, 45)}-${i}`;
+      }
+    }
+    if (slug.length < 3) slug = `${slug}-negocio`;
+    const business = await tx.business.create({ data: { ...profile, slug } });
+    await tx.businessSettings.create({ data: { businessId: business.id } });
+    const inv = await createInvitationTx(tx, {
+      businessId: business.id,
+      businessName: business.name,
+      email: ownerEmail,
+      role: "OWNER",
+      invitedById: actor.userId,
+    });
+    await audit(tx, actor, {
+      businessId: null,
+      action: "business.created",
+      entityType: "business",
+      entityId: business.id,
+      metadata: { slug: business.slug, name: business.name },
+      ip: ctx.ip,
+    });
+    return { business, token: inv.token };
+  }).catch((err) => {
+    if (isUniqueViolation(err, "slug")) throw SLUG_TAKEN();
+    throw err;
+  });
+
+  await sendInvitationEmail(ownerEmail, result.business.name, "OWNER", result.token);
+  return result.business;
+}
+
+export async function listBusinesses(actor: StaffActor, query: unknown) {
+  assertSuperAdmin(actor);
+  const q = parseInput(businessListQuerySchema, query);
+  const where: Prisma.BusinessWhereInput = {
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.category ? { category: q.category } : {}),
+    ...(q.q
+      ? {
+          OR: [
+            { name: { contains: q.q, mode: "insensitive" } },
+            { slug: { contains: q.q.toLowerCase() } },
+            { email: { contains: q.q, mode: "insensitive" } },
+          ],
+        }
+      : {}),
+  };
+  const orderBy: Prisma.BusinessOrderByWithRelationInput =
+    q.sort === "name_asc" ? { name: "asc" } : { createdAt: q.sort === "created_asc" ? "asc" : "desc" };
+
+  return withPlatform(async (tx) => {
+    const [items, total] = await Promise.all([
+      tx.business.findMany({
+        where,
+        orderBy,
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        include: {
+          memberships: { where: { role: "OWNER", status: "ACTIVE" }, include: { user: { select: { name: true, email: true } } } },
+          _count: { select: { cards: true, customerProfiles: true } },
+        },
+      }),
+      tx.business.count({ where }),
+    ]);
+    return toPage(items, total, q.page, q.pageSize);
+  });
+}
+
+export async function getBusinessForAdmin(actor: StaffActor, businessId: string) {
+  assertSuperAdmin(actor);
+  const id = parseInput(uuidSchema, businessId);
+  return withPlatform(async (tx) => {
+    const business = await tx.business.findUnique({
+      where: { id },
+      include: {
+        settings: true,
+        memberships: {
+          include: { user: { select: { id: true, name: true, email: true, status: true } } },
+          orderBy: { createdAt: "asc" },
+        },
+        invitations: {
+          where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+          select: { id: true, email: true, role: true, expiresAt: true },
+        },
+        _count: { select: { programs: true, cards: true, customerProfiles: true, stampTransactions: true } },
+      },
+    });
+    if (!business) throw errors.notFound("El negocio");
+    return business;
+  });
+}
+
+const STATUS_ACTIONS = {
+  SUSPENDED: { from: ["ACTIVE"], action: "business.suspended" },
+  ACTIVE: { from: ["SUSPENDED", "ARCHIVED"], action: "business.reactivated" },
+  ARCHIVED: { from: ["ACTIVE", "SUSPENDED"], action: "business.archived" },
+} as const;
+
+export async function setBusinessStatus(
+  actor: StaffActor,
+  businessId: string,
+  status: keyof typeof STATUS_ACTIONS,
+  input: unknown,
+  ctx: RequestContext,
+) {
+  assertSuperAdmin(actor);
+  const id = parseInput(uuidSchema, businessId);
+  const { reason } = parseInput(statusChangeSchema, input);
+  const rule = STATUS_ACTIONS[status];
+  await withPlatform(async (tx) => {
+    const current = await tx.business.findUnique({ where: { id }, select: { status: true } });
+    if (!current) throw errors.notFound("El negocio");
+    if (!(rule.from as readonly string[]).includes(current.status)) {
+      throw errors.precondition("El negocio no está en un estado que permita esta acción.");
+    }
+    await tx.business.update({
+      where: { id },
+      data: {
+        status,
+        statusReason: status === "ACTIVE" ? null : (reason ?? null),
+        archivedAt: status === "ARCHIVED" ? new Date() : status === "ACTIVE" ? null : undefined,
+      },
+    });
+    await audit(tx, actor, {
+      businessId: null,
+      action: rule.action,
+      entityType: "business",
+      entityId: id,
+      metadata: { from: current.status, to: status, reason: reason ?? null },
+      ip: ctx.ip,
+    });
+  });
+}
+
+/**
+ * Eliminación definitiva según la política de retención: solo negocios ARCHIVADOS
+ * durante al menos `retentionDays` (configuración global) y confirmando el slug.
+ */
+export async function purgeBusiness(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
+  assertSuperAdmin(actor);
+  const id = parseInput(uuidSchema, businessId);
+  const { confirmSlug } = parseInput(purgeBusinessSchema, input);
+  const { security } = await getPlatformSettings();
+
+  const files = await withPlatform(async (tx) => {
+    const b = await tx.business.findUnique({ where: { id }, select: { slug: true, name: true, status: true, archivedAt: true, logoKey: true, iconKey: true } });
+    if (!b) throw errors.notFound("El negocio");
+    if (b.slug !== confirmSlug) throw new AppError("VALIDATION", "El identificador no coincide.", { confirmSlug: ["No coincide."] });
+    if (b.status !== "ARCHIVED" || !b.archivedAt) throw errors.precondition("Primero archiva el negocio.");
+    const minDate = new Date(Date.now() - security.retentionDaysBeforePurge * 86_400_000);
+    if (b.archivedAt > minDate) {
+      throw errors.precondition(`La política de retención exige ${security.retentionDaysBeforePurge} días archivado antes de eliminar.`);
+    }
+    const programImages = await tx.loyaltyProgram.findMany({ where: { businessId: id }, select: { imageKey: true } });
+    // Las tarjetas referencian programas con RESTRICT: se eliminan primero los datos dependientes.
+    await tx.stampTransaction.deleteMany({ where: { businessId: id } });
+    await tx.reward.deleteMany({ where: { businessId: id } });
+    await tx.loyaltyCard.deleteMany({ where: { businessId: id } });
+    await tx.business.delete({ where: { id } });
+    await audit(tx, actor, {
+      businessId: null,
+      action: "business.purged",
+      entityType: "business",
+      entityId: id,
+      metadata: { slug: b.slug, name: b.name },
+      ip: ctx.ip,
+    });
+    return [b.logoKey, b.iconKey, ...programImages.map((p) => p.imageKey)];
+  });
+  await Promise.all(files.map((k) => deleteStoredFile(k)));
+}
+
+// ───────────────────────── Negocio (tenant) ─────────────────────────
+
+export async function getBusinessProfile(actor: StaffActor, businessId: string) {
+  assertPermission(actor, "card:read", businessId);
+  return withTenant(businessId, async (tx) => {
+    const b = await tx.business.findUnique({ where: { id: businessId }, include: { settings: true } });
+    if (!b) throw errors.notFound("El negocio");
+    return b;
+  });
+}
+
+export async function updateBusiness(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
+  assertPermission(actor, "business:update", businessId);
+  const data = parseInput(updateBusinessSchema, input);
+  const { slug, ...profile } = data;
+  const canChangeSlug = actor.platformRole === "SUPER_ADMIN";
+
+  return withTenant(businessId, async (tx) => {
+    const before = await tx.business.findUnique({ where: { id: businessId } });
+    if (!before) throw errors.notFound("El negocio");
+    const updated = await tx.business.update({
+      where: { id: businessId },
+      data: { ...profile, ...(canChangeSlug && slug ? { slug } : {}) },
+    });
+    const changed = Object.keys(profile).filter(
+      (k) => (before as Record<string, unknown>)[k] !== (updated as Record<string, unknown>)[k],
+    );
+    if (canChangeSlug && slug && slug !== before.slug) changed.push("slug");
+    await audit(tx, actor, {
+      businessId,
+      action: "business.updated",
+      entityType: "business",
+      entityId: businessId,
+      metadata: { fields: changed },
+      ip: ctx.ip,
+    });
+    return updated;
+  }).catch((err) => {
+    if (isUniqueViolation(err, "slug")) throw SLUG_TAKEN();
+    throw err;
+  });
+}
+
+export async function updateBusinessSettings(
+  actor: StaffActor,
+  businessId: string,
+  input: { stampCooldownSeconds: unknown },
+  ctx: RequestContext,
+) {
+  assertPermission(actor, "business:update", businessId);
+  const seconds = Number(input.stampCooldownSeconds);
+  if (!Number.isInteger(seconds) || seconds < 0 || seconds > 86_400) {
+    throw new AppError("VALIDATION", "Valor inválido.", { stampCooldownSeconds: ["Entre 0 y 86400 segundos."] });
+  }
+  await withTenant(businessId, async (tx) => {
+    await tx.businessSettings.upsert({
+      where: { businessId },
+      create: { businessId, stampCooldownSeconds: seconds },
+      update: { stampCooldownSeconds: seconds },
+    });
+    await audit(tx, actor, {
+      businessId,
+      action: "business.settings_updated",
+      entityType: "business",
+      entityId: businessId,
+      metadata: { stampCooldownSeconds: seconds },
+      ip: ctx.ip,
+    });
+  });
+}
+
+export async function uploadBusinessImage(
+  actor: StaffActor,
+  businessId: string,
+  kind: Extract<ImageKind, "logo" | "icon">,
+  file: File,
+  ctx: RequestContext,
+) {
+  assertPermission(actor, "business:update", businessId);
+  const key = await storeImage(file, businessId, kind);
+  const field = kind === "logo" ? "logoKey" : "iconKey";
+  const previous = await withTenant(businessId, async (tx) => {
+    const before = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { logoKey: true, iconKey: true } });
+    await tx.business.update({ where: { id: businessId }, data: { [field]: key } });
+    await audit(tx, actor, { businessId, action: `business.${kind}_updated`, entityType: "business", entityId: businessId, ip: ctx.ip });
+    return before[field];
+  }).catch(async (err) => {
+    await deleteStoredFile(key);
+    throw err;
+  });
+  await deleteStoredFile(previous);
+  return key;
+}
+
+// ───────────────────────── Público ─────────────────────────
+
+/** Negocio ACTIVO por slug, solo con campos públicos. */
+export async function getPublicBusinessBySlug(slug: string) {
+  if (!/^[a-z0-9-]{3,60}$/.test(slug)) return null;
+  return withPlatform((tx) =>
+    tx.business.findFirst({ where: { slug, status: "ACTIVE" }, select: PUBLIC_BUSINESS_SELECT }),
+  );
+}
+
+/** Para servir pases/tarjetas: datos de marca de un negocio por id (cualquier estado). */
+export async function getBusinessBranding(businessId: string) {
+  return withTenant(businessId, (tx) =>
+    tx.business.findUniqueOrThrow({ where: { id: businessId }, select: PUBLIC_BUSINESS_SELECT }),
+  );
+}

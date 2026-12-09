@@ -11,7 +11,7 @@ export const SESSION_TTL_MS: Record<SessionKind, number> = {
 const TOUCH_INTERVAL_MS = 15 * 60 * 1000;
 
 export async function createSession(
-  input: { kind: "STAFF"; userId: string } | { kind: "CUSTOMER"; customerId: string },
+  input: { kind: "STAFF"; userId: string } | { kind: "CUSTOMER"; customerId: string; verified: boolean },
   userAgent?: string | null,
 ): Promise<{ token: string; expiresAt: Date }> {
   const token = generateToken();
@@ -20,6 +20,7 @@ export async function createSession(
     data: {
       tokenHash: hashToken(token),
       kind: input.kind,
+      verified: input.kind === "STAFF" ? true : input.verified,
       userId: input.kind === "STAFF" ? input.userId : null,
       customerId: input.kind === "CUSTOMER" ? input.customerId : null,
       expiresAt,
@@ -31,6 +32,13 @@ export async function createSession(
 
 export async function deleteSession(token: string): Promise<void> {
   await prismaBase().session.deleteMany({ where: { tokenHash: hashToken(token) } });
+}
+
+/** Revoca las sesiones de cliente sin verificar (alguien demostró poseer el correo). */
+export async function revokeUnverifiedCustomerSessions(customerId: string, exceptSessionId?: string): Promise<void> {
+  await prismaBase().session.deleteMany({
+    where: { customerId, verified: false, ...(exceptSessionId ? { id: { not: exceptSessionId } } : {}) },
+  });
 }
 
 export async function deleteAllUserSessions(userId: string): Promise<void> {

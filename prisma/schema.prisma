@@ -143,6 +143,9 @@ model Session {
   id         String      @id @default(uuid(7)) @db.Uuid
   tokenHash  String      @unique @map("token_hash")
   kind       SessionKind
+  /// Sesiones de cliente creadas en el alta sin verificar el correo. Se revocan si alguien
+  /// demuestra la posesión del correo o vuelve a registrarse con él desde otro dispositivo.
+  verified   Boolean     @default(true)
   userId     String?     @map("user_id") @db.Uuid
   customerId String?     @map("customer_id") @db.Uuid
   expiresAt  DateTime    @map("expires_at") @db.Timestamptz(3)
@@ -351,9 +354,11 @@ model LoyaltyProgram {
 /// Identidad global mínima del cliente (solo correo). Los datos por negocio están en
 /// CustomerBusinessProfile; un negocio nunca ve perfiles de otros negocios.
 model Customer {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  email     String   @unique
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id              String    @id @default(uuid(7)) @db.Uuid
+  email           String    @unique
+  /// Se fija al usar un enlace mágico (prueba de posesión del correo).
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
 
   profiles   CustomerBusinessProfile[]
   sessions   Session[]

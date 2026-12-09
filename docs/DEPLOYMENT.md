@@ -11,6 +11,30 @@ SelloClub es un monolito modular con dos procesos del mismo código:
 Alternativa sin worker permanente: un cron externo cada minuto con
 `POST /api/cron/wallet-sync` y `Authorization: Bearer $CRON_SECRET`.
 
+## 0. Pruebas rápidas: app local + túnel de Cloudflare
+
+Para mostrar la app o probar el QR desde celulares sin desplegar nada. Expone tu PC con una URL
+`https://….trycloudflare.com` (túnel rápido, sin cuenta de Cloudflare).
+
+1. Instala cloudflared una vez: `winget install --id Cloudflare.cloudflared` (macOS: `brew install cloudflared`).
+2. Base de datos en marcha: `npm run db:start` (en otra terminal) y, la primera vez, `npm run db:migrate` y `npm run db:seed`.
+3. Detén `npm run dev` si está corriendo (usa el mismo puerto) y ejecuta uno de:
+   - `npm run tunnel:dev`: modo desarrollo. No requiere SMTP; los correos (invitaciones, enlaces de acceso)
+     se muestran en la terminal.
+   - `npm run tunnel`: modo producción, más rápido. Requiere `npm run build` y `SMTP_URL` en `.env`.
+4. Espera el recuadro "SelloClub en internet" (alrededor de un minuto) y comparte esa URL.
+
+El script ([scripts/tunnel.ts](../scripts/tunnel.ts)) abre el túnel, toma la URL y arranca Next con
+`APP_URL` igual a esa URL, para que los QR, las invitaciones y los enlaces apunten a la dirección pública.
+
+Limitaciones:
+- **La URL cambia cada vez** que reinicias el comando: los QR impresos dejan de servir. Para una URL fija
+  hace falta un dominio propio en Cloudflare y un túnel con nombre (`cloudflared tunnel create`).
+- Funciona solo mientras la terminal y la PC estén encendidas.
+- Cierra con **Ctrl+C**: cerrar la ventana de golpe puede dejar `cloudflared` o Next corriendo.
+- Wallets: siguen sin credenciales (ver [WALLETS.md](WALLETS.md)). Con ellas, Apple aceptaría la URL HTTPS del túnel,
+  pero cambiaría en cada reinicio y los pases ya instalados dejarían de actualizarse.
+
 ## 1. Base de datos (PostgreSQL ≥ 16; probado con 18)
 
 **Requisito de seguridad:** la app debe conectarse con un rol **sin `SUPERUSER` ni `BYPASSRLS`**.

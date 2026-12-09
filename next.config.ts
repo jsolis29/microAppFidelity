@@ -3,6 +3,8 @@ import type { NextConfig } from "next";
 const nextConfig: NextConfig = {
   output: "standalone",
   poweredByHeader: false,
+  // `npm run tunnel:dev`: permite cargar los recursos de desarrollo desde la URL del túnel de Cloudflare.
+  allowedDevOrigins: ["*.trycloudflare.com"],
   // Paquetes nativos / con binarios: se cargan desde node_modules en el servidor.
   serverExternalPackages: ["@node-rs/argon2", "sharp", "pino", "passkit-generator", "pg", "embedded-postgres"],
   experimental: {

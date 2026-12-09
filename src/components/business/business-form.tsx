@@ -1,0 +1,70 @@
+"use client";
+
+import { ActionForm, SubmitButton, type FormAction } from "@/components/ui/action-form";
+import { ColorField, SelectField, TextAreaField, TextField } from "@/components/ui/form-fields";
+import { es } from "@/i18n/es";
+
+export interface BusinessDefaults {
+  name?: string;
+  legalName?: string | null;
+  slug?: string;
+  description?: string | null;
+  category?: string;
+  email?: string | null;
+  phone?: string | null;
+  address?: string | null;
+  country?: string;
+  timezone?: string;
+  currency?: string;
+  primaryColor?: string;
+  secondaryColor?: string;
+}
+
+const categoryOptions = Object.entries(es.enums.category).map(([value, label]) => ({ value, label }));
+
+export function BusinessForm<T>({
+  action,
+  defaults = {},
+  showSlug,
+  showOwner,
+  submitLabel = "Guardar cambios",
+  redirectTo,
+}: {
+  action: FormAction<T>;
+  defaults?: BusinessDefaults;
+  showSlug?: boolean;
+  showOwner?: boolean;
+  submitLabel?: string;
+  redirectTo?: (d: T) => string;
+}) {
+  return (
+    <ActionForm action={action} successMessage="Cambios guardados" redirectTo={redirectTo}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <TextField label="Nombre comercial" name="name" defaultValue={defaults.name} required />
+        <TextField label="Nombre legal (opcional)" name="legalName" defaultValue={defaults.legalName ?? ""} />
+        {showSlug ? (
+          <TextField label="Identificador público (slug)" name="slug" defaultValue={defaults.slug} hint="Aparece en la URL pública: /n/tu-negocio. Vacío = automático." />
+        ) : null}
+        <SelectField label="Categoría" name="category" defaultValue={defaults.category ?? "CAFE"} options={categoryOptions} />
+        <TextAreaField className="sm:col-span-2" label="Descripción" name="description" defaultValue={defaults.description ?? ""} />
+        <TextField label="Correo de contacto" name="email" type="email" defaultValue={defaults.email ?? ""} />
+        <TextField label="Teléfono" name="phone" type="tel" defaultValue={defaults.phone ?? ""} />
+        <TextField className="sm:col-span-2" label="Dirección" name="address" defaultValue={defaults.address ?? ""} />
+        <TextField label="País (ISO, 2 letras)" name="country" defaultValue={defaults.country ?? "CO"} maxLength={2} required />
+        <TextField label="Zona horaria" name="timezone" defaultValue={defaults.timezone ?? "America/Bogota"} hint="Ej.: America/Bogota, America/Mexico_City" required />
+        <TextField label="Moneda (ISO, 3 letras)" name="currency" defaultValue={defaults.currency ?? "COP"} maxLength={3} required />
+        <div />
+        <ColorField label="Color principal" name="primaryColor" defaultValue={defaults.primaryColor ?? "#18181B"} />
+        <ColorField label="Color secundario" name="secondaryColor" defaultValue={defaults.secondaryColor ?? "#F59E0B"} />
+      </div>
+      {showOwner ? (
+        <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+          <TextField label="Correo del propietario" name="ownerEmail" type="email" hint="Recibirá una invitación para activar su acceso." required />
+        </div>
+      ) : null}
+      <div className="flex justify-end">
+        <SubmitButton>{submitLabel}</SubmitButton>
+      </div>
+    </ActionForm>
+  );
+}

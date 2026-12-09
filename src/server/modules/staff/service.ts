@@ -91,6 +91,7 @@ export async function inviteStaff(actor: StaffActor, businessId: string, input: 
       where: { businessId, status: "ACTIVE", user: { email: data.email } },
     });
     if (existing) throw errors.conflict("Esa persona ya forma parte del equipo.");
+    if (data.role === "OWNER") await assertNoActiveOwner(tx, businessId);
     const inv = await createInvitationTx(tx, {
       businessId,
       businessName: business.name,
@@ -122,6 +123,11 @@ export async function revokeInvitation(actor: StaffActor, businessId: string, in
     if (r.count === 0) throw errors.notFound("La invitación");
     await audit(tx, actor, { businessId, action: "staff.invitation_revoked", entityType: "invitation", entityId: id, ip: ctx.ip });
   });
+}
+
+async function assertNoActiveOwner(tx: Tx, businessId: string) {
+  const owner = await tx.businessMembership.findFirst({ where: { businessId, role: "OWNER", status: "ACTIVE" }, select: { id: true } });
+  if (owner) throw errors.conflict("El negocio ya tiene un propietario activo.");
 }
 
 async function loadManageableMember(tx: Tx, actor: StaffActor, businessId: string, membershipId: string) {
@@ -163,6 +169,7 @@ export async function changeMemberRole(
   if (!assignableRoles(actorRoleIn(actor, businessId)).includes(newRole)) throw errors.forbidden();
   await withTenant(businessId, async (tx) => {
     const member = await loadManageableMember(tx, actor, businessId, id);
+    if (newRole === "OWNER") await assertNoActiveOwner(tx, businessId);
     await tx.businessMembership.update({ where: { id }, data: { role: newRole, status: "ACTIVE", revokedAt: null } });
     await audit(tx, actor, {
       businessId,

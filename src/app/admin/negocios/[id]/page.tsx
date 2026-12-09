@@ -1,0 +1,123 @@
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { ImageUpload } from "@/app/panel/[slug]/configuracion/image-upload";
+import { BusinessForm } from "@/components/business/business-form";
+import { StatusBadge } from "@/components/ui/badge";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ConfirmAction } from "@/components/ui/confirm";
+import { Input, Label } from "@/components/ui/input";
+import { PageHeader, StatCard } from "@/components/ui/misc";
+import { formatDate, formatDateTime, t } from "@/i18n";
+import { AppError } from "@/server/lib/errors";
+import { getBusinessForAdmin } from "@/server/modules/businesses/service";
+import { getPlatformSettings } from "@/server/modules/platform/service";
+import { publicFileUrl } from "@/server/storage";
+import { requireSuperAdmin } from "@/server/web/session";
+import { purgeBusinessAction, setBusinessStatusAction, updateBusinessAdminAction, uploadBusinessImageAdminAction } from "../../actions";
+import { InviteOwner } from "./invite-owner";
+
+export const metadata = { title: "Negocio" };
+
+export default async function AdminBusinessPage({ params }: PageProps<"/admin/negocios/[id]">) {
+  const actor = await requireSuperAdmin();
+  const { id } = await params;
+  const b = await getBusinessForAdmin(actor, id).catch((e) => {
+    if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
+    throw e;
+  });
+  const { security } = await getPlatformSettings();
+  const owner = b.memberships.find((m) => m.role === "OWNER" && m.status === "ACTIVE");
+  const reason = <div className="grid gap-1.5"><Label htmlFor="reason">Motivo (opcional)</Label><Input id="reason" name="reason" maxLength={300} /></div>;
+
+  return (
+    <div className="grid gap-6">
+      <PageHeader
+        title={b.name}
+        description={`/${b.slug} · ID ${b.id} · creado ${formatDate(b.createdAt)}`}
+        actions={
+          <>
+            <StatusBadge status={b.status} label={t.enums.businessStatus[b.status]} />
+            <Link href={`/panel/${b.slug}`} className="text-sm underline">Abrir panel</Link>
+            {b.status === "ACTIVE" ? <Link href={`/n/${b.slug}`} className="text-sm underline" target="_blank">Página pública</Link> : null}
+          </>
+        }
+      />
+      {b.statusReason ? <p className="text-sm text-muted-foreground">Motivo del estado: {b.statusReason}</p> : null}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Programas" value={b._count.programs} />
+        <StatCard label="Clientes" value={b._count.customerProfiles} />
+        <StatCard label="Tarjetas" value={b._count.cards} />
+        <StatCard label="Movimientos de sellos" value={b._count.stampTransactions} />
+      </div>
+
+      <Card>
+        <CardHeader><CardTitle>Equipo y propietario</CardTitle></CardHeader>
+        <CardContent className="grid gap-3 text-sm">
+          <ul className="divide-y">
+            {b.memberships.map((m) => (
+              <li key={m.id} className="flex flex-wrap justify-between gap-2 py-2">
+                <span>{m.user.name} · {m.user.email}</span>
+                <span className="text-muted-foreground">{t.enums.role[m.role]} · {m.status === "ACTIVE" ? "activo" : "revocado"}</span>
+              </li>
+            ))}
+            {b.invitations.map((i) => (
+              <li key={i.id} className="flex flex-wrap justify-between gap-2 py-2 text-muted-foreground">
+                <span>{i.email} (invitación pendiente)</span>
+                <span>{t.enums.role[i.role]} · vence {formatDateTime(i.expiresAt)}</span>
+              </li>
+            ))}
+          </ul>
+          {!owner ? <InviteOwner businessId={b.id} /> : null}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Marca</CardTitle></CardHeader>
+        <CardContent className="grid gap-6 sm:grid-cols-2">
+          <div><p className="mb-2 text-sm font-medium">Logo</p><ImageUpload action={uploadBusinessImageAdminAction.bind(null, b.id, "logo")} currentUrl={publicFileUrl(b.logoKey)} label="Subir logo" /></div>
+          <div><p className="mb-2 text-sm font-medium">Icono</p><ImageUpload action={uploadBusinessImageAdminAction.bind(null, b.id, "icon")} currentUrl={publicFileUrl(b.iconKey)} label="Subir icono" square /></div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader><CardTitle>Información</CardTitle></CardHeader>
+        <CardContent><BusinessForm action={updateBusinessAdminAction.bind(null, b.id)} defaults={b} showSlug /></CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Estado del negocio</CardTitle>
+          <CardDescription>Suspender bloquea las operaciones del negocio y su página pública. Archivar lo retira; tras {security.retentionDaysBeforePurge} días archivado puede eliminarse definitivamente.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          {b.status === "ACTIVE" ? (
+            <ConfirmAction action={setBusinessStatusAction.bind(null, b.id, "SUSPENDED")} title="¿Suspender el negocio?" description="El equipo no podrá operar y la página pública dejará de estar disponible." confirmLabel="Suspender" successMessage="Negocio suspendido" extra={reason} danger>
+              Suspender
+            </ConfirmAction>
+          ) : (
+            <ConfirmAction action={setBusinessStatusAction.bind(null, b.id, "ACTIVE")} title="¿Reactivar el negocio?" description="Volverá a operar con normalidad." confirmLabel="Reactivar" successMessage="Negocio reactivado">
+              Reactivar
+            </ConfirmAction>
+          )}
+          {b.status !== "ARCHIVED" ? (
+            <ConfirmAction action={setBusinessStatusAction.bind(null, b.id, "ARCHIVED")} title="¿Archivar el negocio?" description="Se retira de la plataforma conservando sus datos." confirmLabel="Archivar" successMessage="Negocio archivado" extra={reason} danger>
+              Archivar
+            </ConfirmAction>
+          ) : (
+            <ConfirmAction
+              action={purgeBusinessAction.bind(null, b.id)}
+              title="Eliminar definitivamente"
+              description={`Se borrarán todos los datos del negocio (clientes, tarjetas, historial). Archivado desde ${formatDate(b.archivedAt)}. Escribe el slug para confirmar.`}
+              confirmLabel="Eliminar para siempre"
+              successMessage="Negocio eliminado"
+              extra={<div className="grid gap-1.5"><Label htmlFor="confirmSlug">Escribe «{b.slug}»</Label><Input id="confirmSlug" name="confirmSlug" autoComplete="off" /></div>}
+              danger
+            >
+              Eliminar definitivamente
+            </ConfirmAction>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

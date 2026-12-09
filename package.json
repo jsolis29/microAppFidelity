@@ -67,7 +67,7 @@
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint .",
     "db:start": "tsx scripts/dev-db.ts",
     "db:migrate": "prisma migrate deploy",

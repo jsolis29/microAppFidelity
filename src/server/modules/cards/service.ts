@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { generateCardCode } from "@/server/auth/crypto";
 import { assertPermission, type CustomerActor, type StaffActor } from "@/server/auth/rbac";
@@ -302,4 +303,40 @@ export async function anonymizeCustomer(actor: StaffActor, businessId: string, p
 
 export function assertCardCodeShape(code: string | null): asserts code is string {
   if (!code) throw new AppError("VALIDATION", "Código de tarjeta inválido.");
+}
+
+const cardListSchema = customerListSchema.pick({ page: true, pageSize: true, q: true }).extend({
+  status: z.enum(["ACTIVE", "COMPLETED", "EXPIRED", "REVOKED"]).optional(),
+  programId: uuidSchema.optional(),
+});
+
+export async function listCards(actor: StaffActor, businessId: string, query: unknown) {
+  assertPermission(actor, "card:read", businessId);
+  const q = parseInput(cardListSchema, query);
+  const where: Prisma.LoyaltyCardWhereInput = {
+    businessId,
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.programId ? { programId: q.programId } : {}),
+    ...(q.q
+      ? { OR: [{ publicCode: { startsWith: q.q.toUpperCase().replace(/\s/g, "") } }, { profile: { displayName: { contains: q.q, mode: "insensitive" } } }] }
+      : {}),
+  };
+  return withTenant(businessId, async (tx) => {
+    const [items, total, programs] = await Promise.all([
+      tx.loyaltyCard.findMany({
+        where,
+        orderBy: { updatedAt: "desc" },
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        include: {
+          program: { select: { name: true, stampsRequired: true, stampIcon: true } },
+          profile: { select: { id: true, displayName: true } },
+          rewards: { where: { status: "AVAILABLE" }, select: { id: true } },
+        },
+      }),
+      tx.loyaltyCard.count({ where }),
+      tx.loyaltyProgram.findMany({ where: { businessId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    ]);
+    return { ...toPage(items, total, q.page, q.pageSize), programs };
+  });
 }

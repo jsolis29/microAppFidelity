@@ -141,6 +141,10 @@ export async function acceptInvitation(input: unknown, ctx: RequestContext) {
       });
     }
 
+    if (inv.role === "OWNER") {
+      const owner = await tx.businessMembership.findFirst({ where: { businessId: inv.businessId, role: "OWNER", status: "ACTIVE", userId: { not: user.id } } });
+      if (owner) throw errors.conflict("El negocio ya tiene un propietario activo.");
+    }
     const existing = await tx.businessMembership.findUnique({
       where: { businessId_userId: { businessId: inv.businessId, userId: user.id } },
     });

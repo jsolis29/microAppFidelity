@@ -1,0 +1,21 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getStaffActor } from "@/server/web/session";
+import { LoginForm } from "./login-form";
+
+export const metadata = { title: "Entrar" };
+
+export default async function LoginPage({ searchParams }: PageProps<"/entrar">) {
+  if (await getStaffActor()) redirect("/panel");
+  const { next } = await searchParams;
+  return (
+    <>
+      <h1 className="text-lg font-semibold">Acceso para negocios</h1>
+      <p className="mb-5 mt-1 text-sm text-muted-foreground">Propietarios, administradores y empleados.</p>
+      <LoginForm next={typeof next === "string" ? next : undefined} />
+      <p className="mt-6 border-t pt-4 text-center text-xs text-muted-foreground">
+        ¿Eres cliente? <Link href="/mis-tarjetas" className="underline">Ver mis tarjetas</Link>
+      </p>
+    </>
+  );
+}

@@ -110,6 +110,7 @@ export function assertSuperAdmin(actor: StaffActor): void {
 export function assignableRoles(role: MembershipRole | "SUPER_ADMIN"): MembershipRole[] {
   switch (role) {
     case "SUPER_ADMIN":
+      return ["OWNER", "MANAGER", "EMPLOYEE"];
     case "OWNER":
       return ["MANAGER", "EMPLOYEE"];
     case "MANAGER":

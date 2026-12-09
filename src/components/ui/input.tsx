@@ -1,0 +1,62 @@
+import * as React from "react";
+import { cn } from "@/lib/utils";
+
+const base =
+  "w-full rounded-md border border-input bg-white px-3 text-sm shadow-xs placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-danger";
+
+export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
+  return <input className={cn(base, "h-10", className)} {...props} />;
+}
+
+export function Textarea({ className, ...props }: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
+  return <textarea className={cn(base, "min-h-24 py-2", className)} {...props} />;
+}
+
+export function Select({ className, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  return <select className={cn(base, "h-10 pr-8", className)} {...props} />;
+}
+
+export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
+  return <label className={cn("text-sm font-medium leading-none", className)} {...props} />;
+}
+
+/** Campo con etiqueta, ayuda y errores accesibles (aria-describedby). */
+export function Field({
+  label,
+  name,
+  errors,
+  hint,
+  children,
+  className,
+}: {
+  label: string;
+  name: string;
+  errors?: string[];
+  hint?: string;
+  children: React.ReactElement<{ id?: string; name?: string; "aria-invalid"?: boolean; "aria-describedby"?: string }>;
+  className?: string;
+}) {
+  const id = `f-${name}`;
+  const describedBy = errors?.length ? `${id}-error` : hint ? `${id}-hint` : undefined;
+  const control = React.cloneElement(children, {
+    id,
+    name,
+    "aria-invalid": errors?.length ? true : undefined,
+    "aria-describedby": describedBy,
+  });
+  return (
+    <div className={cn("grid gap-1.5", className)}>
+      <Label htmlFor={id}>{label}</Label>
+      {control}
+      {errors?.length ? (
+        <p id={`${id}-error`} className="text-xs text-danger">
+          {errors[0]}
+        </p>
+      ) : hint ? (
+        <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+          {hint}
+        </p>
+      ) : null}
+    </div>
+  );
+}

@@ -1,10 +1,13 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import QRCode from "qrcode";
 import { ArrowLeft } from "lucide-react";
+import { AddToWallet } from "@/components/cards/add-to-wallet";
 import { StampCard } from "@/components/cards/stamp-card";
 import { Alert } from "@/components/ui/misc";
 import { formatDate, formatDateTime, t } from "@/i18n";
+import { detectPlatform } from "@/lib/wallet-platform";
 import { AppError } from "@/server/lib/errors";
 import { getMyCard } from "@/server/modules/cards/service";
 import { publicFileUrl } from "@/server/storage";
@@ -25,6 +28,8 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
   // El QR contiene solo el código opaco de la tarjeta: identifica, no autoriza.
   const qr = await QRCode.toDataURL(card.publicCode, { margin: 1, width: 320, errorCorrectionLevel: "M" });
   const wallets = walletAvailability();
+  const platform = detectPlatform((await headers()).get("user-agent"));
+  const hasWallet = wallets.apple || wallets.google;
   const reward = card.rewards[0];
 
   return (
@@ -32,7 +37,13 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
       <Link href="/mis-tarjetas" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
         <ArrowLeft className="size-4" /> Mis tarjetas
       </Link>
-      {isNew ? <Alert tone="success" className="mb-4">¡Listo, {card.profile.displayName}! Tu tarjeta está activa. Muestra el código en caja para sumar sellos.</Alert> : null}
+      {isNew ? (
+        <Alert tone="success" className="mb-4">
+          ¡Listo, {card.profile.displayName}! Tu tarjeta está activa.
+          {hasWallet ? " Agrégala al wallet de tu celular para tenerla siempre a mano." : " Muestra el código en caja para sumar sellos."}
+          {hasWallet && card.status === "ACTIVE" ? <AddToWallet cardId={card.id} platform={platform} available={wallets} className="mt-3" /> : null}
+        </Alert>
+      ) : null}
       <StampCard
         businessName={card.business.name}
         programName={card.program.name}
@@ -61,21 +72,8 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
           <p data-testid="card-code" className="mt-2 text-sm font-semibold tracking-[0.12em] text-muted-foreground">
             {card.publicCode.match(/.{1,5}/g)?.join(" ")}
           </p>
-          <div className="mt-4 grid gap-2">
-            {wallets.apple ? (
-              <a href={`/api/wallet/apple/pass/${card.id}`} className="inline-flex h-12 items-center justify-center rounded-md bg-black px-4 font-semibold text-white">
-                 Agregar a Apple Wallet
-              </a>
-            ) : null}
-            {wallets.google ? (
-              <a href={`/api/wallet/google/save/${card.id}`} className="inline-flex h-12 items-center justify-center rounded-md bg-foreground px-4 font-semibold text-white">
-                Guardar en Google Wallet
-              </a>
-            ) : null}
-            {!wallets.apple && !wallets.google ? (
-              <p className="text-xs text-muted-foreground">Guarda esta página en tu pantalla de inicio para tenerla siempre a mano.</p>
-            ) : null}
-          </div>
+          {/* Recién creada, el botón ya está arriba, en el mensaje de bienvenida. */}
+          {isNew && hasWallet ? null : <AddToWallet cardId={card.id} platform={platform} available={wallets} className="mt-4" />}
         </section>
       ) : null}
 

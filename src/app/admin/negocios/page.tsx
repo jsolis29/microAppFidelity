@@ -44,7 +44,6 @@ export default async function BusinessesPage({ searchParams }: PageProps<"/admin
                 <TR key={b.id}>
                   <TD>
                     <Link href={`/admin/negocios/${b.id}`} className="font-medium hover:underline">{b.name}</Link>
-                    <div className="text-xs text-muted-foreground">/{b.slug} · {t.enums.category[b.category]}</div>
                   </TD>
                   <TD className="hidden md:table-cell">{b.memberships[0]?.user.name ?? <span className="text-muted-foreground">Invitación pendiente</span>}</TD>
                   <TD className="hidden sm:table-cell text-right tabular-nums">{b._count.customerProfiles}</TD>

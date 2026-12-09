@@ -7,7 +7,10 @@
 
 ## Cómo funciona
 
-1. El cliente abre su tarjeta (`/mis-tarjetas/[cardId]`) y pulsa *Añadir a Apple Wallet* o *Guardar en Google Wallet*.
+1. Al registrarse con el QR, el cliente llega a su tarjeta (`/mis-tarjetas/[cardId]?nueva=1`) y ve el botón
+   *Agregar a Apple Wallet* (iPhone) o *Agregar a Google Wallet* (Android) en el mensaje de bienvenida.
+   El celular se detecta por el user-agent (`src/lib/wallet-platform.ts`); el wallet del otro sistema queda como
+   enlace secundario y en computadoras se muestran ambos. Solo aparecen wallets con credenciales configuradas.
 2. Se crea (una sola vez) un registro `wallet_passes` por tarjeta y plataforma.
 3. Cada cambio en la tarjeta (sello, ajuste, canje, expiración) inserta un evento en `wallet_sync_events`
    **en la misma transacción** (transactional outbox). Si Apple o Google fallan, el sello no se pierde.

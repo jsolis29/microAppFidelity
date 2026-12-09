@@ -49,7 +49,7 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **55/55** ✅ | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **72/72** ✅ | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |
@@ -57,7 +57,9 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 
 - **Unitarias** (`tests/unit`): reglas de sellos (vencimiento, estado del programa, recompensa pendiente,
   tiempo mínimo entre sellos, máximo diario, ajustes) y matriz RBAC (NOT_FOUND vs FORBIDDEN, negocio suspendido,
-  super admin sin caja).
+  super admin sin caja), contraste de colores, opciones de país/zona horaria/moneda (Costa Rica por defecto,
+  todas válidas para el esquema del negocio) un chequeo de tipos que impide pasar `encType`/`method` a `ActionForm` y la elección del botón de wallet
+  según el celular (iPhone → Apple, Android → Google, nunca un wallet sin credenciales).
 - **Integración** (`tests/integration`):
   - RLS: rol sin privilegios, falla cerrado y no permite escribir en otro negocio; reloj UTC.
   - Aislamiento: IDOR al sellar o canjear, búsqueda por QR ajeno, `businessId` falsificado, FKs compuestas,

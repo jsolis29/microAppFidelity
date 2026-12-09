@@ -20,7 +20,7 @@ export default function ResetPage({ params }: { params: Promise<{ token: string 
   }
   return (
     <>
-      <h1 className="mb-5 text-lg font-semibold">Nueva contraseña</h1>
+      <h1 className="type-display mb-5 text-3xl">Nueva contraseña</h1>
       <ActionForm action={resetPasswordAction} onSuccess={() => setDone(true)}>
         <input type="hidden" name="token" value={token} />
         <TextField label="Nueva contraseña" name="password" type="password" autoComplete="new-password" hint="Mínimo 10 caracteres." required />

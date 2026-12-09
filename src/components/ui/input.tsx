@@ -2,7 +2,7 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 
 const base =
-  "w-full rounded-md border border-input bg-white px-3 text-sm shadow-xs placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-danger";
+  "w-full rounded-md border border-input bg-white px-3 text-sm placeholder:text-muted-foreground disabled:opacity-50 aria-invalid:border-danger";
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(base, "h-10", className)} {...props} />;

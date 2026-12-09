@@ -18,14 +18,14 @@ export default async function MyCardsPage() {
 
   return (
     <>
-      <h1 className="mb-4 text-xl font-semibold">Mis tarjetas</h1>
+      <h1 className="type-display mb-5 text-4xl">Mis tarjetas</h1>
       {cards.length === 0 ? (
         <EmptyState title="Aún no tienes tarjetas" description="Escanea el código QR de un negocio participante para obtener la primera." />
       ) : (
         <ul className="grid gap-4">
           {cards.map((c) => (
             <li key={c.id}>
-              <Link href={`/mis-tarjetas/${c.id}`} className="block rounded-2xl focus-visible:outline-offset-4">
+              <Link href={`/mis-tarjetas/${c.id}`} className="block rounded-[14px] focus-visible:outline-offset-4">
                 <StampCard
                   businessName={c.business.name}
                   programName={c.program.name}

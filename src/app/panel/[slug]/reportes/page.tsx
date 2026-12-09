@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BarSeries, shortDay } from "@/components/charts/bar-series";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader, StatCard } from "@/components/ui/misc";
+import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDateTime, formatNumber } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -36,12 +36,12 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
           </nav>
         }
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatGrid className="lg:grid-cols-4">
         <StatCard label="Sellos" value={formatNumber(r.byPeriod.reduce((a, p) => a + p.stamps, 0))} />
         <StatCard label="Recompensas canjeadas" value={formatNumber(r.byPeriod.reduce((a, p) => a + p.redemptions, 0))} />
         <StatCard label="Tarjetas completadas" value={formatNumber(r.completedCards)} />
         <StatCard label="Clientes recurrentes" value={formatNumber(r.recurringCustomers)} hint={`${formatNumber(r.newCustomers)} clientes nuevos`} />
-      </div>
+      </StatGrid>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Sellos por {unit}</CardTitle></CardHeader>

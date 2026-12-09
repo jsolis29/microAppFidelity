@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
 import { Input, Label } from "@/components/ui/input";
-import { PageHeader, StatCard } from "@/components/ui/misc";
+import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { formatDate, formatDateTime, t } from "@/i18n";
 import { AppError } from "@/server/lib/errors";
 import { getBusinessForAdmin } from "@/server/modules/businesses/service";
@@ -43,12 +43,12 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
         }
       />
       {b.statusReason ? <p className="text-sm text-muted-foreground">Motivo del estado: {b.statusReason}</p> : null}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatGrid className="lg:grid-cols-4">
         <StatCard label="Programas" value={b._count.programs} />
         <StatCard label="Clientes" value={b._count.customerProfiles} />
         <StatCard label="Tarjetas" value={b._count.cards} />
         <StatCard label="Movimientos de sellos" value={b._count.stampTransactions} />
-      </div>
+      </StatGrid>
 
       <Card>
         <CardHeader><CardTitle>Equipo y propietario</CardTitle></CardHeader>

@@ -6,13 +6,27 @@ import { CheckCircle2, Gift, Keyboard, ScanLine } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { InkStamp } from "@/components/cards/ink-stamp";
 import { Alert } from "@/components/ui/misc";
 import { addStampAction, lookupCardAction, redeemRewardAction, type StaffCardView } from "../actions";
 import { QrScanner } from "./qr-scanner";
 
 const newKey = () => crypto.randomUUID().replace(/-/g, "");
 
-type Done = { kind: "stamp"; stampCount: number; required: number; unlocked: boolean } | { kind: "redeem"; reward: string };
+type Done = { kind: "stamp"; stampCount: number; required: number; unlocked: boolean; icon: string } | { kind: "redeem"; reward: string };
+
+/** Tinta del panel (la de la marca SelloClub): el empleado ve siempre el mismo color. */
+const PANEL_INK = "#5a2d82";
+
+function StampRow({ count, required, icon, landing }: { count: number; required: number; icon: string; landing?: number }) {
+  return (
+    <div className="grid grid-cols-5 gap-2 text-muted-foreground sm:grid-cols-10" aria-hidden>
+      {Array.from({ length: required }, (_, i) => (
+        <InkStamp key={i} index={i} icon={icon} ink={PANEL_INK} filled={i < count} animate={landing === i} />
+      ))}
+    </div>
+  );
+}
 
 /**
  * Flujo de caja en el mínimo de pasos: escanear → ver tarjeta → "Agregar sello".
@@ -59,7 +73,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     start(async () => {
       const r = await addStampAction(slug, card.id, opKey);
       if (r.ok) {
-        setDone({ kind: "stamp", stampCount: r.data.stampCount, required: r.data.stampsRequired, unlocked: r.data.rewardUnlocked });
+        setDone({ kind: "stamp", stampCount: r.data.stampCount, required: r.data.stampsRequired, unlocked: r.data.rewardUnlocked, icon: card.program.stampIcon });
         setOpKey(newKey());
       } else {
         setError(r.error.message);
@@ -84,19 +98,21 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
 
   if (done) {
     return (
-      <div className="rounded-2xl border bg-white p-6 text-center shadow-xs" role="status" aria-live="polite">
-        <CheckCircle2 className="mx-auto size-14 text-success" />
+      <div className="rounded-lg border bg-surface p-6 text-center" role="status" aria-live="polite">
         {done.kind === "stamp" ? (
           <>
-            <p className="mt-3 text-xl font-semibold">Sello agregado</p>
-            <p className="mt-1 text-4xl font-semibold tabular-nums">
-              {done.stampCount} <span className="text-lg font-normal text-muted-foreground">de {done.required}</span>
+            {/* El sello nuevo "cae" en su casilla: confirma qué cambió. */}
+            <StampRow count={done.stampCount} required={done.required} icon={done.icon} landing={done.stampCount - 1} />
+            <p className="type-display mt-6 text-3xl">Sello agregado</p>
+            <p className="type-display mt-1 text-6xl text-primary">
+              {done.stampCount} <span className="text-2xl text-muted-foreground">de {done.required}</span>
             </p>
             {done.unlocked ? <Alert tone="success" className="mt-4">🎉 ¡Tarjeta completa! La recompensa ya está disponible.</Alert> : null}
           </>
         ) : (
           <>
-            <p className="mt-3 text-xl font-semibold">Recompensa canjeada</p>
+            <CheckCircle2 className="mx-auto size-14 text-success" />
+            <p className="type-display mt-3 text-3xl">Recompensa canjeada</p>
             <p className="mt-1 text-muted-foreground">{done.reward}</p>
           </>
         )}
@@ -112,25 +128,21 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     const blocked = card.status !== "ACTIVE";
     return (
       <div className="grid gap-4">
-        <div className="rounded-2xl border bg-white p-5 shadow-xs">
+        <div className="rounded-lg border bg-surface p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-sm text-muted-foreground">{card.program.name}</p>
-              <p className="truncate text-xl font-semibold">{card.customerName}</p>
+              <p className="type-display truncate text-3xl">{card.customerName}</p>
             </div>
             <Link href={`/panel/${slug}/clientes/${card.profileId}`} className="shrink-0 text-xs text-muted-foreground underline">
               Ver cliente
             </Link>
           </div>
-          <div className="mt-4 flex flex-wrap gap-1.5" aria-label={`${card.stampCount} de ${card.program.stampsRequired} sellos`}>
-            {Array.from({ length: card.program.stampsRequired }, (_, i) => (
-              <span key={i} className={`grid size-9 place-items-center rounded-full text-lg ${i < card.stampCount ? "bg-accent" : "border-2 border-dashed border-zinc-300"}`}>
-                {i < card.stampCount ? card.program.stampIcon : ""}
-              </span>
-            ))}
+          <div className="mt-4">
+            <StampRow count={card.stampCount} required={card.program.stampsRequired} icon={card.program.stampIcon} />
           </div>
-          <p className="mt-3 text-sm">
-            <strong className="tabular-nums">{card.stampCount}</strong> de {card.program.stampsRequired} · Recompensa: {card.program.rewardDescription}
+          <p className="mt-4 text-sm">
+            <strong>{card.stampCount} de {card.program.stampsRequired} sellos.</strong> Recompensa: {card.program.rewardDescription}
           </p>
         </div>
 
@@ -140,7 +152,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
         {reward && !blocked ? (
           canRedeem ? (
             confirmRedeem ? (
-              <div className="grid gap-2 rounded-2xl border-2 border-accent bg-amber-50 p-4">
+              <div className="grid gap-2 rounded-lg border-2 border-primary bg-ink-soft p-4">
                 <p className="font-medium">¿Entregar “{reward.description}” a {card.customerName}?</p>
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="lg" onClick={() => setConfirmRedeem(false)} disabled={pending}>Cancelar</Button>
@@ -173,7 +185,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     <div className="grid gap-4">
       {manual ? (
         <form
-          className="grid gap-3 rounded-2xl border bg-white p-5"
+          className="grid gap-3 rounded-lg border bg-surface p-5"
           onSubmit={(e) => {
             e.preventDefault();
             if (code.trim()) lookup(code);

@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         <div className="mb-6 flex justify-center">
           <Logo />
         </div>
-        <div className="rounded-lg border bg-white p-6 shadow-sm">{children}</div>
+        <div className="rounded-lg border bg-surface p-6">{children}</div>
       </div>
     </div>
   );

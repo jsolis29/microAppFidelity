@@ -1,23 +1,31 @@
 @import "tailwindcss";
 
+/*
+ * SelloClub: el mundo de la tarjeta de sellos de papel.
+ *   papel (fondo frío, no crema) · superficie · tinta morada de almohadilla · grafito · lápiz · línea
+ * La tinta es el único color de marca; lo memorable son los sellos (ver components/cards/ink-stamp.tsx).
+ */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --color-background: #fafafa;
-  --color-foreground: #0a0a0b;
-  --color-muted: #f4f4f5;
-  --color-muted-foreground: #71717a;
-  --color-border: #e4e4e7;
-  --color-input: #e4e4e7;
-  --color-ring: #a1a1aa;
-  --color-primary: #18181b;
-  --color-primary-foreground: #fafafa;
-  --color-accent: #f59e0b;
-  --color-accent-foreground: #18181b;
-  --color-success: #16a34a;
-  --color-danger: #dc2626;
-  --color-warning: #d97706;
-  --radius-lg: 0.75rem;
-  --radius-md: 0.5rem;
+  --font-sans: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --color-background: #f2f3f5; /* papel */
+  --color-surface: #ffffff;
+  --color-foreground: #1e1c24; /* grafito */
+  --color-muted: #ebecef;
+  --color-muted-foreground: #645f70; /* lápiz: 5.6:1 sobre papel */
+  --color-border: #dcdde3; /* línea */
+  --color-input: #c9cad2;
+  --color-ring: #5a2d82;
+  --color-primary: #5a2d82; /* tinta: morado de almohadilla de sellos */
+  --color-primary-foreground: #ffffff;
+  --color-ink-soft: #efe8f6;
+  --color-accent: #5a2d82;
+  --color-accent-foreground: #ffffff;
+  --color-success: #1d7a46;
+  --color-danger: #b42318;
+  --color-warning: #a15c07;
+  --radius-lg: 0.625rem;
+  --radius-md: 0.375rem;
+  --ease-stamp: cubic-bezier(0.2, 0.9, 0.25, 1.15);
 }
 
 @layer base {
@@ -31,11 +39,57 @@
     background: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
-    font-feature-settings: "cv11", "ss01";
+    font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
   }
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
+  }
+}
+
+/* Titulares: Archivo condensada y pesada, como la rotulación de un sello de goma. */
+@utility type-display {
+  font-stretch: 75%;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  line-height: 0.95;
+}
+@utility type-title {
+  font-stretch: 85%;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  line-height: 1.1;
+}
+
+/* El único momento animado: el sello que cae al registrarse (respuesta a una acción). */
+@keyframes stamp-land {
+  0% {
+    opacity: 0;
+    transform: scale(1.6) rotate(var(--stamp-rot, 0deg));
+  }
+  55% {
+    opacity: 1;
+    transform: scale(0.94) rotate(var(--stamp-rot, 0deg));
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(var(--stamp-rot, 0deg));
+  }
+}
+@utility animate-stamp-land {
+  animation: stamp-land 420ms var(--ease-stamp) both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-stamp-land {
+    animation: none;
   }
 }

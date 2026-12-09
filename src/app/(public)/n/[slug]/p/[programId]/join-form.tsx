@@ -6,7 +6,9 @@ import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { CheckboxField, TextField } from "@/components/ui/form-fields";
 import { Alert } from "@/components/ui/misc";
 import { joinProgramAction, type JoinOutcome } from "@/app/(customer)/actions";
+import { textOn } from "@/lib/color";
 
+// Botón con el color del negocio y texto legible encima (blanco o grafito según contraste).
 export function JoinForm({ slug, programId, businessName, terms, accent }: { slug: string; programId: string; businessName: string; terms: string | null; accent: string }) {
   const [checkEmail, setCheckEmail] = useState(false);
   const action = joinProgramAction.bind(null, slug, programId);
@@ -43,7 +45,7 @@ export function JoinForm({ slug, programId, businessName, terms, accent }: { slu
         }
       />
       <CheckboxField name="marketingOptIn" label={`Quiero recibir novedades de ${businessName}.`} />
-      <SubmitButton size="lg" className="w-full" style={{ background: accent }} pendingText="Creando tu tarjeta…">
+      <SubmitButton size="lg" className="w-full" style={{ background: accent, color: textOn(accent) }} pendingText="Creando tu tarjeta…">
         Obtener mi tarjeta
       </SubmitButton>
     </ActionForm>

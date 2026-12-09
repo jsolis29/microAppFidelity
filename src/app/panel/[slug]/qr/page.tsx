@@ -32,12 +32,12 @@ export default async function RegistrationQrPage({ params }: PageProps<"/panel/[
           {items.map((p) => (
             <Card key={p.id} className="break-inside-avoid print:border-2 print:shadow-none">
               <CardContent className="pt-6 text-center">
-                <p className="text-sm uppercase tracking-widest text-muted-foreground">{b.businessName}</p>
-                <h2 className="mt-1 text-2xl font-semibold">{p.stampIcon} {p.name}</h2>
+                <p className="text-sm text-muted-foreground">{b.businessName}</p>
+                <h2 className="type-display mt-1 text-4xl">{p.stampIcon} {p.name}</h2>
                 <p className="mt-1 text-muted-foreground">Junta {p.stampsRequired} sellos: {p.rewardDescription}</p>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.qr} alt={`QR para unirse a ${p.name}`} className="mx-auto mt-4 w-64" />
-                <p className="mt-3 font-medium">Escanea y obtén tu tarjeta digital</p>
+                <p className="type-title mt-3 text-lg">Escanea y obtén tu tarjeta digital</p>
                 <p className="mt-1 break-all text-xs text-muted-foreground">{p.url}</p>
               </CardContent>
             </Card>

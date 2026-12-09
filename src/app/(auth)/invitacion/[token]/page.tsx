@@ -13,7 +13,7 @@ export default async function InvitationPage({ params }: PageProps<"/invitacion/
   }
   return (
     <>
-      <h1 className="text-lg font-semibold">Únete a {inv.businessName}</h1>
+      <h1 className="type-display text-3xl">Únete a {inv.businessName}</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
         Rol: <strong>{t.enums.role[inv.role]}</strong> · {inv.email}
       </p>

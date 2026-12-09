@@ -2,7 +2,7 @@ import Link from "next/link";
 import { CreditCard, Gift, Stamp, Store, Users } from "lucide-react";
 import { BarSeries, shortMonth } from "@/components/charts/bar-series";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader, StatCard } from "@/components/ui/misc";
+import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatNumber } from "@/i18n";
 import { getPlatformStats } from "@/server/modules/platform/service";
@@ -16,12 +16,12 @@ export default async function AdminDashboard() {
   return (
     <>
       <PageHeader title="Plataforma" description="Estado global de SelloClub." />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <StatGrid className="lg:grid-cols-4">
         <StatCard label="Negocios registrados" value={formatNumber(s.businesses.total)} icon={<Store />} hint={`${s.businesses.active} activos · ${s.businesses.suspended} suspendidos · ${s.businesses.archived} archivados`} />
         <StatCard label="Clientes" value={formatNumber(s.customers)} icon={<Users />} />
         <StatCard label="Tarjetas emitidas" value={formatNumber(s.cards)} icon={<CreditCard />} />
         <StatCard label="Sellos registrados" value={formatNumber(s.stamps)} icon={<Stamp />} hint={`${formatNumber(s.redeemed)} recompensas canjeadas`} />
-      </div>
+      </StatGrid>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader><CardTitle>Nuevos negocios por mes</CardTitle><CardDescription>Últimos 12 meses</CardDescription></CardHeader>

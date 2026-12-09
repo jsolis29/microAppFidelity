@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/misc";
 import { t } from "@/i18n";
+import { textOn } from "@/lib/color";
 import { getPublicBusinessBySlug } from "@/server/modules/businesses/service";
 import { listPublicPrograms } from "@/server/modules/programs/service";
 import { publicFileUrl } from "@/server/storage";
@@ -18,38 +19,49 @@ export default async function BusinessPublicPage({ params }: PageProps<"/n/[slug
   if (!business) notFound();
   const programs = await listPublicPrograms(business.id);
   const logo = publicFileUrl(business.logoKey);
+  const bandText = textOn(business.primaryColor);
 
   return (
-    <div className="min-h-dvh" style={{ background: `linear-gradient(180deg, ${business.primaryColor} 0 220px, #fafafa 220px)` }}>
-      <main className="mx-auto max-w-md px-4 pb-12 pt-10">
-        <div className="rounded-2xl bg-white p-6 text-center shadow-lg">
+    <div className="min-h-dvh">
+      <header style={{ background: business.primaryColor, color: bandText }}>
+        <div className="mx-auto flex max-w-md items-center gap-4 px-5 pb-8 pt-10">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt={`Logo de ${business.name}`} className="mx-auto size-20 rounded-xl object-contain" />
+            <img src={logo} alt={`Logo de ${business.name}`} className="size-16 shrink-0 rounded-lg bg-white object-contain p-1.5" />
           ) : (
-            <div className="mx-auto grid size-20 place-items-center rounded-xl text-3xl font-bold text-white" style={{ background: business.secondaryColor }}>
+            <div
+              className="type-display grid size-16 shrink-0 place-items-center rounded-lg text-4xl"
+              style={{ background: business.secondaryColor, color: textOn(business.secondaryColor) }}
+            >
               {business.name.slice(0, 1)}
             </div>
           )}
-          <h1 className="mt-4 text-2xl font-semibold">{business.name}</h1>
-          <p className="text-sm text-muted-foreground">{t.enums.category[business.category]}</p>
-          {business.description ? <p className="mt-3 text-sm">{business.description}</p> : null}
+          <div className="min-w-0">
+            <h1 className="type-display text-4xl">{business.name}</h1>
+            <p className="mt-1 text-sm opacity-85">{t.enums.category[business.category]}</p>
+          </div>
         </div>
-        <h2 className="mb-3 mt-8 text-sm font-medium uppercase tracking-wide text-muted-foreground">Programas de fidelidad</h2>
+      </header>
+
+      <main className="mx-auto max-w-md px-5 pb-12 pt-6">
+        {business.description ? <p className="mb-8 leading-relaxed">{business.description}</p> : null}
+        <h2 className="type-title mb-3 text-xl">{programs.length === 1 ? "Programa de sellos" : "Programas de sellos"}</h2>
         {programs.length === 0 ? (
-          <EmptyState title="No hay programas activos" description="Vuelve pronto." />
+          <EmptyState title="Este negocio no tiene programas activos" description="Cuando active uno, podrás obtener tu tarjeta desde aquí." />
         ) : (
           <ul className="grid gap-3">
             {programs.map((p) => (
-              <li key={p.id} className="rounded-xl border bg-white p-4 shadow-xs">
+              <li key={p.id} className="rounded-lg border bg-surface p-4">
                 <div className="flex items-start gap-3">
-                  <span className="text-3xl" aria-hidden>{p.stampIcon}</span>
+                  <span className="text-3xl leading-none" aria-hidden>{p.stampIcon}</span>
                   <div className="min-w-0 flex-1">
-                    <h3 className="font-semibold">{p.name}</h3>
-                    <p className="text-sm text-muted-foreground">{p.description ?? `Junta ${p.stampsRequired} sellos y obtén: ${p.rewardDescription}`}</p>
+                    <h3 className="type-title text-lg">{p.name}</h3>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      {p.description ?? `Junta ${p.stampsRequired} sellos y recibe: ${p.rewardDescription}.`}
+                    </p>
                   </div>
                 </div>
-                <Button asChild className="mt-4 w-full" size="lg" style={{ background: business.primaryColor }}>
+                <Button asChild className="mt-4 w-full" size="lg" style={{ background: business.primaryColor, color: bandText }}>
                   <Link href={`/n/${business.slug}/p/${p.id}`}>Obtener mi tarjeta</Link>
                 </Button>
               </li>

@@ -14,7 +14,7 @@ export default async function PanelIndex() {
   return (
     <div className="mx-auto max-w-md px-4 py-10">
       <Logo />
-      <h1 className="mb-4 mt-8 text-xl font-semibold">Elige un negocio</h1>
+      <h1 className="type-display mb-5 mt-8 text-4xl">Elige un negocio</h1>
       {actor.memberships.length === 0 ? (
         <EmptyState title="No perteneces a ningún negocio" description="Pide a un administrador que te invite." />
       ) : (

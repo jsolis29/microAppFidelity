@@ -55,20 +55,20 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
       ) : null}
 
       {card.status === "ACTIVE" ? (
-        <section className="mt-6 rounded-2xl border bg-white p-5 text-center shadow-xs">
+        <section className="mt-6 rounded-lg border bg-surface p-5 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Código QR de tu tarjeta" className="mx-auto size-56" />
-          <p className="mt-2 font-mono text-sm tracking-widest text-muted-foreground">
+          <p data-testid="card-code" className="mt-2 text-sm font-semibold tracking-[0.12em] text-muted-foreground">
             {card.publicCode.match(/.{1,5}/g)?.join(" ")}
           </p>
           <div className="mt-4 grid gap-2">
             {wallets.apple ? (
-              <a href={`/api/wallet/apple/pass/${card.id}`} className="inline-flex h-12 items-center justify-center rounded-lg bg-black px-4 font-medium text-white">
+              <a href={`/api/wallet/apple/pass/${card.id}`} className="inline-flex h-12 items-center justify-center rounded-md bg-black px-4 font-semibold text-white">
                  Agregar a Apple Wallet
               </a>
             ) : null}
             {wallets.google ? (
-              <a href={`/api/wallet/google/save/${card.id}`} className="inline-flex h-12 items-center justify-center rounded-lg bg-zinc-900 px-4 font-medium text-white">
+              <a href={`/api/wallet/google/save/${card.id}`} className="inline-flex h-12 items-center justify-center rounded-md bg-foreground px-4 font-semibold text-white">
                 Guardar en Google Wallet
               </a>
             ) : null}
@@ -80,8 +80,8 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
       ) : null}
 
       <section className="mt-6">
-        <h2 className="mb-2 text-sm font-medium uppercase tracking-wide text-muted-foreground">Historial</h2>
-        <ul className="divide-y rounded-xl border bg-white text-sm">
+        <h2 className="type-title mb-3 text-xl">Historial</h2>
+        <ul className="divide-y rounded-lg border bg-surface text-sm">
           {card.redeemedRewards.map((r) => (
             <li key={r.id} className="flex justify-between px-4 py-3">
               <span>🎁 Canjeaste: {r.description}</span>

@@ -10,7 +10,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/entrar">) 
   const { next } = await searchParams;
   return (
     <>
-      <h1 className="text-lg font-semibold">Acceso para negocios</h1>
+      <h1 className="type-display text-3xl">Acceso para negocios</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">Propietarios, administradores y empleados.</p>
       <LoginForm next={typeof next === "string" ? next : undefined} />
       <p className="mt-6 border-t pt-4 text-center text-xs text-muted-foreground">

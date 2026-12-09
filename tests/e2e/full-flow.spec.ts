@@ -77,7 +77,7 @@ test("flujo completo: negocio → programa → cliente → sellos → canje", as
   await customer.getByRole("button", { name: "Obtener mi tarjeta" }).click();
   await expect(customer).toHaveURL(/\/mis-tarjetas\/[0-9a-f-]{36}\?nueva=1$/);
   await expect(customer.getByText("Tu tarjeta está activa")).toBeVisible();
-  const code = (await customer.locator("p.font-mono").innerText()).replace(/\s/g, "");
+  const code = (await customer.getByTestId("card-code").innerText()).replace(/\s/g, "");
   expect(code).toMatch(/^[0-9A-Z]{20}$/);
 
   // 4–5. El empleado registra sellos hasta completar la tarjeta

@@ -3,7 +3,7 @@ import { CreditCard, Gift, Repeat, Stamp, Users } from "lucide-react";
 import { BarSeries, shortDay } from "@/components/charts/bar-series";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader, StatCard } from "@/components/ui/misc";
+import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { formatDateTime, formatNumber, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { getDashboardStats } from "@/server/modules/reports/service";
@@ -29,14 +29,14 @@ export default async function BusinessDashboard({ params }: PageProps<"/panel/[s
           ) : null
         }
       />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
+      <StatGrid className="lg:grid-cols-6">
         <StatCard label="Clientes" value={formatNumber(s.customers)} icon={<Users />} />
         <StatCard label="Tarjetas activas" value={formatNumber(s.activeCards)} icon={<CreditCard />} />
         <StatCard label="Sellos entregados" value={formatNumber(s.stamps)} icon={<Stamp />} />
         <StatCard label="Recompensas disponibles" value={formatNumber(s.rewardsAvailable)} icon={<Gift />} />
         <StatCard label="Recompensas canjeadas" value={formatNumber(s.rewardsRedeemed)} icon={<Gift />} />
         <StatCard label="Clientes recurrentes" value={formatNumber(s.recurringCustomers)} hint="2+ días de visita en 90 días" icon={<Repeat />} />
-      </div>
+      </StatGrid>
       <div className="mt-6 grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
@@ -62,8 +62,8 @@ export default async function BusinessDashboard({ params }: PageProps<"/panel/[s
                       <Link href={`/panel/${slug}/clientes/${r.card.profile.id}`} className="block truncate font-medium hover:underline">
                         {r.card.profile.displayName}
                       </Link>
-                      <span className="text-xs text-muted-foreground">
-                        {t.enums.txType[r.type]} · {r.card.program.name} · {r.performedBy?.name ?? "Sistema"}
+                      <span className="block text-xs text-muted-foreground">
+                        {t.enums.txType[r.type]} en {r.card.program.name}, por {r.performedBy?.name ?? "el sistema"}
                       </span>
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">{formatDateTime(r.createdAt)}</span>

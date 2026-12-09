@@ -27,16 +27,16 @@ export function AppShell({
 }) {
   return (
     <div className="min-h-dvh lg:grid lg:grid-cols-[240px_1fr]">
-      <aside className="hidden border-r bg-white lg:flex lg:min-h-dvh lg:flex-col">
+      <aside className="hidden border-r bg-surface lg:sticky lg:top-0 lg:flex lg:h-dvh lg:flex-col">
         <div className="border-b px-4 py-4">
           <Logo href={rootHref} />
         </div>
         <div className="px-4 py-3">
-          <div className="truncate text-sm font-medium">{title}</div>
+          <div className="type-title truncate text-base">{title}</div>
           {subtitle ? <div className="truncate text-xs text-muted-foreground">{subtitle}</div> : null}
           {switcher}
         </div>
-        <div className="flex-1 px-2">
+        <div className="flex-1 overflow-y-auto px-2">
           <SideNav items={nav} rootHref={rootHref} />
         </div>
         <div className="border-t p-3 text-sm">
@@ -49,9 +49,9 @@ export function AppShell({
         </div>
       </aside>
       <div className="min-w-0">
-        <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-white/95 px-4 py-3 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-20 flex items-center justify-between border-b bg-surface/95 px-4 py-3 backdrop-blur lg:hidden">
           <div className="min-w-0">
-            <div className="truncate text-sm font-semibold">{title}</div>
+            <div className="type-title truncate text-base">{title}</div>
             {subtitle ? <div className="truncate text-xs text-muted-foreground">{subtitle}</div> : null}
           </div>
           <Link href="/cuenta" className="text-xs text-muted-foreground">Cuenta</Link>

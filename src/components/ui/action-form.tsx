@@ -39,7 +39,9 @@ export function ActionForm<T>({
   onSuccess?: (data: T) => void;
   resetOnSuccess?: boolean;
   className?: string;
-} & Omit<React.FormHTMLAttributes<HTMLFormElement>, "action" | "children" | "onSubmit">) {
+  // encType/method quedan fuera: con una función como action React los define solo
+  // (multipart/POST) y avisa en consola si se pasan.
+} & Omit<React.FormHTMLAttributes<HTMLFormElement>, "action" | "children" | "onSubmit" | "encType" | "method">) {
   const router = useRouter();
   const formRef = React.useRef<HTMLFormElement>(null);
   const [state, formAction] = React.useActionState(action, null);

@@ -1,7 +1,8 @@
 "use client";
 
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
-import { ColorField, TextField } from "@/components/ui/form-fields";
+import { ColorField, SelectField, TextField } from "@/components/ui/form-fields";
+import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, TIMEZONE_OPTIONS, withCurrent } from "@/lib/locale-options";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PlatformSettings } from "@/server/modules/platform/service";
 import { updatePlatformSettingsAction } from "../actions";
@@ -15,9 +16,9 @@ export function SettingsForms({ settings }: { settings: PlatformSettings }) {
           <ActionForm action={updatePlatformSettingsAction.bind(null, "general")} successMessage="Guardado" className="sm:grid-cols-2">
             <TextField label="Nombre de la plataforma" name="platformName" defaultValue={settings.general.platformName} />
             <TextField label="Correo de soporte" name="supportEmail" type="email" defaultValue={settings.general.supportEmail} />
-            <TextField label="País por defecto" name="defaultCountry" defaultValue={settings.general.defaultCountry} maxLength={2} />
-            <TextField label="Zona horaria por defecto" name="defaultTimezone" defaultValue={settings.general.defaultTimezone} />
-            <TextField label="Moneda por defecto" name="defaultCurrency" defaultValue={settings.general.defaultCurrency} maxLength={3} />
+            <SelectField label="País por defecto" name="defaultCountry" defaultValue={settings.general.defaultCountry} options={withCurrent(COUNTRY_OPTIONS, settings.general.defaultCountry)} />
+            <SelectField label="Zona horaria por defecto" name="defaultTimezone" defaultValue={settings.general.defaultTimezone} options={withCurrent(TIMEZONE_OPTIONS, settings.general.defaultTimezone)} />
+            <SelectField label="Moneda por defecto" name="defaultCurrency" defaultValue={settings.general.defaultCurrency} options={withCurrent(CURRENCY_OPTIONS, settings.general.defaultCurrency)} />
             <div className="flex items-end justify-end"><SubmitButton>Guardar</SubmitButton></div>
           </ActionForm>
         </CardContent>

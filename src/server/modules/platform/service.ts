@@ -7,6 +7,7 @@ import { withPlatform, withTenant } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
+import { LOCALE_DEFAULTS } from "@/lib/locale-options";
 import { hexColor, paginationSchema, parseInput, toPage, uuidSchema } from "@/server/lib/validation";
 import { requestStaffPasswordReset } from "@/server/modules/auth/service";
 
@@ -17,11 +18,11 @@ export const platformSettingsSchema = z.object({
     .object({
       platformName: z.string().trim().min(2).max(60).default("SelloClub"),
       supportEmail: z.string().trim().email().or(z.literal("")).default(""),
-      defaultCountry: z.string().regex(/^[A-Z]{2}$/).default("CO"),
-      defaultTimezone: z.string().default("America/Bogota"),
-      defaultCurrency: z.string().regex(/^[A-Z]{3}$/).default("COP"),
+      defaultCountry: z.string().regex(/^[A-Z]{2}$/).default(LOCALE_DEFAULTS.country),
+      defaultTimezone: z.string().default(LOCALE_DEFAULTS.timezone),
+      defaultCurrency: z.string().regex(/^[A-Z]{3}$/).default(LOCALE_DEFAULTS.currency),
     })
-    .default({ platformName: "SelloClub", supportEmail: "", defaultCountry: "CO", defaultTimezone: "America/Bogota", defaultCurrency: "COP" }),
+    .default({ platformName: "SelloClub", supportEmail: "", defaultCountry: LOCALE_DEFAULTS.country, defaultTimezone: LOCALE_DEFAULTS.timezone, defaultCurrency: LOCALE_DEFAULTS.currency }),
   branding: z
     .object({ primaryColor: hexColor.default("#111827"), accentColor: hexColor.default("#F59E0B") })
     .default({ primaryColor: "#111827", accentColor: "#F59E0B" }),

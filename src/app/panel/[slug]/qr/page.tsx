@@ -5,6 +5,7 @@ import { env } from "@/server/env";
 import { listPublicPrograms } from "@/server/modules/programs/service";
 import { requireBusiness } from "@/server/web/session";
 import { PrintButton } from "./print-button";
+import { RegistrationLink } from "./registration-link";
 
 export const metadata = { title: "QR de registro" };
 
@@ -38,7 +39,7 @@ export default async function RegistrationQrPage({ params }: PageProps<"/panel/[
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.qr} alt={`QR para unirse a ${p.name}`} className="mx-auto mt-4 w-64" />
                 <p className="type-title mt-3 text-lg">Escanea y obtén tu tarjeta digital</p>
-                <p className="mt-1 break-all text-xs text-muted-foreground">{p.url}</p>
+                <RegistrationLink url={p.url} />
               </CardContent>
             </Card>
           ))}

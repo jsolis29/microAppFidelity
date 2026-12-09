@@ -3,6 +3,7 @@
 import { ActionForm, SubmitButton, type FormAction } from "@/components/ui/action-form";
 import { ColorField, SelectField, TextAreaField, TextField } from "@/components/ui/form-fields";
 import { es } from "@/i18n/es";
+import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, LOCALE_DEFAULTS, TIMEZONE_OPTIONS, withCurrent } from "@/lib/locale-options";
 
 export interface BusinessDefaults {
   name?: string;
@@ -51,9 +52,9 @@ export function BusinessForm<T>({
         <TextField label="Correo de contacto" name="email" type="email" defaultValue={defaults.email ?? ""} />
         <TextField label="Teléfono" name="phone" type="tel" defaultValue={defaults.phone ?? ""} />
         <TextField className="sm:col-span-2" label="Dirección" name="address" defaultValue={defaults.address ?? ""} />
-        <TextField label="País (ISO, 2 letras)" name="country" defaultValue={defaults.country ?? "CO"} maxLength={2} required />
-        <TextField label="Zona horaria" name="timezone" defaultValue={defaults.timezone ?? "America/Bogota"} hint="Ej.: America/Bogota, America/Mexico_City" required />
-        <TextField label="Moneda (ISO, 3 letras)" name="currency" defaultValue={defaults.currency ?? "COP"} maxLength={3} required />
+        <SelectField label="País" name="country" defaultValue={defaults.country ?? LOCALE_DEFAULTS.country} options={withCurrent(COUNTRY_OPTIONS, defaults.country)} required />
+        <SelectField label="Zona horaria" name="timezone" defaultValue={defaults.timezone ?? LOCALE_DEFAULTS.timezone} options={withCurrent(TIMEZONE_OPTIONS, defaults.timezone)} required />
+        <SelectField label="Moneda" name="currency" defaultValue={defaults.currency ?? LOCALE_DEFAULTS.currency} options={withCurrent(CURRENCY_OPTIONS, defaults.currency)} required />
         <div />
         <ColorField label="Color principal" name="primaryColor" defaultValue={defaults.primaryColor ?? "#18181B"} />
         <ColorField label="Color secundario" name="secondaryColor" defaultValue={defaults.secondaryColor ?? "#F59E0B"} />

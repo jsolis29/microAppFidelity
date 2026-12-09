@@ -29,7 +29,7 @@ export function ImageUpload({ action, currentUrl, label, square }: { action: For
   const [preview, setPreview] = useState<string | null>(null);
   const src = preview ?? currentUrl;
   return (
-    <ActionForm action={action} successMessage="Imagen actualizada" resetOnSuccess onSuccess={() => setPreview(null)} encType="multipart/form-data">
+    <ActionForm action={action} successMessage="Imagen actualizada" resetOnSuccess onSuccess={() => setPreview(null)}>
       <div className="flex flex-wrap items-center gap-4">
         <div className={`grid shrink-0 place-items-center overflow-hidden rounded-lg border bg-muted ${square ? "size-20" : "h-20 w-32"}`}>
           {src ? (

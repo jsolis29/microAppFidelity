@@ -1,0 +1,65 @@
+import { z } from "zod";
+
+const optional = z
+  .string()
+  .optional()
+  .transform((v) => (v && v.trim() !== "" ? v : undefined));
+
+const schema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  DATABASE_URL: z.string().url(),
+  /** URL pública canónica (sin barra final). Se usa en enlaces, QR y wallets. */
+  APP_URL: z.string().url().default("http://localhost:3000").transform((v) => v.replace(/\/$/, "")),
+  LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
+
+  // Correo
+  EMAIL_FROM: z.string().default("SelloClub <no-reply@localhost>"),
+  /** smtp(s)://usuario:clave@host:puerto. Sin valor: en desarrollo los correos se registran en el log. */
+  SMTP_URL: optional,
+
+  // Almacenamiento de archivos
+  STORAGE_DIR: z.string().default(".data/uploads"),
+
+  // Tareas programadas
+  CRON_SECRET: optional,
+
+  // Apple Wallet (todas necesarias para habilitar la integración)
+  APPLE_PASS_TYPE_ID: optional,
+  APPLE_TEAM_ID: optional,
+  /** Certificado del Pass Type ID en PEM, codificado en base64. */
+  APPLE_PASS_CERT_PEM_BASE64: optional,
+  APPLE_PASS_KEY_PEM_BASE64: optional,
+  APPLE_PASS_KEY_PASSPHRASE: optional,
+  /** Certificado intermedio Apple WWDR (G4) en PEM, base64. */
+  APPLE_WWDR_CERT_PEM_BASE64: optional,
+
+  // Google Wallet
+  GOOGLE_WALLET_ISSUER_ID: optional,
+  /** JSON de la cuenta de servicio, codificado en base64. */
+  GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64: optional,
+});
+
+export type Env = z.infer<typeof schema>;
+
+let cached: Env | undefined;
+
+/** Variables de entorno validadas (perezoso, para no fallar durante el build). */
+export function env(): Env {
+  if (!cached) {
+    const parsed = schema.safeParse(process.env);
+    if (!parsed.success) {
+      const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+      throw new Error(`Configuración inválida: ${issues}`);
+    }
+    if (parsed.data.NODE_ENV === "production" && !parsed.data.SMTP_URL) {
+      throw new Error("Configuración inválida: SMTP_URL es obligatorio en producción");
+    }
+    cached = parsed.data;
+  }
+  return cached;
+}
+
+/** Solo para pruebas. */
+export function resetEnvCache() {
+  cached = undefined;
+}

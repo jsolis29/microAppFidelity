@@ -3,7 +3,9 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * E2E contra la app real y una base de datos real.
  * Local: `npm run db:start` (otra terminal) + `npm run db:seed`, y luego `npm run test:e2e`.
- * CI: el workflow levanta PostgreSQL, migra, siembra y construye antes.
+ * CI: el workflow levanta PostgreSQL, migra y siembra antes. Se usa `next dev` también en CI
+ * porque el buzón de prueba lee los correos de .data/dev-mail (solo sin SMTP, fuera de producción);
+ * el build de producción se valida en su propio job.
  */
 export default defineConfig({
   testDir: "tests/e2e",
@@ -20,7 +22,7 @@ export default defineConfig({
   },
   projects: [{ name: "mobile-chrome", use: { ...devices["Pixel 7"] } }],
   webServer: {
-    command: process.env.CI ? "npm run start" : "npm run dev",
+    command: "npm run dev",
     url: "http://localhost:3000/api/health",
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -1,0 +1,14 @@
+node_modules
+.next
+.data
+.git
+.env
+.env.*
+!.env.example
+src/generated
+playwright-report
+test-results
+coverage
+*.pem
+*.p12
+*.key

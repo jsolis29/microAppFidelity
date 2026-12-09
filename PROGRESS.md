@@ -1,0 +1,111 @@
+# SelloClub — Progreso
+
+Última actualización: 2026-12-09 · Rama: `feature/selloclub-foundation`
+
+## Funcionalidades terminadas
+
+Todo lo siguiente está implementado, conectado a PostgreSQL real y cubierto por pruebas
+(ver "Pruebas ejecutadas"). Diseño y decisiones: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+**Base y seguridad**
+- Monolito modular Next.js 16 + PostgreSQL + Prisma 7.
+- Multi-tenant con Row Level Security (`FORCE`) en todas las tablas de negocio, FKs compuestas
+  `(id, business_id)` que impiden mezclar negocios, y un rol de base de datos sin superusuario ni BYPASSRLS.
+- RBAC en el backend (SUPER_ADMIN, OWNER, MANAGER, EMPLOYEE, CUSTOMER). Recursos ajenos → `NOT_FOUND` (IDOR).
+- Sesiones opacas en BD (`HttpOnly`, `Secure`, `__Host-` en producción), Argon2id, magic links de un solo uso
+  consumidos por POST, sesiones de cliente no verificadas que se revocan al probar la propiedad del correo.
+- CSRF (verificación de Origin en Server Actions), CSP con nonce, HSTS y demás cabeceras, límites de tasa
+  en PostgreSQL, validación Zod en todas las entradas, subida de imágenes con verificación de bytes
+  mágicos, re-codificación a PNG, sin SVG y 2 MB máx.
+- Auditoría de acciones sensibles; logs JSON con redacción de datos sensibles.
+
+**Super admin** (`/admin`): alta, edición, suspensión, reactivación, archivo y purga de negocios (con periodo de
+retención); invitación del propietario; usuarios (estado, rol, restablecer acceso); estadísticas
+globales; auditoría; configuración general, de marca, de seguridad y estado de integraciones.
+
+**Panel del negocio** (`/panel/[slug]`): dashboard, escáner QR para sellar o canjear, programas
+(con estrategias RESET_CYCLE o NEW_CARD, límites diarios, tiempo mínimo entre sellos, vencimientos), clientes
+(detalle, ajuste manual con motivo, exportación de datos, anonimización), tarjetas, equipo
+(invitaciones y roles), reportes con gráficos y vista de tabla, QR imprimible, actividad y configuración
+(logo e icono).
+
+**Cliente**: del QR del negocio a la tarjeta sin contraseña (`/n/[slug]`), tarjetas con código QR, acceso por
+enlace mágico.
+
+**Sellos y recompensas**: bloqueo de la tarjeta (`FOR UPDATE`), claves de idempotencia, libro mayor
+`stamp_transactions`, canje atómico.
+
+**Wallets** (implementado; **sin verificar con credenciales reales**, ver Bloqueos): pases firmados de Apple
+Wallet con el servicio web de PassKit y APNs; clase, objeto y enlace "Guardar" de Google Wallet. Sincronización
+por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. Detalle: [docs/WALLETS.md](docs/WALLETS.md).
+
+**DevOps**: migraciones, seed de desarrollo, CLI `admin:create`, `GET /api/health`, Dockerfile multi-etapa,
+`docker-compose.yml` (postgres, migrate, web, worker, mailpit), CI en GitHub Actions. Ver
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+**i18n**: interfaz en español con todos los textos en `src/i18n/es.ts` y formato de fechas y números por locale.
+
+## Pruebas ejecutadas
+
+| Suite | Resultado | Cubre |
+|---|---|---|
+| `npm test` (Vitest, PostgreSQL real) | **55/55** ✅ | ver abajo |
+| `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
+| `npm run lint` · `npm run typecheck` | ✅ sin errores | |
+| `npm run build` (sin BD accesible) | ✅ | |
+| `npm audit` | 0 vulnerabilidades | |
+
+- **Unitarias** (`tests/unit`): reglas de sellos (vencimiento, estado del programa, recompensa pendiente,
+  tiempo mínimo entre sellos, máximo diario, ajustes) y matriz RBAC (NOT_FOUND vs FORBIDDEN, negocio suspendido,
+  super admin sin caja).
+- **Integración** (`tests/integration`):
+  - RLS: rol sin privilegios, falla cerrado y no permite escribir en otro negocio; reloj UTC.
+  - Aislamiento: IDOR al sellar o canjear, búsqueda por QR ajeno, `businessId` falsificado, FKs compuestas,
+    permisos de empleado, negocio suspendido.
+  - Sellos: concurrencia (8 sellos en paralelo, solo se aceptan los que caben), doble clic idempotente,
+    canje atómico (2 simultáneos, 1 gana), NEW_CARD, tiempo mínimo entre sellos, ajustes, trazabilidad.
+  - Wallets: pase firmado, servicio web de PassKit, outbox (éxito, reintento, DEAD, error permanente,
+    tokens inválidos).
+- **E2E** (`tests/e2e/full-flow.spec.ts`), en un solo recorrido:
+  1. El super admin crea un negocio.
+  2. El propietario acepta la invitación.
+  3. Crea un programa.
+  4. Invita a un empleado.
+  5. Un cliente se une desde el enlace público y recibe su tarjeta.
+  6. El empleado sella hasta completar la tarjeta.
+  7. El empleado canjea y el cliente ve su progreso.
+
+  Los correos se leen del buzón de desarrollo.
+
+No ejecutado aquí: `docker compose up --build` (no hay Docker en este equipo) ni el workflow de CI
+(se ejecutará al abrir el PR).
+
+## Bloqueos (externos)
+
+| Bloqueo | Necesita | Estado mientras tanto |
+|---|---|---|
+| Apple Wallet real | Pass Type ID, certificado y clave, WWDR, Team ID, dominio HTTPS | Botón oculto; código probado con certificados autofirmados |
+| Google Wallet real | Issuer ID, cuenta de servicio, acceso de publicación | Botón oculto; API simulada en pruebas |
+| Tipo de push APNs | Prueba con un iPhone real | Se envía `apns-push-type: background`; verificar |
+| Correo en producción | Proveedor SMTP | Obligatorio en producción; en desarrollo se usa `.data/dev-mail` |
+| Textos legales | Revisión legal | `/legal/*` son borradores |
+| Imágenes Docker | Entorno con Docker | Archivos escritos pero no construidos |
+
+## Pendiente (no bloqueado; fuera del MVP actual)
+
+- **Planes y facturación**: existe el modelo `Plan`, pero no se aplica ningún límite ni cobro.
+- **Transferencia de propiedad** del negocio (no hay flujo dedicado; solo puede haber un propietario activo).
+- **Driver S3** para archivos. Hoy es disco local, lo que exige un volumen compartido si hay varias réplicas web.
+- **Borrado de clientes a nivel plataforma**. Hoy cada negocio anonimiza o exporta sus propios clientes.
+- **Retención de `audit_logs`** y purga automática.
+- Otros idiomas: la estructura i18n existe, pero solo hay `es`.
+- Panel de monitoreo del outbox (las métricas existen en `walletSyncStats()`, sin UI).
+
+## Próximos pasos
+
+1. Abrir el PR de `feature/selloclub-foundation` → `main` y revisar que el CI pase en GitHub.
+2. Validar `docker compose up --build` en una máquina con Docker.
+3. Obtener las credenciales de Apple y Google, desplegar en un dominio HTTPS y hacer las verificaciones manuales de
+   [docs/WALLETS.md](docs/WALLETS.md).
+4. Revisión legal de términos y privacidad.
+5. Decidir el modelo de planes y facturación, e implementar los límites.

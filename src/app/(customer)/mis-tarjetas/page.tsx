@@ -1,0 +1,54 @@
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { StampCard } from "@/components/cards/stamp-card";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/misc";
+import { t } from "@/i18n";
+import { listMyCards } from "@/server/modules/cards/service";
+import { publicFileUrl } from "@/server/storage";
+import { getCustomerActor } from "@/server/web/session";
+import { customerLogoutAction } from "../actions";
+
+export const metadata = { title: "Mis tarjetas" };
+
+export default async function MyCardsPage() {
+  const customer = await getCustomerActor();
+  if (!customer) redirect("/mis-tarjetas/acceso");
+  const cards = await listMyCards(customer);
+
+  return (
+    <>
+      <h1 className="mb-4 text-xl font-semibold">Mis tarjetas</h1>
+      {cards.length === 0 ? (
+        <EmptyState title="Aún no tienes tarjetas" description="Escanea el código QR de un negocio participante para obtener la primera." />
+      ) : (
+        <ul className="grid gap-4">
+          {cards.map((c) => (
+            <li key={c.id}>
+              <Link href={`/mis-tarjetas/${c.id}`} className="block rounded-2xl focus-visible:outline-offset-4">
+                <StampCard
+                  businessName={c.business.name}
+                  programName={c.program.name}
+                  logoUrl={publicFileUrl(c.business.logoKey)}
+                  primaryColor={c.business.primaryColor}
+                  secondaryColor={c.business.secondaryColor}
+                  stampIcon={c.program.stampIcon}
+                  stampCount={c.stampCount}
+                  stampsRequired={c.program.stampsRequired}
+                  rewardDescription={c.program.rewardDescription}
+                  rewardAvailable={c.rewards.length > 0}
+                  statusLabel={c.status !== "ACTIVE" ? t.enums.cardStatus[c.status] : undefined}
+                />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <form action={customerLogoutAction} className="mt-8 text-center">
+        <Button variant="link" size="sm" className="text-muted-foreground">
+          Cerrar sesión en este dispositivo
+        </Button>
+      </form>
+    </>
+  );
+}

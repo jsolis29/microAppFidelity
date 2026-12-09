@@ -1,0 +1,22 @@
+node_modules/
+.next/
+out/
+build/
+coverage/
+playwright-report/
+test-results/
+src/generated/
+.data/
+*.log
+.env
+.env.*
+!.env.example
+*.tsbuildinfo
+next-env.d.ts
+# Credenciales de wallet: nunca en el repositorio
+*.p12
+*.pem
+*.p8
+*.key
+secrets/
+.vscode/

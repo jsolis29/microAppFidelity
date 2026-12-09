@@ -1,0 +1,174 @@
+"use server";
+
+import type { ActionResult } from "@/server/lib/errors";
+import { AppError } from "@/server/lib/errors";
+import { formToObject } from "@/server/lib/validation";
+import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/server/modules/businesses/service";
+import { anonymizeCustomer } from "@/server/modules/cards/service";
+import { addStamp, adjustStamps, lookupCard, redeemReward } from "@/server/modules/loyalty/service";
+import { archiveProgram, createProgram, updateProgram, uploadProgramImage } from "@/server/modules/programs/service";
+import { changeMemberRole, inviteStaff, revokeInvitation, revokeMember } from "@/server/modules/staff/service";
+import { runAction } from "@/server/web/action";
+import { requestContext, requireBusiness } from "@/server/web/session";
+
+/** Resuelve el negocio desde el slug de la URL + membresía (el businessId nunca viene del cliente). */
+async function scope(slug: string) {
+  const b = await requireBusiness(slug);
+  return { actor: b.actor, businessId: b.businessId, ctx: await requestContext() };
+}
+
+function fileFrom(form: FormData, name = "file"): File {
+  const f = form.get(name);
+  if (!(f instanceof File) || f.size === 0) throw new AppError("VALIDATION", "Selecciona una imagen.", { [name]: ["Selecciona una imagen."] });
+  return f;
+}
+
+// ── Caja: escanear, sellar, canjear ──
+
+export async function lookupCardAction(slug: string, code: string) {
+  return runAction("lookup_card", async () => {
+    const { actor, businessId } = await scope(slug);
+    const card = await lookupCard(actor, businessId, code);
+    return serializeCard(card);
+  });
+}
+
+export async function refreshCardAction(slug: string, cardId: string) {
+  return runAction("refresh_card", async () => {
+    const { actor, businessId } = await scope(slug);
+    const { getCardForStaff } = await import("@/server/modules/loyalty/service");
+    return serializeCard(await getCardForStaff(actor, businessId, cardId));
+  });
+}
+
+function serializeCard(card: Awaited<ReturnType<typeof lookupCard>>) {
+  return {
+    id: card.id,
+    publicCode: card.publicCode,
+    status: card.status,
+    stampCount: card.stampCount,
+    cycle: card.cycle,
+    lastStampAt: card.lastStampAt?.toISOString() ?? null,
+    customerName: card.profile.anonymizedAt ? "Cliente eliminado" : card.profile.displayName,
+    profileId: card.profile.id,
+    program: card.program,
+    rewards: card.rewards.map((r) => ({ id: r.id, description: r.description, expiresAt: r.expiresAt?.toISOString() ?? null })),
+    recent: card.stampTransactions.map((tx) => ({ id: tx.id, type: tx.type, delta: tx.delta, at: tx.createdAt.toISOString(), by: tx.performedBy?.name ?? null })),
+  };
+}
+export type StaffCardView = ReturnType<typeof serializeCard>;
+
+export async function addStampAction(slug: string, cardId: string, idempotencyKey: string) {
+  return runAction("add_stamp", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return addStamp(actor, businessId, { cardId, idempotencyKey }, ctx);
+  });
+}
+
+export async function redeemRewardAction(slug: string, rewardId: string, idempotencyKey: string) {
+  return runAction("redeem_reward", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return redeemReward(actor, businessId, { rewardId, idempotencyKey }, ctx);
+  });
+}
+
+export async function adjustStampsAction(slug: string, cardId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("adjust_stamps", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return adjustStamps(actor, businessId, { ...formToObject(form), cardId }, ctx);
+  });
+}
+
+// ── Programas ──
+
+export async function createProgramAction(slug: string, _: ActionResult<string> | null, form: FormData): Promise<ActionResult<string>> {
+  return runAction("create_program", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const p = await createProgram(actor, businessId, formToObject(form), ctx);
+    return p.id;
+  });
+}
+
+export async function updateProgramAction(slug: string, programId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("update_program", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await updateProgram(actor, businessId, programId, formToObject(form), ctx);
+  });
+}
+
+export async function archiveProgramAction(slug: string, programId: string) {
+  return runAction("archive_program", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await archiveProgram(actor, businessId, programId, ctx);
+  });
+}
+
+export async function uploadProgramImageAction(slug: string, programId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("upload_program_image", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await uploadProgramImage(actor, businessId, programId, fileFrom(form), ctx);
+  });
+}
+
+// ── Negocio ──
+
+export async function updateBusinessAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("update_business", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await updateBusiness(actor, businessId, formToObject(form), ctx);
+  });
+}
+
+export async function uploadBusinessImageAction(slug: string, kind: "logo" | "icon", _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("upload_business_image", async () => {
+    if (kind !== "logo" && kind !== "icon") throw new AppError("VALIDATION", "Tipo de imagen inválido.");
+    const { actor, businessId, ctx } = await scope(slug);
+    await uploadBusinessImage(actor, businessId, kind, fileFrom(form), ctx);
+  });
+}
+
+export async function updateSettingsAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("update_settings", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await updateBusinessSettings(actor, businessId, { stampCooldownSeconds: form.get("stampCooldownSeconds") }, ctx);
+  });
+}
+
+// ── Equipo ──
+
+export async function inviteStaffAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("invite_staff", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await inviteStaff(actor, businessId, formToObject(form), ctx);
+  });
+}
+
+export async function revokeMemberAction(slug: string, membershipId: string) {
+  return runAction("revoke_member", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await revokeMember(actor, businessId, membershipId, ctx);
+  });
+}
+
+export async function changeRoleAction(slug: string, membershipId: string, form: FormData) {
+  return runAction("change_role", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await changeMemberRole(actor, businessId, membershipId, form.get("role"), ctx);
+  });
+}
+
+export async function revokeInvitationAction(slug: string, invitationId: string) {
+  return runAction("revoke_invitation", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await revokeInvitation(actor, businessId, invitationId, ctx);
+  });
+}
+
+// ── Clientes / privacidad ──
+
+export async function anonymizeCustomerAction(slug: string, profileId: string) {
+  return runAction("anonymize_customer", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await anonymizeCustomer(actor, businessId, profileId, ctx);
+  });
+}

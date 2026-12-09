@@ -1,0 +1,566 @@
+// SelloClub — modelo de datos.
+// Las políticas RLS, restricciones CHECK e índices parciales viven en las migraciones SQL
+// (prisma/migrations/*_security), porque Prisma no las expresa en el esquema.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum PlatformRole {
+  USER
+  SUPER_ADMIN
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum BusinessStatus {
+  ACTIVE
+  SUSPENDED
+  ARCHIVED
+}
+
+enum BusinessCategory {
+  CAFE
+  RESTAURANT
+  BARBERSHOP
+  BEAUTY_SALON
+  ICE_CREAM
+  BAKERY
+  CAR_WASH
+  RETAIL
+  OTHER
+}
+
+enum MembershipRole {
+  OWNER
+  MANAGER
+  EMPLOYEE
+}
+
+enum MembershipStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum ProgramStatus {
+  DRAFT
+  ACTIVE
+  INACTIVE
+  ARCHIVED
+}
+
+enum AfterRedeemStrategy {
+  RESET_CYCLE
+  NEW_CARD
+}
+
+enum CardStatus {
+  ACTIVE
+  COMPLETED
+  EXPIRED
+  REVOKED
+}
+
+enum StampTransactionType {
+  STAMP
+  ADJUSTMENT
+  CYCLE_RESET
+}
+
+enum RewardStatus {
+  AVAILABLE
+  REDEEMED
+  EXPIRED
+}
+
+enum WalletPlatform {
+  APPLE
+  GOOGLE
+}
+
+enum SyncStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  DEAD
+}
+
+enum SessionKind {
+  STAFF
+  CUSTOMER
+}
+
+enum AuthTokenPurpose {
+  STAFF_PASSWORD_RESET
+  CUSTOMER_LOGIN
+}
+
+enum ActorType {
+  USER
+  CUSTOMER
+  SYSTEM
+}
+
+// ─────────────────────── Identidad y acceso ───────────────────────
+
+/// Personal de la plataforma y de los negocios (no clientes finales).
+model User {
+  id                String       @id @default(uuid(7)) @db.Uuid
+  email             String       @unique // siempre en minúsculas
+  name              String
+  passwordHash      String?      @map("password_hash")
+  platformRole      PlatformRole @default(USER) @map("platform_role")
+  status            UserStatus   @default(ACTIVE)
+  lastLoginAt       DateTime?    @map("last_login_at") @db.Timestamptz(3)
+  passwordChangedAt DateTime?    @map("password_changed_at") @db.Timestamptz(3)
+  createdAt         DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships       BusinessMembership[]
+  sessions          Session[]
+  authTokens        AuthToken[]
+  invitationsSent   Invitation[]         @relation("InvitedBy")
+  stampTransactions StampTransaction[]
+  rewardsRedeemed   Reward[]             @relation("RedeemedBy")
+
+  @@map("users")
+}
+
+/// Sesiones opacas: la cookie lleva el token; aquí solo se guarda su SHA-256.
+model Session {
+  id         String      @id @default(uuid(7)) @db.Uuid
+  tokenHash  String      @unique @map("token_hash")
+  kind       SessionKind
+  /// Sesiones de cliente creadas en el alta sin verificar el correo. Se revocan si alguien
+  /// demuestra la posesión del correo o vuelve a registrarse con él desde otro dispositivo.
+  verified   Boolean     @default(true)
+  userId     String?     @map("user_id") @db.Uuid
+  customerId String?     @map("customer_id") @db.Uuid
+  expiresAt  DateTime    @map("expires_at") @db.Timestamptz(3)
+  lastUsedAt DateTime    @default(now()) @map("last_used_at") @db.Timestamptz(3)
+  userAgent  String?     @map("user_agent")
+  createdAt  DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([customerId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+/// Tokens de un solo uso (recuperación de acceso del personal, enlace mágico del cliente).
+model AuthToken {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  tokenHash  String           @unique @map("token_hash")
+  purpose    AuthTokenPurpose
+  userId     String?          @map("user_id") @db.Uuid
+  customerId String?          @map("customer_id") @db.Uuid
+  expiresAt  DateTime         @map("expires_at") @db.Timestamptz(3)
+  consumedAt DateTime?        @map("consumed_at") @db.Timestamptz(3)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user     User?     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([customerId])
+  @@map("auth_tokens")
+}
+
+// ─────────────────────────── Plataforma ───────────────────────────
+
+/// Planes comerciales (preparado para monetización; aún sin cobro).
+model Plan {
+  id                String   @id @default(uuid(7)) @db.Uuid
+  code              String   @unique
+  name              String
+  description       String?
+  maxPrograms       Int?     @map("max_programs")
+  maxStaff          Int?     @map("max_staff")
+  priceMonthlyCents Int      @default(0) @map("price_monthly_cents")
+  currency          String   @default("USD") @db.Char(3)
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  businesses Business[]
+
+  @@map("plans")
+}
+
+model PlatformSetting {
+  key         String   @id
+  value       Json
+  updatedById String?  @map("updated_by_id") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("platform_settings")
+}
+
+/// Ventana fija de rate limiting compartida entre instancias.
+model RateLimitBucket {
+  key         String   @id
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  count       Int
+
+  @@map("rate_limit_buckets")
+}
+
+// ─────────────────────────── Negocios ───────────────────────────
+
+model Business {
+  id             String           @id @default(uuid(7)) @db.Uuid
+  slug           String           @unique
+  name           String
+  legalName      String?          @map("legal_name")
+  description    String?
+  category       BusinessCategory @default(OTHER)
+  email          String?
+  phone          String?
+  address        String?
+  country        String           @db.Char(2)
+  timezone       String
+  currency       String           @db.Char(3)
+  primaryColor   String           @default("#111827") @map("primary_color")
+  secondaryColor String           @default("#F59E0B") @map("secondary_color")
+  logoKey        String?          @map("logo_key")
+  iconKey        String?          @map("icon_key")
+  status         BusinessStatus   @default(ACTIVE)
+  statusReason   String?          @map("status_reason")
+  planId         String?          @map("plan_id") @db.Uuid
+  archivedAt     DateTime?        @map("archived_at") @db.Timestamptz(3)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  plan              Plan?                     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  settings          BusinessSettings?
+  memberships       BusinessMembership[]
+  invitations       Invitation[]
+  programs          LoyaltyProgram[]
+  customerProfiles  CustomerBusinessProfile[]
+  cards             LoyaltyCard[]
+  stampTransactions StampTransaction[]
+  rewards           Reward[]
+  walletPasses      WalletPass[]
+  deviceRegs        AppleDeviceRegistration[]
+  syncEvents        WalletSyncEvent[]
+  auditLogs         AuditLog[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("businesses")
+}
+
+model BusinessSettings {
+  businessId           String   @id @map("business_id") @db.Uuid
+  /// Tiempo mínimo entre dos sellos a la misma tarjeta (anti-abuso).
+  stampCooldownSeconds Int      @default(60) @map("stamp_cooldown_seconds")
+  locale               String   @default("es")
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("business_settings")
+}
+
+model BusinessMembership {
+  id         String           @id @default(uuid(7)) @db.Uuid
+  businessId String           @map("business_id") @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  role       MembershipRole
+  status     MembershipStatus @default(ACTIVE)
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  revokedAt  DateTime?        @map("revoked_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([businessId, userId])
+  @@index([userId])
+  @@map("business_memberships")
+}
+
+model Invitation {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  businessId  String         @map("business_id") @db.Uuid
+  email       String
+  role        MembershipRole
+  tokenHash   String         @unique @map("token_hash")
+  invitedById String?        @map("invited_by_id") @db.Uuid
+  expiresAt   DateTime       @map("expires_at") @db.Timestamptz(3)
+  acceptedAt  DateTime?      @map("accepted_at") @db.Timestamptz(3)
+  revokedAt   DateTime?      @map("revoked_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business  Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  invitedBy User?    @relation("InvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([businessId])
+  @@index([email])
+  @@map("invitations")
+}
+
+// ─────────────────────── Programas y clientes ───────────────────────
+
+model LoyaltyProgram {
+  id                String              @id @default(uuid(7)) @db.Uuid
+  businessId        String              @map("business_id") @db.Uuid
+  name              String
+  description       String?
+  imageKey          String?             @map("image_key")
+  /// Emoji usado como sello en la tarjeta web (p. ej. ☕).
+  stampIcon         String              @default("★") @map("stamp_icon")
+  stampsRequired    Int                 @map("stamps_required")
+  rewardDescription String              @map("reward_description")
+  terms             String?
+  startsAt          DateTime            @default(now()) @map("starts_at") @db.Timestamptz(3)
+  endsAt            DateTime?           @map("ends_at") @db.Timestamptz(3)
+  status            ProgramStatus       @default(DRAFT)
+  maxCards          Int?                @map("max_cards")
+  afterRedeem       AfterRedeemStrategy @default(RESET_CYCLE) @map("after_redeem")
+  /// Máximo de sellos por tarjeta por día calendario del negocio (null = sin límite).
+  maxStampsPerDay   Int?                @map("max_stamps_per_day")
+  /// La tarjeta vence si pasa este número de días sin actividad (null = no vence).
+  cardExpiryDays    Int?                @map("card_expiry_days")
+  /// La recompensa vence N días después de obtenerse (null = no vence).
+  rewardExpiryDays  Int?                @map("reward_expiry_days")
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cards             LoyaltyCard[]
+  stampTransactions StampTransaction[]
+  rewards           Reward[]
+
+  @@unique([id, businessId])
+  @@index([businessId, status])
+  @@map("loyalty_programs")
+}
+
+/// Identidad global mínima del cliente (solo correo). Los datos por negocio están en
+/// CustomerBusinessProfile; un negocio nunca ve perfiles de otros negocios.
+model Customer {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  email           String    @unique
+  /// Se fija al usar un enlace mágico (prueba de posesión del correo).
+  emailVerifiedAt DateTime? @map("email_verified_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  profiles   CustomerBusinessProfile[]
+  sessions   Session[]
+  authTokens AuthToken[]
+
+  @@map("customers")
+}
+
+model CustomerBusinessProfile {
+  id              String    @id @default(uuid(7)) @db.Uuid
+  businessId      String    @map("business_id") @db.Uuid
+  customerId      String    @map("customer_id") @db.Uuid
+  displayName     String    @map("display_name")
+  phone           String?
+  termsAcceptedAt DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
+  termsVersion    String    @map("terms_version")
+  marketingOptIn  Boolean   @default(false) @map("marketing_opt_in")
+  /// Solicitud de privacidad: datos personales anonimizados.
+  anonymizedAt    DateTime? @map("anonymized_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  cards    LoyaltyCard[]
+
+  @@unique([businessId, customerId])
+  @@unique([id, businessId])
+  @@index([businessId, createdAt])
+  @@map("customer_business_profiles")
+}
+
+// ─────────────────────── Tarjetas, sellos, recompensas ───────────────────────
+
+model LoyaltyCard {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  businessId  String     @map("business_id") @db.Uuid
+  programId   String     @map("program_id") @db.Uuid
+  profileId   String     @map("profile_id") @db.Uuid
+  /// Código opaco y no adivinable del QR. Identifica la tarjeta; NO autoriza nada.
+  publicCode  String     @unique @map("public_code")
+  status      CardStatus @default(ACTIVE)
+  /// Saldo en caché del ciclo actual = SUM(stamp_transactions.delta) del ciclo.
+  stampCount  Int        @default(0) @map("stamp_count")
+  cycle       Int        @default(1)
+  version     Int        @default(0)
+  lastStampAt DateTime?  @map("last_stamp_at") @db.Timestamptz(3)
+  expiresAt   DateTime?  @map("expires_at") @db.Timestamptz(3)
+  completedAt DateTime?  @map("completed_at") @db.Timestamptz(3)
+  issuedAt    DateTime   @default(now()) @map("issued_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business          Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  program           LoyaltyProgram          @relation(fields: [programId, businessId], references: [id, businessId], onDelete: Restrict)
+  profile           CustomerBusinessProfile @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: Cascade)
+  stampTransactions StampTransaction[]
+  rewards           Reward[]
+  walletPasses      WalletPass[]
+  syncEvents        WalletSyncEvent[]
+
+  @@unique([id, businessId])
+  @@index([businessId, status])
+  @@index([programId])
+  @@index([profileId])
+  @@map("loyalty_cards")
+}
+
+/// Libro mayor inmutable de sellos.
+model StampTransaction {
+  id             String               @id @default(uuid(7)) @db.Uuid
+  businessId     String               @map("business_id") @db.Uuid
+  cardId         String               @map("card_id") @db.Uuid
+  programId      String               @map("program_id") @db.Uuid
+  type           StampTransactionType
+  delta          Int
+  cycle          Int
+  performedById  String?              @map("performed_by_id") @db.Uuid
+  reason         String?
+  idempotencyKey String?              @map("idempotency_key")
+  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business    Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  card        LoyaltyCard    @relation(fields: [cardId, businessId], references: [id, businessId], onDelete: Cascade)
+  program     LoyaltyProgram @relation(fields: [programId, businessId], references: [id, businessId], onDelete: Restrict)
+  performedBy User?          @relation(fields: [performedById], references: [id], onDelete: SetNull)
+
+  @@unique([businessId, idempotencyKey])
+  @@index([cardId, cycle])
+  @@index([businessId, createdAt])
+  @@index([performedById])
+  @@map("stamp_transactions")
+}
+
+/// Recompensa obtenida al completar un ciclo, y su canje.
+model Reward {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  businessId     String       @map("business_id") @db.Uuid
+  cardId         String       @map("card_id") @db.Uuid
+  programId      String       @map("program_id") @db.Uuid
+  cycle          Int
+  description    String
+  status         RewardStatus @default(AVAILABLE)
+  earnedAt       DateTime     @default(now()) @map("earned_at") @db.Timestamptz(3)
+  expiresAt      DateTime?    @map("expires_at") @db.Timestamptz(3)
+  redeemedAt     DateTime?    @map("redeemed_at") @db.Timestamptz(3)
+  redeemedById   String?      @map("redeemed_by_id") @db.Uuid
+  idempotencyKey String?      @map("idempotency_key")
+
+  business   Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  card       LoyaltyCard    @relation(fields: [cardId, businessId], references: [id, businessId], onDelete: Cascade)
+  program    LoyaltyProgram @relation(fields: [programId, businessId], references: [id, businessId], onDelete: Restrict)
+  redeemedBy User?          @relation("RedeemedBy", fields: [redeemedById], references: [id], onDelete: SetNull)
+
+  @@unique([cardId, cycle])
+  @@unique([businessId, idempotencyKey])
+  @@index([businessId, status])
+  @@index([businessId, redeemedAt])
+  @@map("rewards")
+}
+
+// ─────────────────────────── Wallets ───────────────────────────
+
+model WalletPass {
+  id            String         @id @default(uuid(7)) @db.Uuid
+  businessId    String         @map("business_id") @db.Uuid
+  cardId        String         @map("card_id") @db.Uuid
+  platform      WalletPlatform
+  /// Apple: serialNumber del pase. Google: id del loyaltyObject (sin prefijo de issuer).
+  externalId    String         @unique @map("external_id")
+  /// Apple: SHA-256 del authenticationToken del pase.
+  authTokenHash String?        @map("auth_token_hash")
+  /// Marca de "última modificación" para el servicio web de Apple.
+  passUpdatedAt DateTime       @default(now()) @map("pass_updated_at") @db.Timestamptz(3)
+  createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business      Business                  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  card          LoyaltyCard               @relation(fields: [cardId, businessId], references: [id, businessId], onDelete: Cascade)
+  registrations AppleDeviceRegistration[]
+
+  @@unique([cardId, platform])
+  @@unique([id, businessId])
+  @@index([businessId])
+  @@map("wallet_passes")
+}
+
+model AppleDeviceRegistration {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  businessId      String   @map("business_id") @db.Uuid
+  passId          String   @map("pass_id") @db.Uuid
+  deviceLibraryId String   @map("device_library_id")
+  pushToken       String   @map("push_token")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  pass     WalletPass @relation(fields: [passId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@unique([deviceLibraryId, passId])
+  @@index([deviceLibraryId])
+  @@map("apple_device_registrations")
+}
+
+/// Transactional outbox: se escribe en la misma transacción que el sello/canje.
+model WalletSyncEvent {
+  id            String     @id @default(uuid(7)) @db.Uuid
+  businessId    String     @map("business_id") @db.Uuid
+  cardId        String     @map("card_id") @db.Uuid
+  reason        String
+  status        SyncStatus @default(PENDING)
+  attempts      Int        @default(0)
+  nextAttemptAt DateTime   @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lockedUntil   DateTime?  @map("locked_until") @db.Timestamptz(3)
+  lastError     String?    @map("last_error")
+  createdAt     DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  processedAt   DateTime?  @map("processed_at") @db.Timestamptz(3)
+
+  business Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  card     LoyaltyCard @relation(fields: [cardId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([status, nextAttemptAt])
+  @@index([cardId])
+  @@map("wallet_sync_events")
+}
+
+// ─────────────────────────── Auditoría ───────────────────────────
+
+model AuditLog {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  /// null = acción de plataforma (solo visible para super admin).
+  businessId String?   @map("business_id") @db.Uuid
+  actorType  ActorType @map("actor_type")
+  actorId    String?   @map("actor_id") @db.Uuid
+  action     String
+  entityType String    @map("entity_type")
+  entityId   String?   @map("entity_id")
+  metadata   Json?
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business Business? @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@index([businessId, createdAt])
+  @@index([action, createdAt])
+  @@index([actorId])
+  @@map("audit_logs")
+}

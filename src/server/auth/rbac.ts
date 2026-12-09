@@ -1,0 +1,121 @@
+import type { BusinessStatus, MembershipRole, PlatformRole } from "@/generated/prisma/enums";
+import { errors } from "@/server/lib/errors";
+
+export const PERMISSIONS = [
+  "business:update",
+  "program:manage",
+  "staff:manage",
+  "customer:read",
+  "customer:privacy",
+  "card:read",
+  "stamp:create",
+  "stamp:adjust",
+  "reward:redeem",
+  "report:read",
+  "audit:read",
+] as const;
+export type Permission = (typeof PERMISSIONS)[number];
+
+const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
+  OWNER: new Set(PERMISSIONS),
+  MANAGER: new Set<Permission>([
+    "business:update",
+    "program:manage",
+    "staff:manage",
+    "customer:read",
+    "customer:privacy",
+    "card:read",
+    "stamp:create",
+    "stamp:adjust",
+    "reward:redeem",
+    "report:read",
+  ]),
+  EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem"]),
+};
+
+/** Permisos que el SUPER_ADMIN tiene sobre cualquier negocio (no opera en caja). */
+const SUPER_ADMIN_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
+  "business:update",
+  "program:manage",
+  "staff:manage",
+  "customer:read",
+  "customer:privacy",
+  "card:read",
+  "report:read",
+  "audit:read",
+]);
+
+export interface MembershipInfo {
+  membershipId: string;
+  businessId: string;
+  businessSlug: string;
+  businessName: string;
+  businessStatus: BusinessStatus;
+  role: MembershipRole;
+}
+
+export interface StaffActor {
+  kind: "staff";
+  userId: string;
+  sessionId: string;
+  email: string;
+  name: string;
+  platformRole: PlatformRole;
+  memberships: MembershipInfo[];
+}
+
+export interface CustomerActor {
+  kind: "customer";
+  customerId: string;
+  sessionId: string;
+}
+
+export function isSuperAdmin(actor: StaffActor): boolean {
+  return actor.platformRole === "SUPER_ADMIN";
+}
+
+export function roleHas(role: MembershipRole, permission: Permission): boolean {
+  return ROLE_PERMISSIONS[role].has(permission);
+}
+
+export function membershipFor(actor: StaffActor, businessId: string): MembershipInfo | undefined {
+  return actor.memberships.find((m) => m.businessId === businessId);
+}
+
+export function can(actor: StaffActor, permission: Permission, businessId: string): boolean {
+  const m = membershipFor(actor, businessId);
+  if (m) {
+    // Un negocio suspendido o archivado no puede operar.
+    if (m.businessStatus !== "ACTIVE") return isSuperAdmin(actor) && SUPER_ADMIN_PERMISSIONS.has(permission);
+    if (roleHas(m.role, permission)) return true;
+  }
+  return isSuperAdmin(actor) && SUPER_ADMIN_PERMISSIONS.has(permission);
+}
+
+/**
+ * Verifica el permiso. Si el actor no tiene relación alguna con el negocio se responde
+ * NOT_FOUND (no se revela la existencia de recursos de otros tenants).
+ */
+export function assertPermission(actor: StaffActor, permission: Permission, businessId: string): void {
+  if (can(actor, permission, businessId)) return;
+  if (!membershipFor(actor, businessId) && !isSuperAdmin(actor)) throw errors.notFound("El negocio");
+  throw errors.forbidden();
+}
+
+export function assertSuperAdmin(actor: StaffActor): void {
+  if (!isSuperAdmin(actor)) throw errors.forbidden();
+}
+
+/** Roles que un rol puede asignar al invitar. */
+export function assignableRoles(role: MembershipRole | "SUPER_ADMIN"): MembershipRole[] {
+  switch (role) {
+    case "SUPER_ADMIN":
+      return ["OWNER", "MANAGER", "EMPLOYEE"];
+    case "OWNER":
+      return ["MANAGER", "EMPLOYEE"];
+    case "MANAGER":
+      return ["EMPLOYEE"];
+    default:
+      return [];
+  }
+}

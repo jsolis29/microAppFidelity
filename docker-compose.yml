@@ -1,0 +1,72 @@
+# Entorno completo local/staging: PostgreSQL, migraciones, web, worker y buzón SMTP de prueba.
+#   cp .env.example .env.docker   # y completar secretos
+#   docker compose up --build
+# La web queda en http://localhost:3000 y los correos en http://localhost:8025 (Mailpit).
+name: selloclub
+
+x-app-env: &app-env
+  DATABASE_URL: postgresql://selloclub_app:${APP_DB_PASSWORD:?define APP_DB_PASSWORD}@postgres:5432/selloclub
+  APP_URL: ${APP_URL:-http://localhost:3000}
+  EMAIL_FROM: ${EMAIL_FROM:-SelloClub <no-reply@selloclub.local>}
+  SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
+  CRON_SECRET: ${CRON_SECRET:-}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  WALLET_AUTH_SECRET: ${WALLET_AUTH_SECRET:-}
+  APPLE_PASS_TYPE_ID: ${APPLE_PASS_TYPE_ID:-}
+  APPLE_TEAM_ID: ${APPLE_TEAM_ID:-}
+  APPLE_PASS_CERT_PEM_BASE64: ${APPLE_PASS_CERT_PEM_BASE64:-}
+  APPLE_PASS_KEY_PEM_BASE64: ${APPLE_PASS_KEY_PEM_BASE64:-}
+  APPLE_PASS_KEY_PASSPHRASE: ${APPLE_PASS_KEY_PASSPHRASE:-}
+  APPLE_WWDR_CERT_PEM_BASE64: ${APPLE_WWDR_CERT_PEM_BASE64:-}
+  GOOGLE_WALLET_ISSUER_ID: ${GOOGLE_WALLET_ISSUER_ID:-}
+  GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64: ${GOOGLE_WALLET_SERVICE_ACCOUNT_BASE64:-}
+  STORAGE_DIR: /data/uploads
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?define POSTGRES_PASSWORD}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d selloclub"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: { context: ., target: tools }
+    environment: *app-env
+    command: ["npx", "prisma", "migrate", "deploy"]
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  web:
+    build: { context: ., target: runner }
+    environment: *app-env
+    ports: ["3000:3000"]
+    volumes: [uploads:/data/uploads]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  worker:
+    build: { context: ., target: tools }
+    environment: *app-env
+    command: ["npm", "run", "worker"]
+    stop_signal: SIGTERM
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports: ["8025:8025"]
+
+volumes:
+  pgdata:
+  uploads:

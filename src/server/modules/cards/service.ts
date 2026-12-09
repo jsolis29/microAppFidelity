@@ -1,0 +1,342 @@
+import { z } from "zod";
+import type { Prisma } from "@/generated/prisma/client";
+import { generateCardCode } from "@/server/auth/crypto";
+import { assertPermission, type CustomerActor, type StaffActor } from "@/server/auth/rbac";
+import { createSession, revokeUnverifiedCustomerSessions } from "@/server/auth/session-store";
+import { switchToTenant, withPlatform, withTenant, type Tx } from "@/server/db/tenant";
+import { audit } from "@/server/lib/audit";
+import { isUniqueViolation } from "@/server/lib/db-errors";
+import { AppError, errors } from "@/server/lib/errors";
+import { enforceRateLimit } from "@/server/lib/rate-limit";
+import type { RequestContext } from "@/server/lib/request-context";
+import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
+import { sendCustomerLoginLink } from "@/server/modules/auth/service";
+import { addDays, programAvailability, STAMP_DENIAL_MESSAGE } from "@/server/modules/loyalty/domain";
+import { getPlatformSettings } from "@/server/modules/platform/service";
+import { getPublicProgram } from "@/server/modules/programs/service";
+import { customerListSchema, joinProgramSchema } from "./schemas";
+
+export type JoinResult =
+  | { status: "SESSION_CREATED"; cardId: string; session: { token: string; expiresAt: Date } }
+  | { status: "CARD_ISSUED"; cardId: string }
+  | { status: "CHECK_EMAIL" };
+
+/** Crea una tarjeta ACTIVA con código único (reintenta ante la improbable colisión). */
+export async function issueCardTx(
+  tx: Tx,
+  input: { businessId: string; programId: string; profileId: string; cardExpiryDays: number | null },
+) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await tx.loyaltyCard.create({
+        data: {
+          businessId: input.businessId,
+          programId: input.programId,
+          profileId: input.profileId,
+          publicCode: generateCardCode(),
+          expiresAt: addDays(new Date(), input.cardExpiryDays),
+        },
+      });
+    } catch (err) {
+      if (attempt < 2 && isUniqueViolation(err, "public_code")) continue;
+      throw err;
+    }
+  }
+}
+
+/**
+ * Alta del cliente en un programa desde la página pública (QR del negocio).
+ *
+ * Seguridad (sin contraseña):
+ *  - Correo NUEVO → se crea el cliente y una sesión NO verificada en este dispositivo (alta < 1 min).
+ *  - Correo EXISTENTE sin sesión propia → se emite la tarjeta pero NO se abre sesión: se envía un
+ *    enlace mágico y se revocan sesiones no verificadas (impide que alguien que registró un correo
+ *    ajeno vea tarjetas futuras de su dueño).
+ *  - Sesión del mismo cliente → se emite la tarjeta directamente.
+ */
+export async function joinProgram(
+  businessSlug: string,
+  programId: string,
+  input: unknown,
+  ctx: RequestContext,
+  current: CustomerActor | null,
+): Promise<JoinResult> {
+  const data = parseInput(joinProgramSchema, input);
+  await enforceRateLimit(`join:ip:${ctx.ip ?? "unknown"}`, 15, 600);
+  await enforceRateLimit(`join:email:${data.email}`, 6, 3600);
+
+  const program = await getPublicProgram(businessSlug, programId);
+  if (!program) throw errors.notFound("El programa");
+  if (!program.joinable) throw errors.precondition(STAMP_DENIAL_MESSAGE[program.unavailableReason!]);
+  const { security } = await getPlatformSettings();
+
+  const outcome = await withPlatform(async (tx) => {
+    let customer = await tx.customer.findUnique({ where: { email: data.email } });
+    const isNew = !customer;
+    customer ??= await tx.customer.create({ data: { email: data.email } });
+    const trusted = isNew || current?.customerId === customer.id;
+
+    await switchToTenant(tx, program.businessId);
+
+    // Bloquea el programa para serializar el control de cupo (maxCards).
+    const locked = await tx.$queryRaw<{ id: string; status: string; starts_at: Date; ends_at: Date | null; max_cards: number | null; card_expiry_days: number | null }[]>`
+      SELECT id, status, starts_at, ends_at, max_cards, card_expiry_days FROM loyalty_programs WHERE id = ${program.id}::uuid FOR UPDATE`;
+    const p = locked[0];
+    if (!p || programAvailability({ status: p.status as never, startsAt: p.starts_at, endsAt: p.ends_at }, new Date())) {
+      throw errors.precondition("El programa no está disponible.");
+    }
+
+    let profile = await tx.customerBusinessProfile.findUnique({
+      where: { businessId_customerId: { businessId: program.businessId, customerId: customer.id } },
+    });
+    if (!profile) {
+      profile = await tx.customerBusinessProfile.create({
+        data: {
+          businessId: program.businessId,
+          customerId: customer.id,
+          displayName: data.name,
+          phone: data.phone,
+          termsAcceptedAt: new Date(),
+          termsVersion: security.termsVersion,
+          marketingOptIn: data.marketingOptIn,
+        },
+      });
+    } else if (trusted && !profile.anonymizedAt) {
+      profile = await tx.customerBusinessProfile.update({
+        where: { id: profile.id },
+        data: { displayName: data.name, phone: data.phone ?? profile.phone, termsAcceptedAt: new Date(), termsVersion: security.termsVersion },
+      });
+    }
+    if (profile.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
+
+    let card = await tx.loyaltyCard.findFirst({ where: { programId: program.id, profileId: profile.id, status: "ACTIVE" } });
+    if (!card) {
+      if (p.max_cards !== null) {
+        const issued = await tx.loyaltyCard.count({ where: { programId: program.id } });
+        if (issued >= p.max_cards) throw errors.precondition("El programa alcanzó el límite de tarjetas.");
+      }
+      card = await issueCardTx(tx, {
+        businessId: program.businessId,
+        programId: program.id,
+        profileId: profile.id,
+        cardExpiryDays: p.card_expiry_days,
+      });
+      await audit(tx, { kind: "customer", customerId: customer.id, sessionId: current?.sessionId ?? "" }, {
+        businessId: program.businessId,
+        action: "card.issued",
+        entityType: "card",
+        entityId: card.id,
+        metadata: { programId: program.id, newCustomer: isNew },
+        ip: ctx.ip,
+      });
+    }
+    return { customerId: customer.id, isNew, trusted, cardId: card.id };
+  });
+
+  if (outcome.isNew) {
+    const session = await createSession({ kind: "CUSTOMER", customerId: outcome.customerId, verified: false }, ctx.userAgent);
+    return { status: "SESSION_CREATED", cardId: outcome.cardId, session };
+  }
+  if (outcome.trusted) return { status: "CARD_ISSUED", cardId: outcome.cardId };
+
+  await revokeUnverifiedCustomerSessions(outcome.customerId);
+  await sendCustomerLoginLink(outcome.customerId, data.email);
+  return { status: "CHECK_EMAIL" };
+}
+
+// ───────────────────────── Vistas del cliente ─────────────────────────
+
+const CUSTOMER_CARD_INCLUDE = {
+  program: { select: { id: true, name: true, stampIcon: true, stampsRequired: true, rewardDescription: true, terms: true, afterRedeem: true, status: true, endsAt: true } },
+  business: { select: { id: true, name: true, slug: true, logoKey: true, primaryColor: true, secondaryColor: true } },
+  rewards: { where: { status: "AVAILABLE" }, select: { id: true, description: true, expiresAt: true, earnedAt: true } },
+  walletPasses: { select: { platform: true } },
+} satisfies Prisma.LoyaltyCardInclude;
+
+export async function listMyCards(customer: CustomerActor) {
+  return withPlatform((tx) =>
+    tx.loyaltyCard.findMany({
+      where: { profile: { customerId: customer.customerId, anonymizedAt: null }, status: { in: ["ACTIVE", "COMPLETED", "EXPIRED"] } },
+      include: CUSTOMER_CARD_INCLUDE,
+      orderBy: [{ status: "asc" }, { updatedAt: "desc" }],
+    }),
+  );
+}
+
+/** Tarjeta del cliente autenticado. Una tarjeta ajena responde NOT_FOUND (sin revelar su existencia). */
+export async function getMyCard(customer: CustomerActor, cardId: string) {
+  const id = uuidSchema.safeParse(cardId);
+  if (!id.success) throw errors.notFound("La tarjeta");
+  return withPlatform(async (tx) => {
+    const card = await tx.loyaltyCard.findFirst({
+      where: { id: id.data, profile: { customerId: customer.customerId, anonymizedAt: null }, status: { not: "REVOKED" } },
+      include: {
+        ...CUSTOMER_CARD_INCLUDE,
+        profile: { select: { displayName: true } },
+        stampTransactions: { orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, delta: true, cycle: true, createdAt: true } },
+      },
+    });
+    if (!card) throw errors.notFound("La tarjeta");
+    const redeemed = await tx.reward.findMany({
+      where: { cardId: card.id, status: "REDEEMED" },
+      orderBy: { redeemedAt: "desc" },
+      take: 20,
+      select: { id: true, description: true, redeemedAt: true, cycle: true },
+    });
+    return { ...card, redeemedRewards: redeemed };
+  });
+}
+
+// ───────────────────────── Vistas del negocio ─────────────────────────
+
+export async function listCustomers(actor: StaffActor, businessId: string, query: unknown) {
+  assertPermission(actor, "customer:read", businessId);
+  const q = parseInput(customerListSchema, query);
+  return withTenant(businessId, async (tx) => {
+    const where: Prisma.CustomerBusinessProfileWhereInput = {
+      businessId,
+      anonymizedAt: null,
+      ...(q.q
+        ? {
+            OR: [
+              { displayName: { contains: q.q, mode: "insensitive" } },
+              { phone: { contains: q.q } },
+              { customer: { email: { contains: q.q.toLowerCase() } } },
+              { cards: { some: { publicCode: q.q.toUpperCase() } } },
+            ],
+          }
+        : {}),
+    };
+    const orderBy: Prisma.CustomerBusinessProfileOrderByWithRelationInput =
+      q.sort === "name" ? { displayName: "asc" } : { updatedAt: "desc" };
+    const [items, total] = await Promise.all([
+      tx.customerBusinessProfile.findMany({
+        where,
+        orderBy,
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        include: {
+          customer: { select: { email: true } },
+          cards: {
+            select: { id: true, status: true, stampCount: true, lastStampAt: true, program: { select: { name: true, stampsRequired: true } } },
+            orderBy: { issuedAt: "desc" },
+          },
+        },
+      }),
+      tx.customerBusinessProfile.count({ where }),
+    ]);
+    return toPage(items, total, q.page, q.pageSize);
+  });
+}
+
+export async function getCustomerDetail(actor: StaffActor, businessId: string, profileId: string) {
+  assertPermission(actor, "customer:read", businessId);
+  const id = parseInput(uuidSchema, profileId);
+  return withTenant(businessId, async (tx) => {
+    const profile = await tx.customerBusinessProfile.findFirst({
+      where: { id, businessId },
+      include: {
+        customer: { select: { email: true } },
+        cards: {
+          orderBy: { issuedAt: "desc" },
+          include: {
+            program: { select: { name: true, stampsRequired: true, stampIcon: true } },
+            rewards: { orderBy: { earnedAt: "desc" }, include: { redeemedBy: { select: { name: true } } } },
+            stampTransactions: { orderBy: { createdAt: "desc" }, take: 100, include: { performedBy: { select: { name: true } } } },
+          },
+        },
+      },
+    });
+    if (!profile) throw errors.notFound("El cliente");
+    return profile;
+  });
+}
+
+/** Solicitud de acceso (portabilidad): datos del cliente en ESTE negocio. */
+export async function exportCustomerData(actor: StaffActor, businessId: string, profileId: string, ctx: RequestContext) {
+  assertPermission(actor, "customer:privacy", businessId);
+  const profile = await getCustomerDetail(actor, businessId, profileId);
+  await withTenant(businessId, (tx) =>
+    audit(tx, actor, { businessId, action: "customer.data_exported", entityType: "customer_profile", entityId: profile.id, ip: ctx.ip }),
+  );
+  return {
+    exportedAt: new Date().toISOString(),
+    profile: {
+      name: profile.displayName,
+      email: profile.customer.email,
+      phone: profile.phone,
+      termsAcceptedAt: profile.termsAcceptedAt,
+      termsVersion: profile.termsVersion,
+      marketingOptIn: profile.marketingOptIn,
+      createdAt: profile.createdAt,
+    },
+    cards: profile.cards.map((c) => ({
+      program: c.program.name,
+      status: c.status,
+      stamps: c.stampCount,
+      cycle: c.cycle,
+      issuedAt: c.issuedAt,
+      history: c.stampTransactions.map((t) => ({ type: t.type, delta: t.delta, at: t.createdAt })),
+      rewards: c.rewards.map((r) => ({ description: r.description, status: r.status, earnedAt: r.earnedAt, redeemedAt: r.redeemedAt })),
+    })),
+  };
+}
+
+/**
+ * Solicitud de supresión: anonimiza el perfil en este negocio y revoca sus tarjetas.
+ * Se conservan las transacciones (sin datos personales) para la integridad contable y estadística.
+ */
+export async function anonymizeCustomer(actor: StaffActor, businessId: string, profileId: string, ctx: RequestContext) {
+  assertPermission(actor, "customer:privacy", businessId);
+  const id = parseInput(uuidSchema, profileId);
+  await withTenant(businessId, async (tx) => {
+    const p = await tx.customerBusinessProfile.findFirst({ where: { id, businessId, anonymizedAt: null } });
+    if (!p) throw errors.notFound("El cliente");
+    await tx.customerBusinessProfile.update({
+      where: { id },
+      data: { displayName: "Cliente eliminado", phone: null, marketingOptIn: false, anonymizedAt: new Date() },
+    });
+    await tx.loyaltyCard.updateMany({ where: { profileId: id, status: { in: ["ACTIVE", "COMPLETED", "EXPIRED"] } }, data: { status: "REVOKED" } });
+    await audit(tx, actor, { businessId, action: "customer.anonymized", entityType: "customer_profile", entityId: id, ip: ctx.ip });
+  });
+}
+
+export function assertCardCodeShape(code: string | null): asserts code is string {
+  if (!code) throw new AppError("VALIDATION", "Código de tarjeta inválido.");
+}
+
+const cardListSchema = customerListSchema.pick({ page: true, pageSize: true, q: true }).extend({
+  status: z.enum(["ACTIVE", "COMPLETED", "EXPIRED", "REVOKED"]).optional(),
+  programId: uuidSchema.optional(),
+});
+
+export async function listCards(actor: StaffActor, businessId: string, query: unknown) {
+  assertPermission(actor, "card:read", businessId);
+  const q = parseInput(cardListSchema, query);
+  const where: Prisma.LoyaltyCardWhereInput = {
+    businessId,
+    ...(q.status ? { status: q.status } : {}),
+    ...(q.programId ? { programId: q.programId } : {}),
+    ...(q.q
+      ? { OR: [{ publicCode: { startsWith: q.q.toUpperCase().replace(/\s/g, "") } }, { profile: { displayName: { contains: q.q, mode: "insensitive" } } }] }
+      : {}),
+  };
+  return withTenant(businessId, async (tx) => {
+    const [items, total, programs] = await Promise.all([
+      tx.loyaltyCard.findMany({
+        where,
+        orderBy: { updatedAt: "desc" },
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+        include: {
+          program: { select: { name: true, stampsRequired: true, stampIcon: true } },
+          profile: { select: { id: true, displayName: true } },
+          rewards: { where: { status: "AVAILABLE" }, select: { id: true } },
+        },
+      }),
+      tx.loyaltyCard.count({ where }),
+      tx.loyaltyProgram.findMany({ where: { businessId }, select: { id: true, name: true }, orderBy: { name: "asc" } }),
+    ]);
+    return { ...toPage(items, total, q.page, q.pageSize), programs };
+  });
+}

@@ -11,6 +11,7 @@ import { getCustomerDetail } from "@/server/modules/cards/service";
 import { requireBusiness } from "@/server/web/session";
 import { anonymizeCustomerAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
+import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Cliente" };
 
@@ -28,7 +29,16 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
     <div className="grid gap-6">
       <PageHeader
         title={p.displayName}
-        description={p.anonymizedAt ? `Datos anonimizados el ${formatDate(p.anonymizedAt)}` : `${p.customer.email}${p.phone ? ` · ${p.phone}` : ""} · cliente desde ${formatDate(p.createdAt)}`}
+        description={
+          p.anonymizedAt ? (
+            `Datos anonimizados el ${formatDate(p.anonymizedAt)}`
+          ) : (
+            <>
+              <Email value={p.customer.email} />
+              {p.phone ? ` · ${p.phone}` : ""} · cliente desde {formatDate(p.createdAt)}
+            </>
+          )
+        }
       />
       {p.cards.map((c) => (
         <Card key={c.id}>

@@ -35,6 +35,10 @@ shadcn-style Radix components, Vitest, Playwright. npm.
 | E2E | `npm run test:e2e` (needs `db:start` + `db:seed`; seed admin password via `SEED_SUPER_ADMIN_PASSWORD`) |
 | Lint / typecheck | `npm run lint` · `npm run typecheck` |
 
+On Windows, Vitest sometimes fails every file at startup with `Cannot read properties of undefined (reading 'config')`
+for about a minute after source files change (for example after `prisma generate`). It is not a test failure:
+wait a minute and rerun. The cause is unknown; clearing the cache did not reliably help.
+
 Note: `-t` filters skip earlier tests in the same file. Some integration files build state across tests, so run the whole file when in doubt.
 
 ## Architecture rules (don't break these)

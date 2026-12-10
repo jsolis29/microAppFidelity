@@ -53,7 +53,7 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **79/79** ✅ | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **85/85** ✅ | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |
@@ -67,6 +67,10 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
   (URL de cloudflared, conexión registrada, chequeos previos de SMTP y build).
 - **Integración** (`tests/integration`):
   - RLS: rol sin privilegios, falla cerrado y no permite escribir en otro negocio; reloj UTC.
+  - Correos en pantalla con `<Email>`: el HTML no contiene el correo completo, para que Cloudflare no lo
+    reescriba y rompa la hidratación (verificado a través del túnel); una prueba impide `{x.email}` suelto en JSX.
+  - Consultas en serie dentro de transacciones: ninguna consulta se superpone en la conexión de pg
+    (tarjeta del cliente, panel, reportes, administración). Requiere `relationJoins` en Prisma.
   - Aislamiento: IDOR al sellar o canjear, búsqueda por QR ajeno, `businessId` falsificado, FKs compuestas,
     permisos de empleado, negocio suspendido.
   - Sellos: concurrencia (8 sellos en paralelo, solo se aceptan los que caben), doble clic idempotente,

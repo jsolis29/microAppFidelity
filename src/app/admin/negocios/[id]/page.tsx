@@ -15,6 +15,7 @@ import { publicFileUrl } from "@/server/storage";
 import { requireSuperAdmin } from "@/server/web/session";
 import { purgeBusinessAction, setBusinessStatusAction, updateBusinessAdminAction, uploadBusinessImageAdminAction } from "../../actions";
 import { InviteOwner } from "./invite-owner";
+import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Negocio" };
 
@@ -56,13 +57,13 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
           <ul className="divide-y">
             {b.memberships.map((m) => (
               <li key={m.id} className="flex flex-wrap justify-between gap-2 py-2">
-                <span>{m.user.name} · {m.user.email}</span>
+                <span>{m.user.name} · <Email value={m.user.email} /></span>
                 <span className="text-muted-foreground">{t.enums.role[m.role]} · {m.status === "ACTIVE" ? "activo" : "revocado"}</span>
               </li>
             ))}
             {b.invitations.map((i) => (
               <li key={i.id} className="flex flex-wrap justify-between gap-2 py-2 text-muted-foreground">
-                <span>{i.email} (invitación pendiente)</span>
+                <span><Email value={i.email} /> (invitación pendiente)</span>
                 <span>{t.enums.role[i.role]} · vence {formatDateTime(i.expiresAt)}</span>
               </li>
             ))}

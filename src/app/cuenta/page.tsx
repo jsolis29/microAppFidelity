@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { t } from "@/i18n";
 import { requireStaff } from "@/server/web/session";
+import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Mi cuenta" };
 
@@ -16,7 +17,7 @@ export default async function AccountPage() {
       <Card>
         <CardHeader>
           <CardTitle>{actor.name}</CardTitle>
-          <CardDescription>{actor.email}{actor.platformRole === "SUPER_ADMIN" ? " · Super admin" : ""}</CardDescription>
+          <CardDescription><Email value={actor.email} />{actor.platformRole === "SUPER_ADMIN" ? " · Super admin" : ""}</CardDescription>
         </CardHeader>
         <CardContent className="grid gap-2 text-sm">
           {actor.memberships.map((m) => (

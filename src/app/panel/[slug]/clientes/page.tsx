@@ -6,6 +6,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate, formatNumber } from "@/i18n";
 import { listCustomers } from "@/server/modules/cards/service";
 import { requireBusiness } from "@/server/web/session";
+import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Clientes" };
 
@@ -41,7 +42,7 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
                   <TR key={p.id}>
                     <TD>
                       <Link href={`${base}/${p.id}`} className="font-medium hover:underline">{p.displayName}</Link>
-                      <div className="text-xs text-muted-foreground">{p.customer.email}</div>
+                      <div className="text-xs text-muted-foreground"><Email value={p.customer.email} /></div>
                     </TD>
                     <TD className="hidden sm:table-cell">
                       {p.cards.map((c) => (

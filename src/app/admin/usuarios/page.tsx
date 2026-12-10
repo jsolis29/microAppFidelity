@@ -7,6 +7,7 @@ import { formatDateTime, formatNumber, t } from "@/i18n";
 import { listUsers } from "@/server/modules/platform/service";
 import { requireSuperAdmin } from "@/server/web/session";
 import { resetUserAccessAction, setPlatformRoleAction, setUserStatusAction } from "../actions";
+import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Usuarios" };
 
@@ -30,7 +31,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/admin/usua
                 <TR key={u.id}>
                   <TD>
                     <div className="font-medium">{u.name} {u.platformRole === "SUPER_ADMIN" ? <span className="ml-1 rounded bg-primary px-1.5 py-0.5 text-[10px] text-primary-foreground">SUPER ADMIN</span> : null}</div>
-                    <div className="text-xs text-muted-foreground">{u.email}</div>
+                    <div className="text-xs text-muted-foreground"><Email value={u.email} /></div>
                   </TD>
                   <TD className="hidden md:table-cell text-xs">
                     {u.memberships.map((m) => <div key={m.id}>{m.business.name} · {t.enums.role[m.role]}</div>)}

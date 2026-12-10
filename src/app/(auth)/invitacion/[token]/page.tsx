@@ -2,6 +2,7 @@ import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { getInvitationPreview } from "@/server/modules/auth/service";
 import { AcceptInvitationForm } from "./accept-form";
+import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Invitación" };
 
@@ -15,7 +16,7 @@ export default async function InvitationPage({ params }: PageProps<"/invitacion/
     <>
       <h1 className="type-display text-3xl">Únete a {inv.businessName}</h1>
       <p className="mb-5 mt-1 text-sm text-muted-foreground">
-        Rol: <strong>{t.enums.role[inv.role]}</strong> · {inv.email}
+        Rol: <strong>{t.enums.role[inv.role]}</strong> · <Email value={inv.email} />
       </p>
       <AcceptInvitationForm token={token} accountExists={inv.accountExists} />
     </>

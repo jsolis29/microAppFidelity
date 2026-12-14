@@ -3,9 +3,9 @@
 // (prisma/migrations/*_security), porque Prisma no las expresa en el esquema.
 
 generator client {
-  provider     = "prisma-client"
-  output       = "../src/generated/prisma"
-  moduleFormat = "esm"
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  moduleFormat    = "esm"
   // Carga los include con JOIN en una sola consulta. Sin esto, Prisma lanza las relaciones en
   // paralelo sobre la conexión de la transacción y pg avisa "client is already executing a query"
   // (dejará de aceptarlo en pg@9). Probado en tests/integration/pg-concurrency.test.ts.
@@ -109,6 +109,14 @@ enum SessionKind {
 enum AuthTokenPurpose {
   STAFF_PASSWORD_RESET
   CUSTOMER_LOGIN
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
 }
 
 enum ActorType {
@@ -267,6 +275,7 @@ model Business {
   catalogServices   CatalogService[]
   profSchedules     ProfessionalSchedule[]
   profTimeOff       ProfessionalTimeOff[]
+  appointments      Appointment[]
 
   @@index([status])
   @@index([createdAt])
@@ -392,9 +401,10 @@ model CustomerBusinessProfile {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  cards    LoyaltyCard[]
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  cards        LoyaltyCard[]
+  appointments Appointment[]
 
   @@unique([businessId, customerId])
   @@unique([id, businessId])
@@ -565,9 +575,10 @@ model Professional {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  schedules ProfessionalSchedule[]
-  timeOff   ProfessionalTimeOff[]
+  business     Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  schedules    ProfessionalSchedule[]
+  timeOff      ProfessionalTimeOff[]
+  appointments Appointment[]
 
   @@unique([id, businessId])
   @@index([businessId, active])
@@ -627,11 +638,49 @@ model CatalogService {
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
 
   @@unique([id, businessId])
   @@index([businessId, active])
   @@map("catalog_services")
+}
+
+/// Cita de la agenda. Cliente registrado (profileId) O invitado sin registro (guestName, guestPhone).
+/// Copia nombre, duración y precio del servicio al reservar: editar el catálogo no cambia citas existentes.
+/// Sin doble reserva por barbero: EXCLUDE con btree_gist sobre las citas PENDING/CONFIRMED (migración SQL).
+model Appointment {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  businessId      String            @map("business_id") @db.Uuid
+  professionalId  String            @map("professional_id") @db.Uuid
+  serviceId       String            @map("service_id") @db.Uuid
+  profileId       String?           @map("profile_id") @db.Uuid
+  guestName       String?           @map("guest_name")
+  guestPhone      String?           @map("guest_phone")
+  startsAt        DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime          @map("ends_at") @db.Timestamptz(3)
+  serviceName     String            @map("service_name")
+  durationMinutes Int               @map("duration_minutes")
+  priceCents      Int               @map("price_cents")
+  status          AppointmentStatus @default(PENDING)
+  notes           String?
+  cancelledAt     DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason    String?           @map("cancel_reason")
+  createdById     String?           @map("created_by_id") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business     Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  professional Professional             @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: NoAction)
+  service      CatalogService           @relation(fields: [serviceId, businessId], references: [id, businessId], onDelete: NoAction)
+  profile      CustomerBusinessProfile? @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: NoAction)
+
+  @@unique([id, businessId])
+  @@index([businessId, startsAt])
+  @@index([professionalId, startsAt])
+  @@index([serviceId, startsAt])
+  @@index([profileId])
+  @@map("appointments")
 }
 
 // ─────────────────────────── Auditoría ───────────────────────────

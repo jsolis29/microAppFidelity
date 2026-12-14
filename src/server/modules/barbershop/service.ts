@@ -5,8 +5,10 @@ import { isUniqueViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
+import { ACTIVE_APPOINTMENT_STATUSES } from "./appointments";
 import { isAppointmentsEnabled, overrideToValue, valueToOverride } from "./domain";
 import { activeSchema, appointmentsOverrideSchema, catalogServiceSchema, professionalSchema } from "./schemas";
+import { affectedAppointmentsTx, type AffectedAppointments } from "./tx-helpers";
 
 const MODULE_NOT_FOUND = () => errors.notFound("El módulo de barbería");
 const SERVICE_NAME_TAKEN = () =>
@@ -80,7 +82,7 @@ export async function setAppointmentsOverride(actor: StaffActor, businessId: str
 
 // ───────────────────────── Catálogo (lectura) ─────────────────────────
 
-/** Barberos y servicios del negocio (activos primero). */
+/** Barberos y servicios del negocio (activos primero), con cuántas citas futuras activas tiene cada uno. */
 export async function getBarbershopCatalog(actor: StaffActor, businessId: string) {
   assertPermission(actor, "appointment:read", businessId);
   return withTenant(businessId, async (tx) => {
@@ -94,11 +96,30 @@ export async function getBarbershopCatalog(actor: StaffActor, businessId: string
       where: { businessId },
       orderBy: [{ active: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
     });
-    return { currency: business.currency, professionals, services };
+    const future = { businessId, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] }, startsAt: { gte: new Date() } };
+    const byProfessional = await tx.appointment.groupBy({ by: ["professionalId"], where: future, _count: { _all: true } });
+    const byService = await tx.appointment.groupBy({ by: ["serviceId"], where: future, _count: { _all: true } });
+    const pCount = new Map(byProfessional.map((r) => [r.professionalId, r._count._all]));
+    const sCount = new Map(byService.map((r) => [r.serviceId, r._count._all]));
+    return {
+      currency: business.currency,
+      professionals: professionals.map((p) => ({ ...p, futureAppointments: pCount.get(p.id) ?? 0 })),
+      services: services.map((x) => ({ ...x, futureAppointments: sCount.get(x.id) ?? 0 })),
+    };
   });
 }
 
 // ───────────────────────── Barberos ─────────────────────────
+
+const PROFESSIONAL_NAME_TAKEN = () =>
+  new AppError("CONFLICT", "Ya hay un barbero activo con ese nombre. Usa un nombre distinto (por ejemplo, con la inicial del apellido).", {
+    name: ["Ya hay un barbero activo con ese nombre."],
+  });
+
+function rethrowProfessionalName(err: unknown): never {
+  if (isUniqueViolation(err, "professionals_active_name_unique")) throw PROFESSIONAL_NAME_TAKEN();
+  throw err;
+}
 
 export async function createProfessional(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
   assertPermission(actor, "schedule:manage", businessId);
@@ -108,7 +129,7 @@ export async function createProfessional(actor: StaffActor, businessId: string, 
     const p = await tx.professional.create({ data: { ...data, businessId } });
     await audit(tx, actor, { businessId, action: "professional.created", entityType: "professional", entityId: p.id, ip: ctx.ip });
     return p;
-  });
+  }).catch(rethrowProfessionalName);
 }
 
 export async function updateProfessional(actor: StaffActor, businessId: string, professionalId: string, input: unknown, ctx: RequestContext) {
@@ -121,26 +142,40 @@ export async function updateProfessional(actor: StaffActor, businessId: string, 
     if (r.count === 0) throw errors.notFound("El barbero");
     await audit(tx, actor, { businessId, action: "professional.updated", entityType: "professional", entityId: id, ip: ctx.ip });
     return tx.professional.findUniqueOrThrow({ where: { id } });
-  });
+  }).catch(rethrowProfessionalName);
 }
 
-/** Desactivar (no se borra: las citas futuras lo referenciarán). */
-export async function setProfessionalActive(actor: StaffActor, businessId: string, professionalId: string, input: unknown, ctx: RequestContext) {
+/**
+ * Activar o desactivar (no se borra: las citas lo referencian). Desactivar no cancela citas: devuelve
+ * cuántas citas futuras activas tiene, para avisar. Reactivar falla con CONFLICT si otro barbero activo
+ * ya usa el mismo nombre. Si ya estaba en ese estado no hace nada (ni audita).
+ */
+export async function setProfessionalActive(
+  actor: StaffActor,
+  businessId: string,
+  professionalId: string,
+  input: unknown,
+  ctx: RequestContext,
+): Promise<AffectedAppointments> {
   assertPermission(actor, "schedule:manage", businessId);
   const id = parseInput(uuidSchema, professionalId);
   const { active } = parseInput(activeSchema, input);
-  await withTenant(businessId, async (tx) => {
+  return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
-    const r = await tx.professional.updateMany({ where: { id, businessId }, data: { active } });
-    if (r.count === 0) throw errors.notFound("El barbero");
-    await audit(tx, actor, {
-      businessId,
-      action: active ? "professional.activated" : "professional.deactivated",
-      entityType: "professional",
-      entityId: id,
-      ip: ctx.ip,
-    });
-  });
+    const current = await tx.professional.findFirst({ where: { id, businessId }, select: { active: true } });
+    if (!current) throw errors.notFound("El barbero");
+    if (current.active !== active) {
+      await tx.professional.update({ where: { id }, data: { active } });
+      await audit(tx, actor, {
+        businessId,
+        action: active ? "professional.activated" : "professional.deactivated",
+        entityType: "professional",
+        entityId: id,
+        ip: ctx.ip,
+      });
+    }
+    return active ? { affectedAppointments: 0, firstAffectedDate: null } : affectedAppointmentsTx(tx, businessId, { professionalId: id });
+  }).catch(rethrowProfessionalName);
 }
 
 // ───────────────────────── Servicios ─────────────────────────
@@ -163,6 +198,7 @@ export async function createCatalogService(actor: StaffActor, businessId: string
   }).catch(rethrowServiceName);
 }
 
+/** Editar el servicio no cambia las citas existentes (guardan una copia de nombre, duración y precio). */
 export async function updateCatalogService(actor: StaffActor, businessId: string, serviceId: string, input: unknown, ctx: RequestContext) {
   assertPermission(actor, "schedule:manage", businessId);
   const id = parseInput(uuidSchema, serviceId);
@@ -187,20 +223,31 @@ export async function updateCatalogService(actor: StaffActor, businessId: string
   }).catch(rethrowServiceName);
 }
 
-export async function setCatalogServiceActive(actor: StaffActor, businessId: string, serviceId: string, input: unknown, ctx: RequestContext) {
+/** Igual que con los barberos: desactivar avisa cuántas citas futuras activas usan el servicio. */
+export async function setCatalogServiceActive(
+  actor: StaffActor,
+  businessId: string,
+  serviceId: string,
+  input: unknown,
+  ctx: RequestContext,
+): Promise<AffectedAppointments> {
   assertPermission(actor, "schedule:manage", businessId);
   const id = parseInput(uuidSchema, serviceId);
   const { active } = parseInput(activeSchema, input);
-  await withTenant(businessId, async (tx) => {
+  return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
-    const r = await tx.catalogService.updateMany({ where: { id, businessId }, data: { active } });
-    if (r.count === 0) throw errors.notFound("El servicio");
-    await audit(tx, actor, {
-      businessId,
-      action: active ? "service.activated" : "service.deactivated",
-      entityType: "catalog_service",
-      entityId: id,
-      ip: ctx.ip,
-    });
+    const current = await tx.catalogService.findFirst({ where: { id, businessId }, select: { active: true } });
+    if (!current) throw errors.notFound("El servicio");
+    if (current.active !== active) {
+      await tx.catalogService.update({ where: { id }, data: { active } });
+      await audit(tx, actor, {
+        businessId,
+        action: active ? "service.activated" : "service.deactivated",
+        entityType: "catalog_service",
+        entityId: id,
+        ip: ctx.ip,
+      });
+    }
+    return active ? { affectedAppointments: 0, firstAffectedDate: null } : affectedAppointmentsTx(tx, businessId, { serviceId: id });
   });
 }

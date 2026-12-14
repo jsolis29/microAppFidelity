@@ -8,7 +8,7 @@ export function AppShell({
   title,
   subtitle,
   nav,
-  mobileNav,
+  mobilePreferred,
   rootHref,
   userName,
   switcher,
@@ -18,7 +18,8 @@ export function AppShell({
   title: string;
   subtitle?: string;
   nav: NavItem[];
-  mobileNav?: NavItem[];
+  /** hrefs que van primero en la barra inferior del celular (el resto queda en "Más"). */
+  mobilePreferred?: string[];
   rootHref: string;
   userName: string;
   switcher?: React.ReactNode;
@@ -59,7 +60,7 @@ export function AppShell({
         {banner}
         <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-10">{children}</main>
       </div>
-      <BottomNav items={mobileNav ?? nav} rootHref={rootHref} />
+      <BottomNav nav={nav} preferredHrefs={mobilePreferred} rootHref={rootHref} />
     </div>
   );
 }

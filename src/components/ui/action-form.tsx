@@ -5,8 +5,23 @@ import * as React from "react";
 import { useFormStatus } from "react-dom";
 import { toast } from "sonner";
 import type { ActionResult } from "@/server/lib/errors";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Button, type ButtonProps } from "./button";
+
+/**
+ * Aviso opcional en la respuesta de una acción exitosa (p. ej. "hay 2 citas afectadas"),
+ * con un enlace para revisarlo. Se muestra como toast de advertencia.
+ */
+export type ActionNotice = { notice?: string; noticeHref?: string };
+
+export function showNotice(data: unknown, push: (href: string) => void, label: string = t.common.view): boolean {
+  if (!data || typeof data !== "object" || !("notice" in data)) return false;
+  const { notice, noticeHref } = data as ActionNotice;
+  if (!notice) return false;
+  toast.warning(notice, { duration: 10_000, action: noticeHref ? { label, onClick: () => push(noticeHref) } : undefined });
+  return true;
+}
 
 export type FormAction<T = unknown> = (prev: ActionResult<T> | null, form: FormData) => Promise<ActionResult<T>>;
 
@@ -29,6 +44,7 @@ export function ActionForm<T>({
   redirectTo,
   onSuccess,
   resetOnSuccess,
+  noticeLabel,
   className,
   ...rest
 }: {
@@ -38,6 +54,8 @@ export function ActionForm<T>({
   redirectTo?: string | ((data: T) => string);
   onSuccess?: (data: T) => void;
   resetOnSuccess?: boolean;
+  /** Texto del botón del aviso (ver ActionNotice). */
+  noticeLabel?: string;
   className?: string;
   // encType/method quedan fuera: con una función como action React los define solo
   // (multipart/POST) y avisa en consola si se pasan.
@@ -50,6 +68,7 @@ export function ActionForm<T>({
     if (!state) return;
     if (state.ok) {
       if (successMessage) toast.success(successMessage);
+      showNotice(state.data, router.push, noticeLabel);
       onSuccess?.(state.data);
       if (resetOnSuccess) formRef.current?.reset();
       const target = typeof redirectTo === "function" ? redirectTo(state.data) : redirectTo;

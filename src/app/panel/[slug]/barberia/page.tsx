@@ -26,6 +26,11 @@ export const metadata = { title: "Barbería" };
 
 const s = t.barbershop;
 
+/** Descripción del diálogo de desactivar, con aviso de citas próximas si las hay (no bloquea). */
+function withAffected(description: string, futureAppointments: number) {
+  return futureAppointments > 0 ? `${description} ${s.affectedConfirmHint.replace("{n}", String(futureAppointments))}` : description;
+}
+
 function ProfessionalFields({ name, sortOrder }: { name?: string; sortOrder?: number }) {
   return (
     <>
@@ -87,9 +92,10 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                           <ConfirmAction
                             action={setProfessionalActiveAction.bind(null, slug, p.id, false)}
                             title={`${s.deactivate}: ${p.name}`}
-                            description={s.deactivateProfessionalDescription}
+                            description={withAffected(s.deactivateProfessionalDescription, p.futureAppointments)}
                             confirmLabel={s.deactivate}
                             successMessage={s.deactivated}
+                            noticeLabel={s.viewAffected}
                           >
                             {s.deactivate}
                           </ConfirmAction>
@@ -159,9 +165,10 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                           <ConfirmAction
                             action={setCatalogServiceActiveAction.bind(null, slug, svc.id, false)}
                             title={`${s.deactivate}: ${svc.name}`}
-                            description={s.deactivateServiceDescription}
+                            description={withAffected(s.deactivateServiceDescription, svc.futureAppointments)}
                             confirmLabel={s.deactivate}
                             successMessage={s.deactivated}
+                            noticeLabel={s.viewAffected}
                           >
                             {s.deactivate}
                           </ConfirmAction>

@@ -2,8 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import * as Dialog from "@radix-ui/react-dialog";
 import * as Icons from "lucide-react";
+import * as React from "react";
+import { t } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { mobileNavItems } from "./nav-items";
 
 export interface NavItem {
   href: string;
@@ -27,13 +31,14 @@ const ICONS = {
   users: Icons.UsersRound,
   audit: Icons.ShieldCheck,
   barbershop: Icons.Scissors,
+  agenda: Icons.CalendarDays,
 };
 
 function isActive(pathname: string, href: string, exact: boolean) {
   return exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);
 }
 
-export function SideNav({ items, rootHref }: { items: NavItem[]; rootHref: string }) {
+export function SideNav({ items, rootHref, onNavigate }: { items: NavItem[]; rootHref: string; onNavigate?: () => void }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Principal" className="grid gap-0.5">
@@ -45,6 +50,7 @@ export function SideNav({ items, rootHref }: { items: NavItem[]; rootHref: strin
             key={it.href}
             href={it.href}
             aria-current={active ? "page" : undefined}
+            onClick={onNavigate}
             className={cn(
               "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground",
               active && "bg-ink-soft font-semibold text-primary hover:bg-ink-soft hover:text-primary",
@@ -59,22 +65,22 @@ export function SideNav({ items, rootHref }: { items: NavItem[]; rootHref: strin
   );
 }
 
-/** Barra inferior en móvil: máximo 5 accesos, con "Escanear" destacado. */
-export function BottomNav({ items, rootHref }: { items: NavItem[]; rootHref: string }) {
+/** Barra inferior en móvil: 5 casillas con "Escanear" destacado al centro; si el menú no cabe, la 5.ª es "Más". */
+export function BottomNav({ nav, preferredHrefs, rootHref }: { nav: NavItem[]; preferredHrefs?: string[]; rootHref: string }) {
   const pathname = usePathname();
+  const [open, setOpen] = React.useState(false);
+  const { items, more } = mobileNavItems(nav, preferredHrefs);
+  const overflowActive = more && !items.some((it) => isActive(pathname, it.href, it.href === rootHref));
+  const cell = "flex w-full flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground";
   return (
-    <nav aria-label="Accesos rápidos" className="fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+    <nav aria-label={t.nav.quickAccess} className="fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
       <ul className="grid grid-cols-5">
-        {items.slice(0, 5).map((it) => {
+        {items.map((it) => {
           const Icon = ICONS[it.icon];
           const active = isActive(pathname, it.href, it.href === rootHref);
           return (
             <li key={it.href}>
-              <Link
-                href={it.href}
-                aria-current={active ? "page" : undefined}
-                className={cn("flex flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground", active && "font-semibold text-primary")}
-              >
+              <Link href={it.href} aria-current={active ? "page" : undefined} className={cn(cell, active && "font-semibold text-primary")}>
                 <span className={cn("grid size-8 place-items-center rounded-full", it.primary && "size-12 -mt-5 bg-primary text-primary-foreground ring-4 ring-background")}>
                   <Icon className="size-5" />
                 </span>
@@ -83,6 +89,33 @@ export function BottomNav({ items, rootHref }: { items: NavItem[]; rootHref: str
             </li>
           );
         })}
+        {more ? (
+          <li>
+            <Dialog.Root open={open} onOpenChange={setOpen}>
+              <Dialog.Trigger asChild>
+                <button type="button" className={cn(cell, overflowActive && "font-semibold text-primary")} aria-label={t.nav.moreLabel} aria-haspopup="dialog">
+                  <span className="grid size-8 place-items-center rounded-full">
+                    <Icons.Menu className="size-5" />
+                  </span>
+                  {t.nav.more}
+                </button>
+              </Dialog.Trigger>
+              <Dialog.Portal>
+                <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 lg:hidden" />
+                <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg lg:hidden">
+                  <div className="mb-3 flex items-center justify-between">
+                    <Dialog.Title className="text-base font-semibold">{t.nav.menu}</Dialog.Title>
+                    <Dialog.Close className="grid size-9 place-items-center rounded-full hover:bg-muted" aria-label={t.nav.closeMenu}>
+                      <Icons.X className="size-5" />
+                    </Dialog.Close>
+                  </div>
+                  <Dialog.Description className="sr-only">{t.nav.menuDescription}</Dialog.Description>
+                  <SideNav items={nav} rootHref={rootHref} onNavigate={() => setOpen(false)} />
+                </Dialog.Content>
+              </Dialog.Portal>
+            </Dialog.Root>
+          </li>
+        ) : null}
       </ul>
     </nav>
   );

@@ -262,3 +262,18 @@ export function timeOffInterval(
     : zonedTimeToUtc(addDaysToDate(input.endDate, 1), 0, timeZone);
   return { start, end };
 }
+
+/**
+ * ¿El intervalo cae entero dentro del horario del barbero en su día local?
+ * Usa los mismos bloques fusionados que `availableSlots` (turnos contiguos cuentan como uno).
+ */
+export function isWithinShifts(interval: Interval, shifts: Shift[], timeZone: string): boolean {
+  const date = utcToZoned(interval.start, timeZone).date;
+  const weekday = weekdayOf(date);
+  const blocks = mergeIntervals(
+    shifts
+      .filter((s) => s.weekday === weekday)
+      .map((s) => ({ start: zonedTimeToUtc(date, s.startMinute, timeZone), end: zonedTimeToUtc(date, s.endMinute, timeZone) })),
+  );
+  return blocks.some((b) => b.start <= interval.start && interval.end <= b.end);
+}

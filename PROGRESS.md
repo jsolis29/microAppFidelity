@@ -58,7 +58,8 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 |---|---|
 | INC-01 Catálogo de barbería | ✅ Hecho (PO: aprobado con observaciones) |
 | INC-02 Horarios, días libres y disponibilidad | ✅ Implementado (rama `feature/barberia-horarios`, pendiente de PR y revisión del PO) |
-| INC-03 en adelante (agenda, citas, sello por cita, consentimiento, promociones, campañas) | Pendiente |
+| INC-03 Agenda del día | ✅ Implementado (rama `feature/barberia-agenda`, pendiente de PR y revisión del PO) |
+| INC-04 en adelante (asistencia, sello por cita, consentimiento, promociones, campañas) | Pendiente |
 
 **INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
 - Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
@@ -89,11 +90,32 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
   bordes, paso, pasado, duración mayor al turno) y `tests/integration/barbershop-schedule.test.ts`.
 - Sin verificar a mano en el navegador.
 
+**INC-03** (migración aditiva `20261216000000_barbershop_appointments`; requiere la extensión `btree_gist`, ver DEPLOYMENT.md):
+- Tabla `appointments`: barbero y servicio (FK compuestas), cliente registrado (`profile_id`) **o** cliente sin registro
+  (`guest_name` + `guest_phone` opcional, sin crear perfil), `starts_at`/`ends_at` en UTC, copia de nombre, duración y precio del
+  servicio, estado, notas (≤ 500), cancelación con motivo, creador. RLS `FORCE` y CHECKs (identidad exactamente una, fin > inicio
+  y coherente con la duración, teléfono, longitudes, cancelación coherente con el estado).
+- Sin doble reserva: `EXCLUDE USING gist` por barbero y rango de tiempo sobre citas pendientes o confirmadas. Si dos reservas
+  compiten, una gana y la otra recibe CONFLICT (probado con 5 en paralelo).
+- Reglas puras en `barbershop/appointments.ts` (transiciones, ventana de 60 días). Servicio `barbershop/agenda-service.ts`:
+  crear, editar notas y cliente, reprogramar (vuelve a pendiente), confirmar, cancelar con motivo, agenda del día en la zona del
+  negocio, horarios para reservar ("cualquiera" o un barbero) y búsqueda de clientes. Todo auditado.
+- Permiso `appointment:manage` (propietario, administrador, empleado). La disponibilidad descuenta las citas activas.
+- Observaciones del PO: nombres de barbero activos únicos (sin distinguir mayúsculas); avisos de citas próximas afectadas al
+  desactivar barbero o servicio, agregar día libre o cambiar horario (no bloquean; toast con enlace a la agenda).
+- UI: `/panel/[slug]/agenda` (día con anterior/siguiente/hoy, filtro por barbero, citas por barbero con estado, confirmar y
+  cancelar), `/agenda/nueva` (servicio → barbero o cualquiera → fecha → hora → cliente o sin registro → notas) y
+  `/agenda/[appointmentId]` (reprogramar y editar notas/cliente). "Agenda" en el menú y en la barra inferior del celular,
+  que ahora tiene "Más" con el menú completo (B-1 del PO; regla pura `mobileNavItems` en `src/components/shell/nav-items.ts`).
+- Pruebas: `tests/unit/barbershop-appointments.test.ts`, `tests/integration/barbershop-agenda.test.ts` y un caso nuevo en
+  `pg-concurrency.test.ts`.
+- Sin verificar a mano en el navegador. Sin vista semanal; completar y "no asistió" llegan en INC-04.
+
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **85/85** ✅ | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **177/177** ✅ (20 archivos, 2026-12-16) | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |

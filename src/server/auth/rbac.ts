@@ -15,8 +15,10 @@ export const PERMISSIONS = [
   "audit:read",
   /** Barbería: ver barberos, servicios y (más adelante) la agenda. */
   "appointment:read",
-  /** Barbería: gestionar barberos, servicios y (más adelante) horarios. */
+  /** Barbería: gestionar barberos, servicios y horarios. */
   "schedule:manage",
+  /** Barbería: crear, reprogramar, confirmar y cancelar citas (incluye a quien atiende la recepción). */
+  "appointment:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -35,8 +37,9 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "report:read",
     "appointment:read",
     "schedule:manage",
+    "appointment:manage",
   ]),
-  EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem", "appointment:read"]),
+  EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem", "appointment:read", "appointment:manage"]),
 };
 
 /** Permisos que el SUPER_ADMIN tiene sobre cualquier negocio (no opera en caja). */

@@ -9,6 +9,11 @@ import { addStamp } from "@/server/modules/loyalty/service";
 import { getPlatformStats, listAuditLogs, listUsers } from "@/server/modules/platform/service";
 import { getDashboardStats, getReports } from "@/server/modules/reports/service";
 import { listStaff } from "@/server/modules/staff/service";
+import { createAppointment, findSlots, getAgendaDay, searchAgendaCustomers } from "@/server/modules/barbershop/agenda-service";
+import { createCatalogService, createProfessional, getBarbershopCatalog } from "@/server/modules/barbershop/service";
+import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
+import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
+import { withPlatform } from "@/server/db/tenant";
 import { actorFor, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 /**
@@ -67,6 +72,23 @@ describe("Consultas en serie dentro de transacciones (pg)", () => {
     expect(await overlapsDuring(() => listCustomers(t.owner, t.business.id, {}))).toBe(0);
     expect(await overlapsDuring(() => listCards(t.owner, t.business.id, {}))).toBe(0);
     expect(await overlapsDuring(() => listStaff(t.owner, t.business.id))).toBe(0);
+  });
+
+  it("barbería: agenda del día (include anidado), búsqueda de clientes, catálogo y horarios", async () => {
+    await withPlatform((tx) => tx.businessSettings.update({ where: { businessId: t.business.id }, data: { appointmentsEnabled: true } }));
+    const p = await createProfessional(t.owner, t.business.id, { name: "Barbero Serie" }, ctx);
+    const s = await createCatalogService(t.owner, t.business.id, { name: "Corte Serie", durationMinutes: "30", price: "5000" }, ctx);
+    const all = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "08:00", end: "20:00" }));
+    await replaceWeeklySchedule(t.owner, t.business.id, p.id, { shifts: all }, ctx);
+    const { timezone } = await getAgendaDay(t.owner, t.business.id, {});
+    const date = addDaysToDate(todayIn(timezone), 2);
+    const profiles = await listCustomers(t.owner, t.business.id, {});
+    await createAppointment(t.owner, t.business.id, { professionalId: p.id, serviceId: s.id, startsAt: zonedTimeToUtc(date, 600, timezone).toISOString(), profileId: profiles.items[0]!.id }, ctx);
+
+    expect(await overlapsDuring(() => getAgendaDay(t.owner, t.business.id, { date }))).toBe(0);
+    expect(await overlapsDuring(() => searchAgendaCustomers(t.owner, t.business.id, { q: "Serie" }))).toBe(0);
+    expect(await overlapsDuring(() => getBarbershopCatalog(t.owner, t.business.id))).toBe(0);
+    expect(await overlapsDuring(() => findSlots(t.owner, t.business.id, { serviceId: s.id, date }))).toBe(0);
   });
 
   it("administración: negocios, usuarios, estadísticas y auditoría", async () => {

@@ -43,7 +43,7 @@ export function ScheduleEditor({ action, initial, readOnly }: { action: FormActi
   const payload = JSON.stringify(rows.map(({ weekday, start, end }) => ({ weekday, start, end })));
 
   return (
-    <ActionForm action={action} successMessage={s.scheduleSaved}>
+    <ActionForm action={action} successMessage={s.scheduleSaved} noticeLabel={s.viewAffected}>
       <input type="hidden" name="shifts" value={payload} />
       <ul className="divide-y rounded-md border">
         {DISPLAY_ORDER.map((day) => {

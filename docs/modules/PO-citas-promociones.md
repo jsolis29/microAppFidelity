@@ -557,3 +557,64 @@ Fecha: 2026-12-14 · Rama `feature/barberia-horarios` (sin commit) · Revisado c
 6. **La zona horaria se muestra en crudo** ("(America/Costa_Rica)"). Mostrarla solo si difiere de la del país, o con un nombre legible.
 7. **El mensaje `TIME_OFF` es inexacto con un bloqueo parcial.** Dice "El barbero tiene el día libre" aunque solo esté bloqueado por horas. Mejor: "El barbero no está disponible el resto del día".
 8. **Una fecha imposible en la URL** (por ejemplo 2026-02-30) no muestra nada. Mejor mostrar "Fecha inválida".
+
+---
+
+## Revisión PO: INC-03 "Agenda del día"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-agenda` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra CIT-05, 06, 07, 09, CIT-RN-07 a CIT-RN-14 y los pendientes A-E de INC-02. No ejecuté las pruebas y el desarrollador tampoco probó en un navegador. Me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, condicionado a 1 corrección bloqueante antes del merge** (la navegación móvil, ver B-1). El núcleo es sólido: no hay doble reserva (EXCLUDE en la BD más validación en el servicio, con prueba de 5 reservas simultáneas), la cita guarda una copia del servicio, el flujo de invitado funciona y el aislamiento entre negocios está completo.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-05: agenda del día, por barbero o de todos | ✔ Cumple | Una tarjeta por barbero con sus turnos, días libres y citas. Navegación al día anterior y siguiente, "Hoy", y filtro por barbero. Los barberos inactivos se muestran solo si tienen citas ese día. |
+| CIT-06: cita rápida en el celular | ◐ Cumple con fricción | Al entrar, "Cualquiera" (barbero) y hoy (fecha) ya están elegidos. Cuento unos **6 toques más la búsqueda**: Nueva cita, servicio (un select: 2 toques), hora, cliente, Agendar. El objetivo de CA-CIT-12 era 4 toques más la búsqueda. Es aceptable para el MVP; ver N-1. |
+| CIT-07: cliente existente o invitado | ✔ Cumple | El buscador encuentra por nombre, teléfono o correo (mínimo 2 letras, máximo 8 resultados, solo del negocio y sin anonimizados). Para un invitado basta el nombre, y el teléfono es opcional (D1). CHECK de identidad única en la BD. |
+| CIT-08 y CIT-RN-07: solo horarios libres | ✔ Cumple | `findSlots` y el guardado usan la misma regla. Si alguien toma el horario antes, se responde CONFLICT ("Ese horario se acaba de ocupar. Elige otro.") y las horas se recargan solas. |
+| CIT-09: reprogramar y cancelar con motivo | ✔ Cumple | Reprogramar revalida todo y vuelve a PENDING (CIT-RN-14). Cancelar pide motivo opcional, libera el horario y deja la cita en estado terminal. |
+| CIT-RN-09: nunca hay solapamiento | ✔ Cumple | `EXCLUDE USING gist` (btree_gist es trusted y está documentado en DEPLOYMENT). Las citas contiguas no chocan. |
+| CIT-RN-10: agendar fuera de horario con confirmación | ✘ No implementado | Hoy se rechaza siempre. Se acepta para el MVP: es la opción más segura. Queda en P1 (N-4). |
+| CIT-RN-11: ventana de 60 días | ✔ Cumple | Se valida en el servicio, con `min`/`max` en el campo de fecha y el aviso "Se puede agendar hasta 60 días adelante". Que la vista previa de la página del barbero no la aplique es aceptable: es informativa. |
+| CIT-RN-12: transiciones con historial | ◐ Parcial | `canTransition` es pura y está probada. El historial existe solo como **auditoría** (from/to en metadata) y no hay tabla `AppointmentEvent`. CA-CIT-11 ("el historial muestra el horario anterior y el nuevo") **no es visible en la cita**. Ver N-3. |
+| CIT-RN-13: concurrencia | ✔ Alternativa aceptada | `FOR UPDATE` sobre la cita en lugar de `version`. Un confirmar o cancelar repetido es idempotente. Riesgo residual: N-5. |
+| Pendiente A (turnos contiguos) y B (rejilla alineada) | ✔ Resuelto | `mergeIntervals` y los inicios en :00, :15, :30 y :45, con prueba unitaria. |
+| Pendiente C (nombres de barbero únicos) | ✔ Resuelto | Índice único parcial entre los activos. Reactivar con un nombre que choca responde CONFLICT. |
+| Pendiente D (avisos de citas afectadas) | ✔ Resuelto | Al desactivar, agregar días libres o cambiar el horario se avisa cuántas citas futuras quedan afectadas y no se cancelan (decisión correcta). |
+| Pendiente E (inactivos y ventana al agendar) | ✔ Resuelto | Un barbero o servicio inactivo responde VALIDATION, uno de otro negocio NOT_FOUND, y el pasado o más de 60 días VALIDATION. |
+| Permisos | ✔ Cumple | `appointment:manage` incluye al EMPLOYEE (la recepción). El EMPLOYEE agenda, confirma y cancela, pero no edita el catálogo. Probado. |
+| Barra inferior para barberías | ✘ **Ver B-1** | Inicio · Agenda · Escanear · Clientes · Programas. |
+
+**Bloqueante**
+
+- **B-1. En el celular desaparecen "QR de registro" y "Barbería".** El shell móvil no tiene menú lateral ni "Más": la barra inferior es el único acceso (`app-shell.tsx`). Con el cambio, una barbería que opera solo desde el celular, que es el caso típico, pierde dos cosas:
+  - **el QR de registro**, que es justamente el flujo aprobado en D1 para convertir a un invitado en cliente con tarjeta ("mostrale el QR en la silla");
+  - **Barbería** (barberos, servicios, horarios): el dueño no puede configurar su agenda desde el celular, y el estado vacío de la agenda lo manda a "Barbería" sin enlace.
+
+  Reportes ya se perdía antes, igual que Tarjetas, Equipo y Configuración: es una limitación previa, no de este incremento.
+
+  **Corrección mínima aceptable** (cualquiera de las dos):
+  - (a) un 5.º ítem **"Más"** que abra la lista completa del menú (es lo recomendado, porque resuelve también la limitación previa);
+  - (b) cambiar Programas por **QR** en la barra de barberías **y** agregar en la Agenda un enlace visible "Barberos y horarios" (y en el estado vacío).
+
+**No bloqueantes**
+
+- **N-1. Cita rápida.** Para acercarse a 4 toques:
+  - servicio y barbero como **chips**, con el último usado primero, en lugar de `<select>`;
+  - casilla **"Ya confirmó"** al crear (F-CIT-1), activada por defecto, para no tener que volver a la agenda a confirmar;
+  - subir el bloque de cliente **antes** de las horas, o fijar el botón "Agendar cita" al pie de la pantalla, para no tener que hacer scroll en 360 px.
+
+  Recomiendo resolverlo junto con INC-04.
+- **N-2. "Cualquiera" siempre asigna al primer barbero del catálogo.** Eso carga al mismo barbero. P1: repartir entre los barberos (por ejemplo, al que tenga menos citas ese día).
+- **N-3. Historial visible en la cita.** Mostrar "Reprogramada de {fecha y hora} a {fecha y hora} por {usuario}" leyendo la auditoría de la entidad. Va en INC-04, junto con los cambios de estado.
+- **N-4. Fuera de horario con confirmación** (CIT-RN-10). P1. Hoy un "último cliente a las 18:05" no se puede agendar.
+- **N-5. Pantalla desactualizada.** Si alguien reprograma mientras otra persona tiene la agenda abierta, "Confirmar" confirma la cita ya movida. El diálogo muestra la hora vieja. Mitigación barata: pasar `startsAt` esperado a la acción y responder "La cita cambió, recargá" si no coincide.
+- **N-6. Restricción EXCLUDE para INC-04.** Hoy solo cubre PENDING y CONFIRMED. Al agregar COMPLETED, como se puede completar **hasta 30 min antes** del inicio, hay que incluir COMPLETED en la EXCLUDE o recortar `ends_at` al completar. Si no, se podría reservar encima de una cita ya atendida. Decidir en INC-04.
+- **N-7. Copy y etiquetas.**
+  - Estado COMPLETED = "Atendida". Me parece mejor que "Completada": adoptarlo también en los KPIs y en la documentación.
+  - El detalle de la cita muestra el teléfono solo del invitado. Mostrar también el del cliente registrado.
+  - El aviso de solo lectura de la agenda aparece al final de la página. Ponerlo arriba.
+  - El filtro "Ver" exige un envío. Se acepta.
+- **N-8. El teléfono del invitado no es consentimiento.** `guest_phone` es un dato operativo de la cita y **nunca** debe entrar en segmentos ni campañas (módulo 2). Dejarlo explícito en INC-09 con una prueba.
+- **N-9. Las notas** pueden contener datos personales. La anonimización del cliente debe limpiar `notes` de sus citas (§4). Pendiente desde el diseño.
+- **N-10. Menú lateral.** Sigue diciendo "Barbería". Se acepta para barberías. "Citas" queda para cuando el módulo se active en otras categorías.

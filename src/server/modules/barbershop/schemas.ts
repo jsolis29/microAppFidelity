@@ -114,3 +114,86 @@ export const availabilityQuerySchema = z.object({
   serviceId: uuidSchema,
   date: localDateSchema,
 });
+
+// ───────────────────────── Citas (INC-03) ─────────────────────────
+
+const optionalUuid = z
+  .union([uuidSchema, z.literal("")])
+  .optional()
+  .transform((v) => v || undefined);
+
+const guestNameSchema = z
+  .string()
+  .trim()
+  .max(80, "Máximo 80 caracteres.")
+  .optional()
+  .transform((v) => v || undefined);
+
+const guestPhoneSchema = z
+  .string()
+  .trim()
+  .max(30, "Máximo 30 caracteres.")
+  .regex(/^[+0-9 ()-]*$/, "Teléfono inválido.")
+  .optional()
+  .transform((v) => v || undefined);
+
+const instantSchema = z.coerce.date({ error: "Elige un horario." }).refine((d) => !Number.isNaN(d.getTime()), "Elige un horario.");
+
+/** Cliente de la cita: un perfil del negocio O un invitado sin registro (nombre obligatorio, teléfono opcional). */
+const customerFields = {
+  profileId: optionalUuid,
+  guestName: guestNameSchema,
+  guestPhone: guestPhoneSchema,
+};
+
+function refineCustomer(v: { profileId?: string; guestName?: string; guestPhone?: string }, ctx: z.RefinementCtx, required: boolean) {
+  if (v.profileId && (v.guestName || v.guestPhone)) {
+    ctx.addIssue({ code: "custom", path: ["guestName"], message: "Elige un cliente registrado o escribe un cliente sin registro, no ambos." });
+  } else if (!v.profileId && !v.guestName && (required || v.guestPhone)) {
+    ctx.addIssue({ code: "custom", path: ["guestName"], message: "Elige un cliente o escribe el nombre del cliente sin registro." });
+  }
+}
+
+export const createAppointmentSchema = z
+  .object({
+    professionalId: uuidSchema,
+    serviceId: uuidSchema,
+    startsAt: instantSchema,
+    notes: optionalText(500, "Máximo 500 caracteres."),
+    ...customerFields,
+  })
+  .superRefine((v, ctx) => refineCustomer(v, ctx, true));
+
+export const rescheduleAppointmentSchema = z.object({
+  professionalId: uuidSchema,
+  serviceId: uuidSchema,
+  startsAt: instantSchema,
+});
+
+/** Notas y, opcionalmente, el cliente (si no se envía ninguno, se conserva el actual). */
+export const updateAppointmentSchema = z
+  .object({
+    notes: optionalText(500, "Máximo 500 caracteres."),
+    ...customerFields,
+  })
+  .superRefine((v, ctx) => refineCustomer(v, ctx, false));
+
+export const cancelAppointmentSchema = z.object({
+  reason: optionalText(200, "Máximo 200 caracteres."),
+});
+
+export const agendaDaySchema = z.object({
+  date: localDateSchema.optional(),
+  professionalId: optionalUuid,
+});
+
+export const findSlotsSchema = z.object({
+  serviceId: uuidSchema,
+  date: localDateSchema,
+  professionalId: optionalUuid,
+  excludeAppointmentId: optionalUuid,
+});
+
+export const customerSearchSchema = z.object({
+  q: z.string().trim().min(2, "Escribe al menos 2 letras.").max(80),
+});

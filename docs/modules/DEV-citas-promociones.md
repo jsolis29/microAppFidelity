@@ -11,7 +11,8 @@
 |---|---|---|
 | **INC-01 Catálogo de barbería** | ✅ Implementado el 2026-12-14, pendiente de PR | Migración `20261214000000_barbershop_catalog`; módulo `src/server/modules/barbershop/`; UI `/panel/[slug]/barberia`; anulación en `/admin/negocios/[id]`. |
 | **INC-02 Horarios, días libres y disponibilidad** | ✅ Implementado el 2026-12-15, pendiente de PR y revisión del PO | Migración `20261215000000_barbershop_schedules`; `barbershop/scheduling.ts` (puro) y `barbershop/scheduling-service.ts`; UI `/panel/[slug]/barberia/[professionalId]`. |
-| INC-03 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-03 Agenda del día** | ✅ Implementado el 2026-12-16, pendiente de PR y revisión del PO | Migración `20261216000000_barbershop_appointments` (tabla `appointments`, EXCLUDE con `btree_gist`, índice único de nombres activos); `barbershop/appointments.ts` (puro), `barbershop/agenda-service.ts`, `barbershop/tx-helpers.ts`; UI `/panel/[slug]/agenda`, `/agenda/nueva`, `/agenda/[appointmentId]`. |
+| INC-04 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -35,6 +36,26 @@ Diferencias de INC-02 respecto del diseño de abajo:
   solapan antes de encajar el servicio (09:00–12:00 + 12:00–18:00 ofrece 11:45 para 30 min), y (B) alinea los inicios a la
   rejilla local de `stepMinutes` desde la medianoche (un turno que empieza 09:05 ofrece primero 09:15), evaluada en hora de pared
   (en el retroceso de otoño la hora repetida ofrece sus dos ocurrencias). `stepMinutes` debe ser múltiplo de 5.
+
+Diferencias de INC-03 respecto del diseño de abajo:
+- Tabla `appointments` con identidad del cliente: `profile_id` **o** `guest_name` (+ `guest_phone` opcional), por CHECK
+  `appointments_identity_chk`; el walk-in no crea `Customer` (decisión aprobada). Copia de `service_name`, `duration_minutes`
+  y `price_cents` al reservar; CHECK de coherencia `ends_at - starts_at = duration_minutes`.
+- Estados del enum completos (`PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW`), pero INC-03 solo usa
+  PENDIENTE → CONFIRMADA y PENDIENTE/CONFIRMADA → CANCELADA. Reprogramar devuelve la cita a PENDIENTE. Confirmar o cancelar dos
+  veces es idempotente (no repite auditoría); desde CANCELADA es PRECONDITION_FAILED.
+- Doble reserva: `appointments_no_overlap` `EXCLUDE USING gist (business_id =, professional_id =, tstzrange(starts_at, ends_at, '[)') &&)
+  WHERE status IN ('PENDING','CONFIRMED')`. El servicio además bloquea al barbero (`FOR UPDATE`) y valida contra la
+  disponibilidad; si la EXCLUDE salta igual (SQLSTATE 23P01, `isExclusionViolation`) responde CONFLICT. Ocupado → CONFLICT;
+  fuera de horario, día libre o fuera de la rejilla de 15 min → VALIDATION.
+- `getAvailability` (vista previa del barbero) descuenta las citas activas pero no aplica la ventana de 60 días; `findSlots`
+  (reserva) sí la aplica.
+- Permiso único `appointment:manage` (OWNER, MANAGER, EMPLOYEE) para crear, editar, reprogramar, confirmar y cancelar; el
+  super admin no opera la agenda. La búsqueda de clientes exige además `customer:read`.
+- Barberos: índice único parcial `professionals_active_name_unique` sobre `(business_id, lower(btrim(name))) WHERE active`.
+- Avisos de citas afectadas: `setProfessionalActive`, `setCatalogServiceActive`, `replaceWeeklySchedule` y `addTimeOff`
+  devuelven `{ affectedAppointments, firstAffectedDate }` (citas futuras activas que dejan de encajar); no se cancelan.
+  La UI lo muestra como toast con enlace "Ver citas afectadas"; el catálogo muestra el conteo en el diálogo de desactivar.
 
 ---
 

@@ -47,6 +47,11 @@ CREATE DATABASE selloclub OWNER selloclub_app ENCODING 'UTF8' TEMPLATE template0
 ```
 
 - La base debe ser **UTF8** (hay textos con emojis y acentos).
+- La migración de citas (`20261216000000_barbershop_appointments`) ejecuta `CREATE EXTENSION IF NOT EXISTS btree_gist`
+  para la constraint que impide la doble reserva. `btree_gist` es una extensión *trusted* (PostgreSQL ≥ 13): el dueño
+  de la base puede crearla sin ser superusuario, pero el proveedor debe permitirla (RDS, Cloud SQL, Neon y Supabase la
+  incluyen; en Azure hay que añadirla a `azure.extensions`). Si el rol de la app no puede crearla, créala una vez con
+  el usuario admin (`CREATE EXTENSION btree_gist;`) antes de migrar.
 - Las migraciones crean las políticas RLS con `FORCE ROW LEVEL SECURITY`, así que aplican también
   al dueño de las tablas: se pueden ejecutar con el mismo rol.
 - Las conexiones fijan `TimeZone=UTC` (en [src/server/db/client.ts](../src/server/db/client.ts)); no hace falta configurar el servidor.

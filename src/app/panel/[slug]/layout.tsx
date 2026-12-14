@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/shell/app-shell";
 import type { NavItem } from "@/components/shell/nav";
+import { businessMobileHrefs } from "@/components/shell/nav-items";
 import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
@@ -17,6 +18,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const nav: NavItem[] = [
     { href: base, label: t.nav.dashboard, icon: "home" },
     ...(allowed("stamp:create") ? [{ href: `${base}/escanear`, label: t.nav.scan, icon: "scan" as const, primary: true }] : []),
+    ...(barbershop ? [{ href: `${base}/agenda`, label: t.nav.agenda, icon: "agenda" as const }] : []),
     { href: `${base}/clientes`, label: t.nav.customers, icon: "customers" },
     { href: `${base}/tarjetas`, label: t.nav.cards, icon: "cards" },
     { href: `${base}/programas`, label: t.nav.programs, icon: "programs" },
@@ -27,18 +29,13 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     ...(allowed("audit:read") ? [{ href: `${base}/actividad`, label: t.nav.activity, icon: "activity" as const }] : []),
     ...(allowed("business:update") ? [{ href: `${base}/configuracion`, label: t.nav.settings, icon: "settings" as const }] : []),
   ];
-  const mobile = nav.filter((n) => [base, `${base}/escanear`, `${base}/clientes`, `${base}/programas`, `${base}/reportes`, `${base}/qr`].includes(n.href));
-  // El botón de escanear va al centro de la barra inferior.
-  const scanIdx = mobile.findIndex((n) => n.primary);
-  if (scanIdx > 0 && mobile.length >= 3) mobile.splice(2, 0, mobile.splice(scanIdx, 1)[0]!);
-
   const others = ctx.actor.memberships.filter((m) => m.businessSlug !== slug);
   return (
     <AppShell
       title={ctx.businessName}
       subtitle={t.enums.role[ctx.role]}
       nav={nav}
-      mobileNav={mobile}
+      mobilePreferred={businessMobileHrefs(base, barbershop)}
       rootHref={base}
       userName={ctx.actor.name}
       switcher={

@@ -1,24 +1,22 @@
 import { assertPermission, type StaffActor } from "@/server/auth/rbac";
-import { withTenant, type Tx } from "@/server/db/tenant";
+import { withTenant } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
 import { availabilityQuerySchema, timeOffSchema, weeklyScheduleSchema } from "./schemas";
-import { availableSlots, localDayBounds, timeOffInterval, weekdayOf, type Interval } from "./scheduling";
+import { isWithinShifts, overlaps, timeOffInterval } from "./scheduling";
 import { assertModuleEnabled } from "./service";
+import {
+  affectedAppointmentsTx,
+  businessTimezone,
+  computeAvailabilityTx,
+  lockProfessional,
+  type AffectedAppointments,
+  type Availability,
+} from "./tx-helpers";
 
-/** Bloquea la fila del barbero: serializa ediciones concurrentes de su horario. */
-async function lockProfessional(tx: Tx, businessId: string, professionalId: string) {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM professionals WHERE id = ${professionalId}::uuid AND business_id = ${businessId}::uuid FOR UPDATE`;
-  if (rows.length === 0) throw errors.notFound("El barbero");
-}
-
-async function businessTimezone(tx: Tx, businessId: string): Promise<string> {
-  const b = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { timezone: true } });
-  return b.timezone;
-}
+export type { Availability, UnavailableReason } from "./tx-helpers";
 
 // ───────────────────────── Lectura ─────────────────────────
 
@@ -52,8 +50,17 @@ export async function getProfessionalSchedule(actor: StaffActor, businessId: str
 
 // ───────────────────────── Horario semanal ─────────────────────────
 
-/** Reemplaza el horario semanal completo del barbero (una transacción, con el barbero bloqueado). */
-export async function replaceWeeklySchedule(actor: StaffActor, businessId: string, professionalId: string, input: unknown, ctx: RequestContext) {
+/**
+ * Reemplaza el horario semanal completo del barbero (una transacción, con el barbero bloqueado).
+ * No toca las citas: devuelve cuántas citas futuras activas quedan fuera del horario nuevo.
+ */
+export async function replaceWeeklySchedule(
+  actor: StaffActor,
+  businessId: string,
+  professionalId: string,
+  input: unknown,
+  ctx: RequestContext,
+): Promise<AffectedAppointments> {
   assertPermission(actor, "schedule:manage", businessId);
   const id = parseInput(uuidSchema, professionalId);
   const { shifts } = parseInput(weeklyScheduleSchema, input);
@@ -72,12 +79,16 @@ export async function replaceWeeklySchedule(actor: StaffActor, businessId: strin
       metadata: { shifts: shifts.map((s) => [s.weekday, s.startMinute, s.endMinute]) },
       ip: ctx.ip,
     });
-    return shifts;
+    const timezone = await businessTimezone(tx, businessId);
+    return affectedAppointmentsTx(tx, businessId, { professionalId: id }, {
+      filter: (a) => !isWithinShifts({ start: a.startsAt, end: a.endsAt }, shifts, timezone),
+    });
   });
 }
 
 // ───────────────────────── Días libres ─────────────────────────
 
+/** Agrega un día libre. No cancela citas: devuelve cuántas citas futuras activas se cruzan con él. */
 export async function addTimeOff(actor: StaffActor, businessId: string, professionalId: string, input: unknown, ctx: RequestContext) {
   assertPermission(actor, "schedule:manage", businessId);
   const id = parseInput(uuidSchema, professionalId);
@@ -104,7 +115,10 @@ export async function addTimeOff(actor: StaffActor, businessId: string, professi
       metadata: { timeOffId: row.id, startsAt: row.startsAt.toISOString(), endsAt: row.endsAt.toISOString() },
       ip: ctx.ip,
     });
-    return row;
+    const affected = await affectedAppointmentsTx(tx, businessId, { professionalId: id, startsAt: { lt: row.endsAt }, endsAt: { gt: row.startsAt } }, {
+      filter: (a) => overlaps({ start: a.startsAt, end: a.endsAt }, { start: row.startsAt, end: row.endsAt }),
+    });
+    return { ...row, ...affected };
   });
 }
 
@@ -129,58 +143,21 @@ export async function removeTimeOff(actor: StaffActor, businessId: string, timeO
 
 // ───────────────────────── Disponibilidad ─────────────────────────
 
-export type UnavailableReason = "PROFESSIONAL_INACTIVE" | "SERVICE_INACTIVE" | "NO_SHIFTS" | "TIME_OFF";
-
-export interface Availability {
-  date: string;
-  timezone: string;
-  durationMinutes: number;
-  slots: Date[];
-  /** Por qué no hay horarios (null si hay, o si simplemente ya pasaron/están ocupados). */
-  unavailableReason: UnavailableReason | null;
-}
-
 /**
- * Horarios libres de un barbero para un servicio en un día local del negocio.
- * Barbero o servicio inexistente (u otro negocio) → NOT_FOUND. Inactivo → sin horarios, con motivo.
- * `busy` está vacío hasta que existan citas (INC-03).
+ * Horarios libres de un barbero para un servicio en un día local del negocio, descontando días
+ * libres y citas activas. Barbero o servicio inexistente (u otro negocio) → NOT_FOUND.
+ * Inactivo → sin horarios, con motivo. No aplica la ventana de 60 días (vista previa); la reserva sí.
  */
 export async function getAvailability(actor: StaffActor, businessId: string, input: unknown, now: Date = new Date()): Promise<Availability> {
   assertPermission(actor, "appointment:read", businessId);
   const q = parseInput(availabilityQuerySchema, input);
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
-    const professional = await tx.professional.findFirst({ where: { id: q.professionalId, businessId }, select: { active: true } });
+    const professional = await tx.professional.findFirst({ where: { id: q.professionalId, businessId }, select: { id: true, active: true } });
     if (!professional) throw errors.notFound("El barbero");
     const service = await tx.catalogService.findFirst({ where: { id: q.serviceId, businessId }, select: { active: true, durationMinutes: true } });
     if (!service) throw errors.notFound("El servicio");
     const timezone = await businessTimezone(tx, businessId);
-    const result = (slots: Date[], unavailableReason: UnavailableReason | null): Availability => ({
-      date: q.date,
-      timezone,
-      durationMinutes: service.durationMinutes,
-      slots,
-      unavailableReason,
-    });
-    if (!professional.active) return result([], "PROFESSIONAL_INACTIVE");
-    if (!service.active) return result([], "SERVICE_INACTIVE");
-
-    const shifts = await tx.professionalSchedule.findMany({
-      where: { professionalId: q.professionalId, businessId, weekday: weekdayOf(q.date) },
-      select: { weekday: true, startMinute: true, endMinute: true },
-    });
-    if (shifts.length === 0) return result([], "NO_SHIFTS");
-
-    const day = localDayBounds(q.date, timezone);
-    const timeOffRows = await tx.professionalTimeOff.findMany({
-      where: { professionalId: q.professionalId, businessId, startsAt: { lt: day.end }, endsAt: { gt: day.start } },
-      select: { startsAt: true, endsAt: true },
-    });
-    const timeOff: Interval[] = timeOffRows.map((r) => ({ start: r.startsAt, end: r.endsAt }));
-    const base = { date: q.date, timezone, shifts, busy: [], durationMinutes: service.durationMinutes, now };
-    const slots = availableSlots({ ...base, timeOff });
-    // Sin horarios por culpa de un día libre (y no porque ya pasaron): se informa el motivo.
-    const blockedByTimeOff = slots.length === 0 && timeOff.length > 0 && availableSlots({ ...base, timeOff: [] }).length > 0;
-    return result(slots, blockedByTimeOff ? "TIME_OFF" : null);
+    return computeAvailabilityTx(tx, { businessId, timezone, professional, service, date: q.date, now });
   });
 }

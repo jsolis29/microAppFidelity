@@ -23,7 +23,7 @@ aprueba antes de darlo por terminado.
 |---|---|---|---|
 | INC-01 | P0 | Catálogo de barbería: activación del módulo, barberos, servicios y permisos | ✅ Hecho (PO: aprobado con observaciones) |
 | INC-02 | P0 | Horarios semanales, días libres y cálculo de disponibilidad | ✅ Hecho (PO: aprobado con observaciones; A y B corregidos) |
-| INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | Pendiente |
+| INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | ✅ Hecho (pendiente de revisión del PO) |
 | INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | Pendiente |
 | INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) | Pendiente |
 | INC-06 | P0 | Dashboard de citas | Pendiente |
@@ -75,7 +75,7 @@ Detalle de las alternativas: PO §5 y DEV §9.
   campaña.
 - Base legal del consentimiento en Costa Rica: revisión legal antes de lanzar el módulo 2.
 
-## Pendientes de la revisión del PO para INC-03
+## Pendientes de la revisión del PO para INC-03 (resueltos en INC-03)
 
 - Permiso `appointment:manage` que incluya al EMPLOYEE: el recepcionista agenda sin gestionar el catálogo.
 - Nombres de barbero repetidos entre los activos: exigir que sean únicos o al menos avisar, para distinguirlos
@@ -88,7 +88,7 @@ Detalle de las alternativas: PO §5 y DEV §9.
 
 Corregidos en INC-02: (A) turnos contiguos fusionados; (B) inicios alineados a la cuadrícula local de 15 min.
 
-Para INC-03:
+Para INC-03 (resueltos en INC-03):
 - Avisar de las citas futuras afectadas al cambiar un horario, agregar un día libre o desactivar un barbero o
   servicio.
 - Al crear o reprogramar, rechazar barbero o servicio inactivo y aplicar la ventana de 60 días.
@@ -96,3 +96,15 @@ Para INC-03:
 
 Más adelante: "Copiar a los demás días hábiles" en el editor de horario; cierre del negocio entero (feriados,
 P1); un turno que termine a las 24:00 desde la pantalla.
+
+## INC-03: resuelto y pendiente
+
+Resuelto: `appointment:manage` para OWNER, MANAGER y EMPLOYEE; nombres de barbero únicos entre los activos (sin
+distinguir mayúsculas; reactivar con choque da CONFLICT); avisos de "N citas próximas afectadas" (no bloquean) al
+desactivar barbero o servicio, agregar día libre o cambiar horario, con enlace a la agenda; ventana de 60 días;
+desactivar algo ya inactivo ya no repite la auditoría.
+
+B-1 corregido: en el celular la barra inferior es Inicio, Agenda, Escanear, Clientes y "Más" (con barbería) o Inicio,
+Clientes, Escanear, Programas y "Más"; "Más" abre el menú completo (todas las secciones). La agenda vacía enlaza a Barbería.
+
+Pendiente: vista semanal; completar/no asistió (INC-04); el menú sigue diciendo "Barbería".

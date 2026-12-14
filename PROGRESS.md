@@ -49,11 +49,73 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 
 **i18n**: interfaz en español con todos los textos en `src/i18n/es.ts` y formato de fechas y números por locale.
 
+## En progreso: Barbería (citas) y Promociones por WhatsApp
+
+Rama `feature/barberia-citas-promociones`. Producto: [docs/modules/PO-citas-promociones.md](docs/modules/PO-citas-promociones.md).
+Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas-promociones.md).
+
+| Incremento | Estado |
+|---|---|
+| INC-01 Catálogo de barbería | ✅ Hecho (PO: aprobado con observaciones) |
+| INC-02 Horarios, días libres y disponibilidad | ✅ Implementado (rama `feature/barberia-horarios`, pendiente de PR y revisión del PO) |
+| INC-03 Agenda del día | ✅ Implementado (rama `feature/barberia-agenda`, pendiente de PR y revisión del PO) |
+| INC-04 en adelante (asistencia, sello por cita, consentimiento, promociones, campañas) | Pendiente |
+
+**INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
+- Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
+  `true`/`false` = anulación que solo fija el super admin (ficha del negocio en `/admin/negocios/[id]`).
+  Regla pura `isAppointmentsEnabled` en `src/server/modules/barbershop/domain.ts`. Con el módulo apagado, los servicios responden `NOT_FOUND`
+  y el menú no muestra "Barbería".
+- Tablas `professionals` (barberos: nombre, activo, orden) y `catalog_services` (nombre, descripción, duración 5–480 min en múltiplos de 5,
+  precio en centavos ≥ 0, activo, orden), con RLS `FORCE`, CHECKs y nombre de servicio único por negocio (sin distinguir mayúsculas).
+  No se borran: se desactivan.
+- Permisos nuevos: `appointment:read` (propietario, administrador, empleado, super admin) y `schedule:manage` (propietario, administrador, super admin).
+- UI: `/panel/[slug]/barberia` (listas, alta, edición, activar/desactivar; precios con la moneda del negocio, ₡ para CRC vía `formatMoney`).
+- Pruebas: `tests/unit/barbershop-domain.test.ts`, matriz en `tests/unit/rbac.test.ts`, `tests/integration/barbershop.test.ts`
+  (CRUD, auditoría, FORBIDDEN para empleado, NOT_FOUND entre negocios y con el módulo apagado, anulación del super admin, CHECKs y RLS).
+- Sin verificar a mano en el navegador; cubierto por pruebas de servicio, typecheck y build.
+
+**INC-02** (migración aditiva `20261215000000_barbershop_schedules`):
+- Tablas `professional_schedules` (turnos semanales: `weekday` 0 = domingo … 6 = sábado, `start_minute`/`end_minute` en minutos
+  locales de la zona del negocio, fin exclusivo, múltiplos de 5; varios turnos por día) y `professional_time_off`
+  (intervalo `[starts_at, ends_at)` en UTC, motivo opcional). FK compuesta al barbero, RLS `FORCE`, CHECKs.
+- El no-solapamiento de turnos lo valida el servicio, que bloquea la fila del barbero y reemplaza el horario completo en una transacción
+  (sin `btree_gist` todavía; llega con las citas en INC-03).
+- Reglas puras en `src/server/modules/barbershop/scheduling.ts`: conversión hora local ↔ UTC solo con `Intl` (sin dependencias; hora
+  inexistente avanza, hora repetida toma la primera) y `availableSlots()` (turno completo, sin días libres ni ocupación, sin pasado, paso de 15 min).
+- Servicio `scheduling-service.ts`: `getProfessionalSchedule`, `replaceWeeklySchedule`, `addTimeOff`, `removeTimeOff`, `getAvailability`
+  (`busy` vacío hasta INC-03). Barbero o servicio inexistente u otro negocio → `NOT_FOUND`; inactivo → sin horarios con motivo.
+- UI: `/panel/[slug]/barberia/[professionalId]` (editor semanal, días libres y vista previa de disponibilidad), enlace "Horario" en Barbería.
+- Pruebas: `tests/unit/barbershop-scheduling.test.ts` (Costa Rica, Nueva York en ambos cambios de hora, turnos partidos, días libres,
+  bordes, paso, pasado, duración mayor al turno) y `tests/integration/barbershop-schedule.test.ts`.
+- Sin verificar a mano en el navegador.
+
+**INC-03** (migración aditiva `20261216000000_barbershop_appointments`; requiere la extensión `btree_gist`, ver DEPLOYMENT.md):
+- Tabla `appointments`: barbero y servicio (FK compuestas), cliente registrado (`profile_id`) **o** cliente sin registro
+  (`guest_name` + `guest_phone` opcional, sin crear perfil), `starts_at`/`ends_at` en UTC, copia de nombre, duración y precio del
+  servicio, estado, notas (≤ 500), cancelación con motivo, creador. RLS `FORCE` y CHECKs (identidad exactamente una, fin > inicio
+  y coherente con la duración, teléfono, longitudes, cancelación coherente con el estado).
+- Sin doble reserva: `EXCLUDE USING gist` por barbero y rango de tiempo sobre citas pendientes o confirmadas. Si dos reservas
+  compiten, una gana y la otra recibe CONFLICT (probado con 5 en paralelo).
+- Reglas puras en `barbershop/appointments.ts` (transiciones, ventana de 60 días). Servicio `barbershop/agenda-service.ts`:
+  crear, editar notas y cliente, reprogramar (vuelve a pendiente), confirmar, cancelar con motivo, agenda del día en la zona del
+  negocio, horarios para reservar ("cualquiera" o un barbero) y búsqueda de clientes. Todo auditado.
+- Permiso `appointment:manage` (propietario, administrador, empleado). La disponibilidad descuenta las citas activas.
+- Observaciones del PO: nombres de barbero activos únicos (sin distinguir mayúsculas); avisos de citas próximas afectadas al
+  desactivar barbero o servicio, agregar día libre o cambiar horario (no bloquean; toast con enlace a la agenda).
+- UI: `/panel/[slug]/agenda` (día con anterior/siguiente/hoy, filtro por barbero, citas por barbero con estado, confirmar y
+  cancelar), `/agenda/nueva` (servicio → barbero o cualquiera → fecha → hora → cliente o sin registro → notas) y
+  `/agenda/[appointmentId]` (reprogramar y editar notas/cliente). "Agenda" en el menú y en la barra inferior del celular,
+  que ahora tiene "Más" con el menú completo (B-1 del PO; regla pura `mobileNavItems` en `src/components/shell/nav-items.ts`).
+- Pruebas: `tests/unit/barbershop-appointments.test.ts`, `tests/integration/barbershop-agenda.test.ts` y un caso nuevo en
+  `pg-concurrency.test.ts`.
+- Sin verificar a mano en el navegador. Sin vista semanal; completar y "no asistió" llegan en INC-04.
+
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **85/85** ✅ | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **177/177** ✅ (20 archivos, 2026-12-16) | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |

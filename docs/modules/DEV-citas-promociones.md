@@ -1,0 +1,694 @@
+# Módulos: Citas de barbería y Promociones + WhatsApp — Análisis técnico
+
+> Autor: Loyalty Senior Developer · Rama: `feature/barberia-citas-promociones` · Fecha: 2026-12-14
+> Estado: **análisis y diseño**. No se modificó código, esquema ni migraciones.
+> Los detalles de producto (reglas finas, textos, prioridades) los define el PO; este documento fija
+> la arquitectura para soportarlos sin romper las reglas de `CLAUDE.md`.
+
+### Estado de implementación
+
+| Incremento (numeración del PO) | Estado | Notas |
+|---|---|---|
+| **INC-01 Catálogo de barbería** | ✅ Implementado el 2026-12-14, pendiente de PR | Migración `20261214000000_barbershop_catalog`; módulo `src/server/modules/barbershop/`; UI `/panel/[slug]/barberia`; anulación en `/admin/negocios/[id]`. |
+| **INC-02 Horarios, días libres y disponibilidad** | ✅ Implementado el 2026-12-15, pendiente de PR y revisión del PO | Migración `20261215000000_barbershop_schedules`; `barbershop/scheduling.ts` (puro) y `barbershop/scheduling-service.ts`; UI `/panel/[slug]/barberia/[professionalId]`. |
+| **INC-03 Agenda del día** | ✅ Implementado el 2026-12-16, pendiente de PR y revisión del PO | Migración `20261216000000_barbershop_appointments` (tabla `appointments`, EXCLUDE con `btree_gist`, índice único de nombres activos); `barbershop/appointments.ts` (puro), `barbershop/agenda-service.ts`, `barbershop/tx-helpers.ts`; UI `/panel/[slug]/agenda`, `/agenda/nueva`, `/agenda/[appointmentId]`. |
+| INC-04 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+
+Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
+- Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
+  super admin), en lugar del flag con default `false` + backfill de §2.2/§9-D1. No hace falta backfill.
+- Permisos implementados por ahora: `appointment:read` (OWNER, MANAGER, EMPLOYEE, SUPER_ADMIN) y `schedule:manage`
+  (OWNER, MANAGER, SUPER_ADMIN), que cubre barberos y servicios. `appointment:manage` y el resto llegan con sus incrementos.
+- `Professional` mínimo: `name`, `active`, `sortOrder` (sin `displayName`, `color` ni `membershipId` todavía).
+  `CatalogService` exige duración en múltiplos de 5 (CHECK) y nombre único por negocio sin distinguir mayúsculas
+  (índice `catalog_services_name_unique` sobre `lower(btrim(name))`).
+- Aún no se crea `btree_gist` ni la constraint de solapamiento (llegan con la agenda).
+
+Diferencias de INC-02 respecto del diseño de abajo:
+- `weekday` 0 = domingo … 6 = sábado (como `getUTCDay()` y `EXTRACT(DOW)`); la UI muestra lunes primero.
+- Sin EXCLUDE en `professional_schedules`: el solape lo valida el servicio con el barbero bloqueado (`FOR UPDATE`) y el horario
+  se reemplaza completo en una transacción. Así `btree_gist` entra una sola vez, en INC-03, con las citas.
+- `professional_time_off.professional_id` es obligatorio (no hay todavía "negocio cerrado" sin barbero).
+- `getAvailability` usa paso fijo de 15 min (`DEFAULT_SLOT_STEP`; `appointment_step_minutes` no existe aún) y no limita la ventana de
+  60 días (CIT-RN-11): eso se aplica al crear citas en INC-03. Barbero/servicio inactivo devuelve lista vacía con
+  `unavailableReason`, no NOT_FOUND.
+- Corrección tras la revisión del PO (INC-02): `availableSlots` (A) fusiona en UTC los turnos del día que se tocan o
+  solapan antes de encajar el servicio (09:00–12:00 + 12:00–18:00 ofrece 11:45 para 30 min), y (B) alinea los inicios a la
+  rejilla local de `stepMinutes` desde la medianoche (un turno que empieza 09:05 ofrece primero 09:15), evaluada en hora de pared
+  (en el retroceso de otoño la hora repetida ofrece sus dos ocurrencias). `stepMinutes` debe ser múltiplo de 5.
+
+Diferencias de INC-03 respecto del diseño de abajo:
+- Tabla `appointments` con identidad del cliente: `profile_id` **o** `guest_name` (+ `guest_phone` opcional), por CHECK
+  `appointments_identity_chk`; el walk-in no crea `Customer` (decisión aprobada). Copia de `service_name`, `duration_minutes`
+  y `price_cents` al reservar; CHECK de coherencia `ends_at - starts_at = duration_minutes`.
+- Estados del enum completos (`PENDING, CONFIRMED, COMPLETED, CANCELLED, NO_SHOW`), pero INC-03 solo usa
+  PENDIENTE → CONFIRMADA y PENDIENTE/CONFIRMADA → CANCELADA. Reprogramar devuelve la cita a PENDIENTE. Confirmar o cancelar dos
+  veces es idempotente (no repite auditoría); desde CANCELADA es PRECONDITION_FAILED.
+- Doble reserva: `appointments_no_overlap` `EXCLUDE USING gist (business_id =, professional_id =, tstzrange(starts_at, ends_at, '[)') &&)
+  WHERE status IN ('PENDING','CONFIRMED')`. El servicio además bloquea al barbero (`FOR UPDATE`) y valida contra la
+  disponibilidad; si la EXCLUDE salta igual (SQLSTATE 23P01, `isExclusionViolation`) responde CONFLICT. Ocupado → CONFLICT;
+  fuera de horario, día libre o fuera de la rejilla de 15 min → VALIDATION.
+- `getAvailability` (vista previa del barbero) descuenta las citas activas pero no aplica la ventana de 60 días; `findSlots`
+  (reserva) sí la aplica.
+- Permiso único `appointment:manage` (OWNER, MANAGER, EMPLOYEE) para crear, editar, reprogramar, confirmar y cancelar; el
+  super admin no opera la agenda. La búsqueda de clientes exige además `customer:read`.
+- Barberos: índice único parcial `professionals_active_name_unique` sobre `(business_id, lower(btrim(name))) WHERE active`.
+- Avisos de citas afectadas: `setProfessionalActive`, `setCatalogServiceActive`, `replaceWeeklySchedule` y `addTimeOff`
+  devuelven `{ affectedAppointments, firstAffectedDate }` (citas futuras activas que dejan de encajar); no se cancelan.
+  La UI lo muestra como toast con enlace "Ver citas afectadas"; el catálogo muestra el conteo en el diálogo de desactivar.
+
+---
+
+## 1. Análisis del repositorio
+
+### 1.1 Stack y patrones verificados
+
+| Pieza | Archivo | Qué reutilizamos |
+|---|---|---|
+| Contexto RLS | `src/server/db/tenant.ts` | `withTenant(businessId, fn)`, `withPlatform(fn)`, `switchToTenant(tx, id)` (usado en `joinProgram` para operaciones mixtas plataforma → tenant). Timeout de transacción 10 s por defecto. |
+| Cliente Prisma | `src/server/db/client.ts` | `PrismaPg` con `-c TimeZone=UTC`. `relationJoins` activo en `prisma/schema.prisma` (evita consultas superpuestas en la conexión de la transacción). |
+| RBAC | `src/server/auth/rbac.ts` | `PERMISSIONS`, `ROLE_PERMISSIONS`, `SUPER_ADMIN_PERMISSIONS`, `can()`, `assertPermission()` (NOT_FOUND si no hay relación con el negocio; negocio no ACTIVE ⇒ solo permisos de super admin). |
+| Errores | `src/server/lib/errors.ts` | `AppError`, `errors.{notFound,conflict,precondition,rateLimited,notConfigured}`, `ActionResult`. Código `INTEGRATION_NOT_CONFIGURED` (503) ya existe: sirve para Cloud API sin credenciales. |
+| Validación | `src/server/lib/validation.ts` | `parseInput`, `uuidSchema`, `paginationSchema`, `toPage`, `formToObject`, `optionalText`. |
+| Server Actions | `src/server/web/action.ts` | `runAction(name, fn)` (deja pasar `redirect()`). |
+| Scope de panel | `src/app/panel/[slug]/actions.ts` (`scope(slug)`), `src/server/web/session.ts` (`requireBusiness`, `requestContext`) | El `businessId` sale del slug + membresía, nunca del formulario. |
+| Auditoría | `src/server/lib/audit.ts` | `audit(tx, actor, {businessId, action, entityType, entityId, metadata, ip})` en la misma transacción. Metadata **sin PII**. |
+| Rate limit | `src/server/lib/rate-limit.ts` | `enforceRateLimit(key, limit, windowSeconds)` sobre `rate_limit_buckets`. |
+| Unicidad | `src/server/lib/db-errors.ts` | `isUniqueViolation(err, target)`. **Falta** un `isExclusionViolation` (SQLSTATE `23P01`). |
+| Sellos | `src/server/modules/loyalty/service.ts` | `addStamp`, `adjustStamps`, `redeemReward`, `lockCard` (privada, `SELECT … FOR UPDATE`), idempotencia por `@@unique([businessId, idempotencyKey])` en `stamp_transactions`, regex de clave `^[A-Za-z0-9_-]{16,80}$`. |
+| Reglas puras | `src/server/modules/loyalty/domain.ts` | `evaluateStamp`, `applyStamp`, `STAMP_DENIAL_MESSAGE`, `addDays`, `programAvailability`. |
+| Tarjetas/clientes | `src/server/modules/cards/service.ts` | `issueCardTx(tx, …)`, `joinProgram` (alta con `withPlatform` + `switchToTenant` porque `customers` solo se crea con bypass), `anonymizeCustomer`, `listCustomers`, `getCustomerDetail`. |
+| Outbox | `src/server/wallet/outbox.ts`, `src/server/wallet/service.ts` | `enqueueWalletSync(tx, …)`; `processWalletSyncBatch` con `FOR UPDATE SKIP LOCKED`, `backoffMs`, `MAX_SYNC_ATTEMPTS = 8`, estados `SyncStatus` (PENDING/PROCESSING/SUCCEEDED/FAILED/DEAD), `RetryableError`. Patrón a copiar para mensajería. |
+| Worker / cron | `scripts/worker.ts`, `src/app/api/cron/wallet-sync/route.ts` | Bucle con intervalo y endpoint `Bearer CRON_SECRET`. Se añadiría un segundo lote (mensajes). |
+| Reportes | `src/server/modules/reports/service.ts` | `getDashboardStats` (permiso `card:read`), `getReports` (`report:read`), SQL crudo con `AT TIME ZONE ${tz}` y `generate_series`. |
+| Categoría | `src/server/modules/businesses/schemas.ts` (`category: z.enum(BusinessCategory)`), `updateBusiness` (permiso `business:update`) | `BARBERSHOP` ya existe en `BusinessCategory`; OWNER/MANAGER pueden cambiarla. |
+| Ajustes | `BusinessSettings` (`stampCooldownSeconds`, `locale`), `updateBusinessSettings` | Lugar natural para flags y límites nuevos. |
+| UI | `src/components/ui/*` | `ActionForm`, `SubmitButton`, `useFieldErrors`, `TextField`, `TextAreaField`, `SelectField`, `CheckboxField`, `ConfirmAction`, `PageHeader`, `EmptyState`, `StatGrid`, `StatCard`, `Alert`, `Pagination`, `Table…`, `StatusBadge`, `SearchBar`; gráfico `src/components/charts/bar-series.tsx`. |
+| Navegación | `src/app/panel/[slug]/layout.tsx` | Ítems condicionados por `can(...)`; barra móvil filtrada por href. Íconos en `src/components/shell/nav.tsx`. |
+| i18n | `src/i18n/es.ts` | `nav.*`, `enums.*`. Hay que añadir enums nuevos (estados de cita, promoción, campaña, mensaje, consentimiento). |
+| Pruebas | `tests/support/factories.ts` | `createTenantWithStaff`, `createActiveProgram`, `actorFor`, `ctx`, `key()`. Integración contra PostgreSQL real (`tests/support/global-setup.ts`). |
+| Seguridad BD | `tests/integration/db-security.test.ts`, `tenant-isolation.test.ts`, `pg-concurrency.test.ts` | Plantillas para RLS, IDOR, FKs compuestas y consultas en serie. |
+
+### 1.2 Hechos relevantes para el diseño
+
+- **Migraciones y rol**: las migraciones (`prisma migrate deploy`) corren con el **mismo rol de la app**, dueño de la BD,
+  sin SUPERUSER ni BYPASSRLS (`scripts/embedded-pg.ts`, `.github/workflows/ci.yml`, `docs/DEPLOYMENT.md §1`).
+  Por eso la migración `20261209000100_security` **no tiene GRANTs**: el rol es dueño de las tablas y
+  `FORCE ROW LEVEL SECURITY` le aplica igual. Las tablas nuevas siguen ese patrón (sin GRANTs).
+- **Patrón RLS**: política única `"tenant_isolation"` `USING/WITH CHECK (app_rls_bypass() OR "business_id" = app_current_business_id())`
+  aplicada en un bloque `DO $$ … FOREACH t IN ARRAY … $$`. Se reutiliza tal cual en una migración nueva.
+- **btree_gist (verificado el 2026-12-14)**: los binarios de `@embedded-postgres/windows-x64` incluyen `btree_gist` 1.8 y su
+  `.control` declara `trusted = true`. Probé en un PostgreSQL embebido efímero, con el rol `selloclub_app` (rolsuper=false,
+  rolbypassrls=false, dueño de la BD): `CREATE EXTENSION btree_gist` **funciona**, y la restricción
+  `EXCLUDE USING gist (business_id WITH =, barber_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN (...))`
+  acepta citas contiguas (10:00–10:30 y 10:30–11:00), ignora las canceladas y rechaza el solape con **SQLSTATE 23P01**.
+  CI usa `postgres:18` (imagen oficial con contrib) y el rol es dueño de `selloclub_test` ⇒ debería funcionar igual
+  (se confirmará en el primer PR). En producción gestionada hay que verificarlo (ver §7).
+- **`Customer.email` es obligatorio y único** y `customers` solo admite escritura con bypass (`WITH CHECK (app_rls_bypass())`).
+  Un negocio no puede crear clientes globales desde `withTenant`; un "walk-in" sin correo no puede tener perfil hoy.
+- **`CustomerBusinessProfile.phone`** es texto libre (`/^[+0-9 ()-]*$/`, máx. 30) y opcional ⇒ no sirve tal cual para WhatsApp.
+- **`marketingOptIn`** es un booleano sin fecha, fuente ni canal; el texto del formulario es "Quiero recibir novedades de X"
+  (`src/app/(public)/n/[slug]/p/[programId]/join-form.tsx`). `anonymizeCustomer` lo pone en `false`.
+- **No hay cumpleaños** en el modelo. **No hay cifrado en reposo** de secretos por negocio (los de wallets son variables de entorno de plataforma).
+- `addStamp` abre su **propia** transacción y **lanza** `PRECONDITION_FAILED` ante una denegación (cooldown, límite diario,
+  recompensa pendiente). Para integrarlo con la cita hay que extraer una variante que reciba `tx` (ver §5).
+- `business_memberships` y `stamp_transactions` **no** tienen `@@unique([id, businessId])`, necesario para FKs compuestas
+  hacia ellas (se añade, es aditivo).
+
+---
+
+## 2. Modelo de datos propuesto
+
+Todo lo de esta sección es **aditivo** (tablas, enums, columnas opcionales/con default, índices, constraints sobre tablas nuevas),
+salvo donde se marca ⚠️. Ninguna columna existente se elimina ni cambia de tipo.
+
+### 2.1 Enums nuevos
+
+```prisma
+enum AppointmentStatus { PENDING CONFIRMED COMPLETED CANCELLED NO_SHOW }
+enum AppointmentSource { STAFF WALK_IN PUBLIC }          // PUBLIC: reserva en línea (fase posterior)
+enum StampOutcome      { GRANTED REPLAYED NO_CARD NO_PROFILE DENIED NOT_APPLICABLE }
+enum PromotionType     { PERCENT_OFF AMOUNT_OFF FREE_SERVICE BUNDLE CUSTOM }
+enum PromotionStatus   { DRAFT ACTIVE PAUSED ENDED ARCHIVED }
+enum CampaignStatus    { DRAFT PREPARED COMPLETED CANCELLED }
+enum MessageChannel    { WHATSAPP }
+enum MessageStatus     { PREPARED OPENED CONFIRMED_SENT SKIPPED FAILED QUEUED SENT DELIVERED READ }
+//                       ^ manual ──────────────────────────────────  ^ Cloud API (futuro, sin uso en MVP)
+enum ConsentChannel    { WHATSAPP EMAIL GENERAL }        // GENERAL = opt-in heredado "novedades"
+enum ConsentAction     { GRANTED WITHDRAWN }
+enum ConsentSource     { JOIN_FORM STAFF_RECORDED CUSTOMER_PORTAL WHATSAPP_REPLY PRIVACY_REQUEST LEGACY_BACKFILL }
+enum TemplateCategory  { MARKETING UTILITY }             // alineado con categorías de Meta
+```
+
+### 2.2 Citas
+
+```prisma
+model BusinessSettings {            // columnas nuevas (aditivas, con default)
+  appointmentsEnabled      Boolean @default(false) @map("appointments_enabled")
+  appointmentStepMinutes   Int     @default(15)    @map("appointment_step_minutes")
+  appointmentProgramId     String? @map("appointment_program_id") @db.Uuid   // programa que recibe el sello por cita
+  marketingMaxPer7Days     Int     @default(2)     @map("marketing_max_per_7_days")
+  marketingMinHoursBetween Int     @default(48)    @map("marketing_min_hours_between")
+}
+
+/// Profesional que atiende (barbero/estilista). NO es un usuario: puede vincularse a una membresía.
+model Professional {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  businessId   String   @map("business_id") @db.Uuid
+  displayName  String   @map("display_name")
+  membershipId String?  @map("membership_id") @db.Uuid    // FK compuesta (membershipId, businessId)
+  color        String   @default("#111827")
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  membership   BusinessMembership? @relation(fields: [membershipId, businessId], references: [id, businessId], onDelete: Restrict)
+  @@unique([id, businessId])
+  @@index([businessId, active])
+  @@map("professionals")
+}
+
+/// Horario semanal en hora LOCAL del negocio (Business.timezone). Varias filas por día = turnos partidos.
+model ProfessionalSchedule {
+  id, businessId, professionalId
+  weekday     Int  // 0=domingo … 6=sábado
+  startMinute Int  @map("start_minute")   // minutos desde 00:00 local
+  endMinute   Int  @map("end_minute")
+  @@index([professionalId, weekday])
+  @@map("professional_schedules")
+}
+
+/// Días libres / bloqueos (instantes UTC). professionalId null = negocio cerrado.
+model ProfessionalTimeOff {
+  id, businessId, professionalId String?, startsAt, endsAt, reason String?, createdById String?
+  @@index([businessId, startsAt])
+  @@map("professional_time_off")
+}
+
+/// Servicio del catálogo ("Corte", "Barba"). Nombre de modelo evita choque con "service" de la capa de servicios.
+model CatalogService {
+  id, businessId, name, description String?, durationMinutes Int, priceCents Int, active Boolean @default(true), sortOrder Int
+  @@unique([id, businessId])
+  @@unique([businessId, name])
+  @@map("catalog_services")
+}
+
+/// (Fase 2, opcional) qué profesional ofrece qué servicio. Sin filas = todos ofrecen todo.
+model ProfessionalService { businessId, professionalId, serviceId  @@id([professionalId, serviceId]) @@map("professional_services") }
+
+model Appointment {
+  id              String            @id @default(uuid(7)) @db.Uuid
+  businessId      String            @map("business_id") @db.Uuid
+  professionalId  String            @map("professional_id") @db.Uuid
+  serviceId       String            @map("service_id") @db.Uuid
+  profileId       String?           @map("profile_id") @db.Uuid    // null = walk-in sin perfil
+  guestName       String?           @map("guest_name")
+  guestPhoneE164  String?           @map("guest_phone_e164")
+  startsAt        DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt          DateTime          @map("ends_at") @db.Timestamptz(3)
+  // Snapshots: cambios posteriores del catálogo no alteran la cita ni los KPIs históricos.
+  serviceName     String            @map("service_name")
+  durationMinutes Int               @map("duration_minutes")
+  priceCents      Int               @map("price_cents")
+  status          AppointmentStatus @default(PENDING)
+  source          AppointmentSource @default(STAFF)
+  notes           String?
+  promotionId     String?           @map("promotion_id") @db.Uuid
+  createdById     String?           @map("created_by_id") @db.Uuid
+  confirmedAt, completedAt, cancelledAt, noShowAt  DateTime? @db.Timestamptz(3)
+  cancelReason    String?           @map("cancel_reason")
+  completedById   String?           @map("completed_by_id") @db.Uuid
+  stampOutcome    StampOutcome?     @map("stamp_outcome")
+  stampDenial     String?           @map("stamp_denial")            // código StampDenial si DENIED
+  stampTransactionId String?        @unique @map("stamp_transaction_id") @db.Uuid
+  version         Int               @default(0)
+  createdAt, updatedAt
+  professional Professional            @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: Restrict)
+  service      CatalogService          @relation(fields: [serviceId, businessId],      references: [id, businessId], onDelete: Restrict)
+  profile      CustomerBusinessProfile? @relation(fields: [profileId, businessId],     references: [id, businessId], onDelete: Cascade)
+  promotion    Promotion?              @relation(fields: [promotionId, businessId],    references: [id, businessId], onDelete: SetNull)
+  stampTx      StampTransaction?       @relation(fields: [stampTransactionId, businessId], references: [id, businessId], onDelete: SetNull)
+  @@unique([id, businessId])
+  @@index([businessId, startsAt])
+  @@index([professionalId, startsAt])
+  @@index([profileId, startsAt])
+  @@index([businessId, status, startsAt])
+  @@map("appointments")
+}
+```
+
+Aditivos sobre tablas existentes (solo índices únicos, no cambian datos):
+- `BusinessMembership`: `@@unique([id, businessId])`.
+- `StampTransaction`: `@@unique([id, businessId])`.
+- `CustomerBusinessProfile`: columna `phoneE164 String? @map("phone_e164")` + `@@index([businessId, phoneE164])`.
+
+> Nota Prisma: con `onDelete: SetNull` en FK compuesta, Postgres pondría NULL también en `business_id` (NOT NULL) y fallaría.
+> Para `promotionId` y `stampTransactionId` usar `ON DELETE SET NULL ("promotion_id")` (sintaxis PG15+) en SQL a mano,
+> o `Restrict`. Recomendado: `Restrict` (promociones se archivan, transacciones no se borran salvo cascada de negocio).
+
+### 2.3 Promociones, segmentos, plantillas, campañas, mensajes, consentimiento
+
+```prisma
+model Promotion {
+  id, businessId, name, description String?, type PromotionType
+  benefitText    String  @map("benefit_text")         // lo que ve el cliente
+  percentOff     Int?    @map("percent_off")
+  amountOffCents Int?    @map("amount_off_cents")
+  serviceId      String? @map("service_id") @db.Uuid  // FREE_SERVICE / ámbito
+  startsAt, endsAt DateTime?, status PromotionStatus @default(DRAFT), terms String?, createdById String?
+  @@unique([id, businessId]) @@index([businessId, status]) @@map("promotions")
+}
+
+/// Reglas validadas con Zod (unión discriminada, versionada). Se recalcula al preparar la campaña.
+model Segment { id, businessId, name, rules Json, createdById, createdAt, updatedAt  @@unique([id, businessId]) @@map("segments") }
+
+model MessageTemplate {
+  id, businessId, name, channel MessageChannel @default(WHATSAPP), category TemplateCategory @default(MARKETING)
+  language String @default("es"), body String          // "Hola {{nombre}}, …"
+  externalName String?, externalStatus String?          // Cloud API (futuro): nombre/estado en Meta
+  archivedAt DateTime?
+  @@unique([id, businessId]) @@unique([businessId, name]) @@map("message_templates")
+}
+
+model Campaign {
+  id, businessId, name, promotionId String?, templateId String, segmentId String?
+  segmentSnapshot Json @map("segment_snapshot")       // reglas usadas + conteos (auditoría)
+  status CampaignStatus @default(DRAFT), createdById, preparedAt DateTime?, completedAt DateTime?
+  @@unique([id, businessId]) @@index([businessId, createdAt]) @@map("campaigns")
+}
+
+/// Un mensaje por destinatario. Sirve para manual (wa.me) y, a futuro, Cloud API.
+model OutboundMessage {
+  id, businessId, campaignId String?, profileId String
+  channel MessageChannel, phoneE164 String @map("phone_e164"), renderedBody String @map("rendered_body")
+  status MessageStatus @default(PREPARED)
+  openedAt, confirmedAt DateTime?, confirmedById String?, skippedReason String?
+  provider String? , providerMessageId String? @unique @map("provider_message_id"), errorCode String?, errorMessage String?
+  sentAt, deliveredAt, readAt, failedAt DateTime?
+  createdAt, updatedAt
+  @@unique([campaignId, profileId])                      // dedup dentro de la campaña
+  @@index([businessId, profileId, createdAt])            // frequency cap
+  @@index([campaignId, status])
+  @@map("outbound_messages")
+}
+
+/// Libro mayor de consentimiento (append-only). Estado vigente = última fila por (perfil, canal).
+model ConsentRecord {
+  id, businessId, profileId, channel ConsentChannel, action ConsentAction, source ConsentSource
+  evidence    String?   // versión de términos / texto mostrado / id de mensaje entrante
+  recordedById String?  @map("recorded_by_id") @db.Uuid
+  ip          String?
+  createdAt
+  @@index([businessId, profileId, channel, createdAt])
+  @@map("consent_records")
+}
+```
+
+Todas con `business_id`, FKs compuestas `(x_id, business_id)` hacia sus padres y `onDelete: Cascade` desde `Business`.
+`CustomerBusinessProfile.marketingOptIn` **se conserva** como proyección en caché (se actualiza en la misma transacción que el
+ledger) para no romper `joinProgram`, `getCustomerDetail` ni la exportación.
+
+### 2.4 Migraciones SQL a mano (nueva migración `*_appointments_security` y `*_messaging_security`)
+
+```sql
+CREATE EXTENSION IF NOT EXISTS btree_gist;   -- trusted desde PG13; verificado con el rol de la app
+
+-- CHECKs
+ALTER TABLE "catalog_services" ADD CONSTRAINT "catalog_services_values_chk"
+  CHECK ("duration_minutes" BETWEEN 5 AND 480 AND "price_cents" >= 0 AND length(trim("name")) > 0);
+ALTER TABLE "professional_schedules" ADD CONSTRAINT "professional_schedules_range_chk"
+  CHECK ("weekday" BETWEEN 0 AND 6 AND "start_minute" >= 0 AND "end_minute" <= 1440 AND "start_minute" < "end_minute");
+ALTER TABLE "professional_time_off" ADD CONSTRAINT "professional_time_off_range_chk" CHECK ("ends_at" > "starts_at");
+ALTER TABLE "appointments" ADD CONSTRAINT "appointments_time_chk" CHECK (
+  -- timestamptz - timestamptz es IMMUTABLE (timestamptz + interval es solo STABLE).
+  "ends_at" > "starts_at" AND extract(epoch FROM ("ends_at" - "starts_at")) = "duration_minutes" * 60
+  AND "duration_minutes" BETWEEN 5 AND 480 AND "price_cents" >= 0);
+ALTER TABLE "appointments" ADD CONSTRAINT "appointments_who_chk" CHECK ("profile_id" IS NOT NULL OR "guest_name" IS NOT NULL);
+ALTER TABLE "appointments" ADD CONSTRAINT "appointments_status_ts_chk" CHECK (
+  ("status" = 'COMPLETED') = ("completed_at" IS NOT NULL) AND
+  ("status" = 'CANCELLED') = ("cancelled_at" IS NOT NULL) AND
+  ("status" = 'NO_SHOW')   = ("no_show_at"  IS NOT NULL));
+ALTER TABLE "appointments" ADD CONSTRAINT "appointments_phone_chk" CHECK ("guest_phone_e164" IS NULL OR "guest_phone_e164" ~ '^\+[1-9][0-9]{7,14}$');
+ALTER TABLE "customer_business_profiles" ADD CONSTRAINT "cbp_phone_e164_chk" CHECK ("phone_e164" IS NULL OR "phone_e164" ~ '^\+[1-9][0-9]{7,14}$');
+ALTER TABLE "outbound_messages" ADD CONSTRAINT "outbound_messages_phone_chk" CHECK ("phone_e164" ~ '^\+[1-9][0-9]{7,14}$');
+ALTER TABLE "outbound_messages" ADD CONSTRAINT "outbound_messages_confirmed_chk" CHECK (
+  ("status" = 'CONFIRMED_SENT') <= ("confirmed_at" IS NOT NULL));
+ALTER TABLE "promotions" ADD CONSTRAINT "promotions_values_chk" CHECK (
+  ("ends_at" IS NULL OR "starts_at" IS NULL OR "ends_at" > "starts_at") AND
+  ("type" <> 'PERCENT_OFF'  OR "percent_off" BETWEEN 1 AND 100) AND
+  ("type" <> 'AMOUNT_OFF'   OR "amount_off_cents" > 0) AND
+  ("type" <> 'FREE_SERVICE' OR "service_id" IS NOT NULL));
+ALTER TABLE "business_settings" ADD CONSTRAINT "business_settings_marketing_chk" CHECK (
+  "marketing_max_per_7_days" BETWEEN 0 AND 14 AND "marketing_min_hours_between" BETWEEN 0 AND 720
+  AND "appointment_step_minutes" IN (5, 10, 15, 20, 30, 60));
+
+-- Sin doble reserva por profesional (incluye COMPLETED: el tiempo ya se consumió).
+ALTER TABLE "appointments" ADD CONSTRAINT "appointments_no_overlap" EXCLUDE USING gist (
+  "business_id" WITH =, "professional_id" WITH =,
+  tstzrange("starts_at", "ends_at", '[)') WITH &&
+) WHERE ("status" IN ('PENDING', 'CONFIRMED', 'COMPLETED'));
+
+-- Horario semanal sin solapes por profesional y día.
+ALTER TABLE "professional_schedules" ADD CONSTRAINT "professional_schedules_no_overlap" EXCLUDE USING gist (
+  "professional_id" WITH =, "weekday" WITH =, int4range("start_minute", "end_minute", '[)') WITH &&);
+
+-- Una sola vinculación por membresía.
+CREATE UNIQUE INDEX "professionals_one_per_membership" ON "professionals" ("membership_id") WHERE "membership_id" IS NOT NULL;
+
+-- Ledger de consentimiento: inmutable (UPDATE prohibido). DELETE se permite para la cascada de purga del negocio.
+CREATE OR REPLACE FUNCTION consent_records_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN RAISE EXCEPTION 'consent_records es de solo inserción'; END $$;
+CREATE TRIGGER consent_records_no_update BEFORE UPDATE ON "consent_records"
+  FOR EACH ROW EXECUTE FUNCTION consent_records_immutable();
+
+-- RLS: mismo patrón que 20261209000100_security
+DO $$ DECLARE t text; BEGIN
+  FOREACH t IN ARRAY ARRAY['professionals','professional_schedules','professional_time_off','catalog_services',
+    'professional_services','appointments','promotions','segments','message_templates','campaigns',
+    'outbound_messages','consent_records'] LOOP
+    EXECUTE format('ALTER TABLE %I ENABLE ROW LEVEL SECURITY', t);
+    EXECUTE format('ALTER TABLE %I FORCE ROW LEVEL SECURITY', t);
+    EXECUTE format('CREATE POLICY "tenant_isolation" ON %I USING (app_rls_bypass() OR "business_id" = app_current_business_id()) WITH CHECK (app_rls_bypass() OR "business_id" = app_current_business_id())', t);
+  END LOOP; END $$;
+```
+
+Datos (no destructivos, en la misma migración o en un script idempotente en `scripts/`):
+- `UPDATE business_settings SET appointments_enabled = true FROM businesses b WHERE b.id = business_id AND b.category = 'BARBERSHOP'` (decisión §9-D1).
+- Backfill de consentimiento: por cada perfil con `marketing_opt_in = true` y sin anonimizar, insertar
+  `GRANTED / GENERAL / LEGACY_BACKFILL` con `created_at = profile.created_at` (decisión §9-D5: **no** se convierte en consentimiento WhatsApp).
+- `phone_e164`: backfill **best-effort** en un script (`scripts/backfill-phones.ts`) usando la función pura de §4; lo que no normalice queda NULL.
+
+Vista de visitas (opcional, para segmentos):
+```sql
+CREATE VIEW customer_visits WITH (security_invoker = true) AS
+  SELECT a.business_id, a.profile_id, a.completed_at AS visited_at, 'APPOINTMENT' AS source, a.id AS ref_id
+    FROM appointments a WHERE a.status = 'COMPLETED' AND a.profile_id IS NOT NULL
+  UNION ALL
+  SELECT s.business_id, c.profile_id, s.created_at, 'STAMP', s.id
+    FROM stamp_transactions s JOIN loyalty_cards c ON c.id = s.card_id
+   WHERE s.type = 'STAMP' AND NOT EXISTS (SELECT 1 FROM appointments a WHERE a.stamp_transaction_id = s.id);
+```
+`security_invoker` (PG15+) hace que la RLS de las tablas base aplique al usuario que consulta. "Visita" = cita completada ∪ sello
+no originado por cita (no se cuentan dos veces). No se crea una tabla `visits`: sería un duplicado del libro mayor (§9-D4).
+
+---
+
+## 3. Permisos RBAC nuevos
+
+Añadir a `PERMISSIONS` en `src/server/auth/rbac.ts`:
+
+| Permiso | OWNER | MANAGER | EMPLOYEE | SUPER_ADMIN | Uso |
+|---|:-:|:-:|:-:|:-:|---|
+| `appointment:read` | ✓ | ✓ | ✓ | ✓ | Ver agenda y citas |
+| `appointment:manage` | ✓ | ✓ | ✓ | — | Crear, reprogramar, confirmar, cancelar, no-show, completar (operación de caja; super admin no opera, igual que `stamp:create`) |
+| `schedule:manage` | ✓ | ✓ | — | ✓ | Profesionales, horarios, días libres, catálogo de servicios, ajustes de agenda |
+| `promotion:manage` | ✓ | ✓ | — | ✓ | Promociones |
+| `campaign:manage` | ✓ | ✓ | — | — | Segmentos, plantillas, preparar campañas |
+| `campaign:send` | ✓ | ✓ | — | — | Abrir wa.me y confirmar envío (decisión §9-D7 si se habilita a EMPLOYEE) |
+| `consent:manage` | ✓ | ✓ | ✓ | — | Registrar consentimiento/retiro dictado por el cliente en caja (retirar siempre debe ser fácil) |
+| `integration:manage` | ✓ | — | — | ✓ | Conectar WhatsApp Cloud API (futuro) |
+
+- Completar una cita que otorga sello exige además `stamp:create` (se valida dentro de `addStampTx`).
+- `getDashboardStats` hoy usa `card:read`; los KPIs de citas usan `appointment:read`, los de campañas `report:read`.
+- Opcional (§9-D8): EMPLOYEE vinculado a un `Professional` ve solo su agenda por defecto (filtro de UI, no de seguridad).
+- Actualizar `tests/unit/rbac.test.ts` con la matriz nueva.
+
+---
+
+## 4. Servicios, Server Actions y rutas UI
+
+### 4.1 Módulos (`src/server/modules/…`)
+
+| Módulo | Archivos | Funciones (firma `actor, businessId, input, ctx`) |
+|---|---|---|
+| `scheduling/` | `domain.ts`, `schemas.ts`, `service.ts` | `listProfessionals`, `upsertProfessional`, `setWeeklySchedule` (reemplaza filas del profesional en una tx), `addTimeOff`, `removeTimeOff`, `listCatalogServices`, `upsertCatalogService`, `archiveCatalogService`, `getAvailability(actor, businessId, {professionalId?, serviceId, date})` |
+| `appointments/` | `domain.ts`, `schemas.ts`, `service.ts` | `createAppointment`, `rescheduleAppointment`, `confirmAppointment`, `cancelAppointment`, `markNoShow`, `completeAppointment`, `retryAppointmentStamp`, `listAppointments({date, professionalId, status})`, `getAppointment`, `getAppointmentStats` |
+| `promotions/` | `domain.ts`, `schemas.ts`, `service.ts` | `listPromotions`, `createPromotion`, `updatePromotion`, `setPromotionStatus`, `activePromotionsAt(tx, now)` |
+| `messaging/` | `phone.ts`, `templates.ts`, `wa-link.ts`, `caps.ts`, `consent-domain.ts` (puros); `consent.ts`, `segments.ts`, `campaigns.ts` (servicios); `providers/types.ts` | `recordConsent`, `withdrawConsent`, `currentConsents`, `previewSegment`, `saveSegment`, `saveTemplate`, `createCampaign`, `prepareCampaign`, `markMessageOpened`, `confirmMessageSent`, `skipMessage`, `getCampaignStats` |
+
+Funciones puras (unit tests en `tests/unit/`):
+- `appointments/domain.ts`: `APPOINTMENT_TRANSITIONS`, `assertTransition(from, to)`, `computeEndsAt(startsAt, minutes)`,
+  `canComplete(appt, now)` (no antes de `startsAt - tolerancia`), `canMarkNoShow(appt, now)` (solo después de `startsAt`).
+  Transiciones: `PENDING→CONFIRMED|CANCELLED|COMPLETED|NO_SHOW`, `CONFIRMED→COMPLETED|CANCELLED|NO_SHOW`;
+  `COMPLETED`, `CANCELLED`, `NO_SHOW` son terminales (revertir un COMPLETED dejaría un sello huérfano; se corrige con `adjustStamps`).
+- `scheduling/domain.ts`: `localMinuteToUtc(dateISO, minute, tz)` y `utcToLocalParts(instant, tz)` con `Intl.DateTimeFormat`
+  (sin dependencias nuevas), `freeSlots({schedules, timeOff, busy, durationMinutes, stepMinutes, day, tz, now})`.
+- `messaging/phone.ts`: `normalizePhone(raw, defaultCountry = "CR")` → `{ ok: true, e164 } | { ok: false, reason }`.
+  CR: 8 dígitos nacionales, prefijo `+506`; acepta `8888-8888`, `506 8888 8888`, `+506…`, `00506…`; marca fijos (inicio `2`) como
+  "posiblemente sin WhatsApp". Rangos móviles exactos: **verificar con el plan de numeración de SUTEL** antes de bloquear.
+- `messaging/templates.ts`: `extractVariables(body)`, `validateTemplate(body, ALLOWED_VARS)` (variables desconocidas, llaves
+  desbalanceadas, longitud ≤ 1000), `renderTemplate(body, vars)` (falla si falta una variable; nunca envía `{{x}}` literal).
+  Variables: `nombre`, `negocio`, `promocion`, `beneficio`, `vigencia`, `sellos_faltantes`, `recompensa`, `servicio`, `fecha_cita`, `hora_cita`.
+- `messaging/wa-link.ts`: `waMeLink(e164, text)` → `https://wa.me/50688888888?text=<encodeURIComponent>`; rechaza URLs > ~2000 caracteres.
+- `messaging/caps.ts`: `contactDecision({history, caps, now, campaignPromotionId})` → `OK | CAP_WEEK | MIN_GAP | DUPLICATE_PROMOTION`.
+- `messaging/consent-domain.ts`: `currentConsent(records, channel)` (última fila gana; sin filas = no consentido).
+
+### 4.2 Reglas de servicio clave
+
+- **Activación**: helper `assertAppointmentsEnabled(tx, businessId)` → `errors.precondition("La agenda no está habilitada…")`.
+- **createAppointment**: `assertPermission("appointment:manage")` → `parseInput` → `withTenant`: cargar servicio activo
+  (snapshot nombre/duración/precio), profesional activo, validar dentro de horario y fuera de días libres (`freeSlots` o
+  verificación directa), `INSERT`. El solape lo garantiza la **exclusion constraint**: capturar `23P01` →
+  `errors.conflict("Ese horario ya está ocupado para este barbero.")`. Añadir `isExclusionViolation(err, constraint)` en
+  `src/server/lib/db-errors.ts` (comprobar en la prueba cómo lo expone `@prisma/adapter-pg`: `code`, `meta.driverAdapterError` o mensaje).
+  Idempotencia de creación: `clientRequestId` opcional (`@@unique([businessId, clientRequestId])`) para el doble clic.
+- **rescheduleAppointment**: `SELECT … FOR UPDATE` de la cita, `assertTransition`, `UPDATE starts_at/ends_at` (la constraint vuelve a validar).
+- **Walk-in**: `source = WALK_IN`, `profileId` opcional; si no hay perfil, `guestName` + `guestPhoneE164`. Sin perfil ⇒ sin sello (§5).
+- **Anonimización**: extender `anonymizeCustomer` (misma tx): `WITHDRAWN` en todos los canales con `PRIVACY_REQUEST`,
+  `phone_e164 = NULL`, citas futuras → `CANCELLED` (motivo "privacidad"), `notes = NULL` en sus citas, `outbound_messages`
+  del perfil → `rendered_body = '[eliminado]'`, `phone_e164` no puede ser NULL ⇒ reemplazar por un marcador válido o hacer la
+  columna nullable (decisión menor; recomendado nullable + CHECK solo cuando no es NULL).
+- **Exportación** (`clientes/[profileId]/exportar/route.ts`): incluir citas, consentimientos y mensajes.
+- Todas las mutaciones: `audit(...)` con acciones `appointment.created|rescheduled|confirmed|cancelled|no_show|completed`,
+  `promotion.*`, `campaign.prepared`, `message.confirmed_sent`, `consent.granted|withdrawn` (metadata sin teléfono ni texto).
+- Consultas dentro de `withTenant` **en serie** (o con `include` + `relationJoins`); añadir las funciones nuevas a
+  `tests/integration/pg-concurrency.test.ts`.
+
+### 4.3 Server Actions y rutas
+
+Acciones nuevas en archivos separados para no inflar `src/app/panel/[slug]/actions.ts`:
+`src/app/panel/[slug]/agenda/actions.ts`, `.../promociones/actions.ts`, `.../campanas/actions.ts`, todas con el mismo
+`scope(slug)` (extraerlo a `src/server/web/scope.ts`) y `runAction`.
+
+| Ruta | Contenido | Permiso |
+|---|---|---|
+| `/panel/[slug]/agenda` | Vista del día (lista móvil por hora; columnas por profesional en escritorio), filtros, KPIs del día | `appointment:read` |
+| `/panel/[slug]/agenda/nueva` | Cliente (buscar perfil o walk-in), servicio, profesional, hueco libre | `appointment:manage` |
+| `/panel/[slug]/agenda/[appointmentId]` | Detalle, transiciones (`ConfirmAction`), resultado del sello y "Reintentar sello" | `appointment:read` |
+| `/panel/[slug]/servicios` | Catálogo | `schedule:manage` |
+| `/panel/[slug]/barberos` (+ `/[id]`) | Profesionales, horario semanal, días libres, vínculo con miembro del equipo | `schedule:manage` |
+| `/panel/[slug]/promociones` (+ `/nueva`, `/[id]`) | CRUD y estado | `promotion:manage` |
+| `/panel/[slug]/campanas` (+ `/nueva`, `/[id]`) | Segmento + plantilla + vista previa; en `/[id]`: lista de destinatarios con "Abrir WhatsApp" y "Marcar enviado"/"Omitir" | `campaign:manage` / `campaign:send` |
+| `/panel/[slug]/clientes/[profileId]` | + teléfono normalizado, consentimientos (historial), citas | existentes + `consent:manage` |
+| `/panel/[slug]/configuracion` | + "Agenda" (habilitar, paso, programa del sello), "Mensajería" (límites) | `business:update` |
+
+- `layout.tsx` necesita `appointmentsEnabled`: `requireBusiness` no lo trae; añadir una lectura ligera
+  `getBusinessFeatures(businessId)` (cacheada con `cache()` de React) y condicionar ítems `agenda`, `servicios`, `barberos`.
+  En móvil, para barberías, "Agenda" sustituye a "QR" en la barra inferior.
+- Botón "Abrir WhatsApp": `<a href={waLink} target="_blank" rel="noopener">` + llamada a `markMessageOpenedAction`; la
+  confirmación ("Ya lo envié") es una acción explícita separada. Solo props serializables al Client Component.
+- Textos nuevos en `src/i18n/es.ts`: `nav.agenda|services|barbers|promotions|campaigns`, `enums.appointmentStatus`,
+  `enums.promotionType|promotionStatus|campaignStatus|messageStatus|consentSource|stampOutcome`, y mensajes de denegación.
+  Etiqueta de "profesional" por categoría (`Barbero` para BARBERSHOP, `Estilista` para BEAUTY_SALON, `Profesional` resto).
+
+---
+
+## 5. Integración con fidelización
+
+**Regla**: un solo sistema de puntos. La cita completada usa el mismo libro mayor `stamp_transactions` vía el código de `addStamp`.
+
+1. **Refactor sin cambio de comportamiento** en `src/server/modules/loyalty/service.ts`:
+   ```ts
+   export type StampAttempt = { ok: true; result: StampResult } | { ok: false; denial: StampDenial };
+   /** Núcleo de addStamp sobre una tx existente. NO valida permiso ni abre transacción. */
+   export async function addStampTx(tx: Tx, actor: StaffActor, businessId: string,
+     input: { cardId: string; idempotencyKey: string; reason?: string }, ctx: RequestContext,
+     opts: { onDenial: "throw" | "return" } = { onDenial: "throw" }): Promise<StampAttempt>
+   ```
+   `addStamp` queda como: `assertPermission("stamp:create")` → `parseInput` → `enforceRateLimit` → `withTenant(tx => addStampTx(..., {onDenial:"throw"}))`.
+   Las pruebas existentes de `tests/integration/loyalty.test.ts` deben pasar sin cambios.
+2. **completeAppointment** (`appointments/service.ts`), en **una sola** `withTenant`:
+   1. `assertPermission(actor, "appointment:manage", businessId)`; si habrá sello, también `stamp:create`.
+   2. `SELECT … FROM appointments WHERE id = $1 AND business_id = $2 FOR UPDATE` (orden de bloqueo fijo: **cita → tarjeta**;
+      `addStamp` solo bloquea la tarjeta, así que no hay ciclo de bloqueos).
+   3. Si ya está `COMPLETED` ⇒ devolver el estado guardado (`replayed`). `assertTransition(status, "COMPLETED")`.
+   4. `UPDATE status='COMPLETED', completed_at=now(), completed_by_id, version+1`.
+   5. Resolver tarjeta: `profileId` null ⇒ `NO_PROFILE`. Programa = `settings.appointmentProgramId` ?? el único programa ACTIVE
+      (si hay varios y no está configurado ⇒ `NOT_APPLICABLE` y aviso en UI). Tarjeta ACTIVE del perfil en ese programa;
+      si no existe ⇒ `NO_CARD` (o emitir con `issueCardTx` respetando `maxCards`, decisión §9-D6).
+   6. `addStampTx(tx, actor, businessId, { cardId, idempotencyKey: \`appt_${appointment.id.replace(/-/g, "")}\` }, ctx, { onDenial: "return" })`.
+      Clave: `appt_` + 32 hex = 37 caracteres, cumple `^[A-Za-z0-9_-]{16,80}$`; es determinista, así que
+      `@@unique([businessId, idempotencyKey])` garantiza **un sello por cita para siempre**, incluso con dos clics o dos dispositivos.
+   7. Guardar `stampOutcome` (`GRANTED`/`REPLAYED`/`DENIED` + `stampDenial`) y `stampTransactionId`.
+   8. `enqueueWalletSync` ya lo hace `addStampTx` en la misma tx (motivo `stamp_added` o `reward_unlocked`). No llamar dos veces.
+   9. `audit(tx, actor, { action: "appointment.completed", metadata: { stampOutcome, transactionId } })`; `addStampTx` ya audita `stamp.added`
+      (añadir `metadata.appointmentId` vía `input.reason` o un campo `source`).
+3. **Denegaciones**: la cita se completa igual. `REWARD_PENDING` ⇒ la UI ofrece "Canjear recompensa" y luego
+   `retryAppointmentStamp`, que repite el paso 6 con **la misma clave** (idempotente). `COOLDOWN`/`DAILY_LIMIT` ⇒ se informa
+   (p. ej. el cliente ya fue sellado en caja por la misma visita: es el comportamiento correcto, evita doble sello).
+4. `NO_SHOW` y `CANCELLED` nunca sellan. `rewards`/canje no cambian.
+5. **Doble sello caja + cita**: si el empleado escanea el QR *y* completa la cita, el cooldown (`stampCooldownSeconds`, 60 s por
+   defecto) solo cubre sellos casi simultáneos. Recomendación: en barberías, sellar **solo** por cita; la pantalla de escaneo muestra
+   "Este cliente tiene una cita hoy: complétala desde la agenda" (§9-D6).
+
+---
+
+## 6. Diseño WhatsApp
+
+### 6.1 Fase 1 — Envío manual asistido (se implementa)
+
+- `prepareCampaign`: en una `withTenant`, calcula el segmento (SQL), excluye perfiles anonimizados, sin `phone_e164`, sin
+  consentimiento **WHATSAPP** vigente, o bloqueados por `contactDecision` (cap semanal, separación mínima, misma promoción ya
+  enviada en 30 días). Renderiza la plantilla por destinatario y hace `INSERT … ON CONFLICT (campaign_id, profile_id) DO NOTHING`
+  (dedup ante doble clic). Guarda `segmentSnapshot` con conteos por motivo de exclusión. `enforceRateLimit("campaign:prepare:<user>", 10, 3600)`.
+  Límite de destinatarios por campaña manual (p. ej. 200) — enviar a mano cientos de mensajes no es realista ni seguro.
+- Estados: `PREPARED` → `OPENED` (abrió wa.me; registro informativo) → `CONFIRMED_SENT` (el usuario declara que lo envió) | `SKIPPED`.
+  **No hay acuse real**: SelloClub no puede saber si se envió/entregó. Los KPIs deben decir "confirmados por el equipo".
+- Al confirmar se vuelve a verificar el consentimiento (pudo retirarse entre preparar y enviar).
+- Riesgo operativo: envíos masivos desde la app WhatsApp/WhatsApp Business del celular pueden provocar bloqueos de la cuenta
+  por reportes de spam. Mitigar con caps bajos, solo clientes con consentimiento y textos personales.
+- Baja: el cliente responde "BAJA" por WhatsApp; el equipo la registra con `withdrawConsent` (`consent:manage`). Toda plantilla
+  de marketing incluye "Responde BAJA para no recibir más mensajes".
+- Consentimiento: el formulario de alta (`join-form.tsx`) debe pasar a una casilla **específica** "Acepto recibir promociones de
+  {negocio} por WhatsApp" que crea `GRANTED/WHATSAPP/JOIN_FORM` con `evidence = termsVersion + texto mostrado`. Ley 8968 de
+  Costa Rica (consentimiento informado, expreso; PRODHAB) — **revisión legal pendiente**, igual que `/legal/*`.
+
+### 6.2 Fase 2 — WhatsApp Cloud API (solo diseño)
+
+> ⚠️ Todo lo de esta subsección proviene de mi conocimiento de la plataforma de Meta y **debe verificarse** en
+> developers.facebook.com/docs/whatsapp antes de implementar. Meta cambia precios y límites con frecuencia.
+
+**Requisitos oficiales (a verificar)**
+- Meta Business portfolio verificado, cuenta de WhatsApp Business (WABA), número dedicado no registrado en la app,
+  nombre visible aprobado, app de Meta con producto WhatsApp. On-Premises API fue retirada; solo Cloud API.
+- Para multi-tenant: SelloClub como **Tech Provider** con *Embedded Signup* (cada negocio conecta su propia WABA y paga a Meta)
+  vs. un único WABA de plataforma (todo sale con el número de SelloClub; no recomendable por marca y responsabilidad).
+- Opt-in previo obligatorio por política de WhatsApp Business, y respetar bajas.
+
+**Plantillas**
+- Fuera de la ventana de servicio de 24 h (desde el último mensaje del cliente) solo se pueden enviar **plantillas aprobadas**.
+- Categorías: MARKETING, UTILITY, AUTHENTICATION. Meta puede recategorizar; plantillas con mala calidad se pausan/deshabilitan.
+- Parámetros posicionales `{{1}}` (también existen parámetros con nombre en versiones recientes, a verificar); ejemplos de muestra
+  obligatorios; cuerpo ≤ 1024 caracteres. Mapeo: nuestras variables con nombre → parámetros en `MessageTemplate.externalName`.
+- Estados de plantilla: PENDING, APPROVED, REJECTED, PAUSED, DISABLED (webhook `message_template_status_update`).
+
+**Precios (a verificar)**
+- Históricamente: cobro **por conversación** de 24 h según categoría y país del destinatario.
+- Desde el **1 de julio de 2025** Meta pasó a cobro **por mensaje de plantilla entregado** (por categoría y país); las respuestas de
+  servicio dentro de la ventana son gratis y las plantillas UTILITY dentro de la ventana abierta también. Costa Rica entra en la
+  tarifa regional de Latinoamérica ("Rest of Latin America"); el valor concreto en USD hay que tomarlo de la tabla vigente.
+- Impacto: cada mensaje de campaña MARKETING tiene costo directo ⇒ el modelo de planes (`Plan`) debería incluir cupos o
+  repercutir el costo; decisión §9-D9.
+
+**Límites (a verificar)**
+- *Messaging limits*: destinatarios únicos iniciados por el negocio en 24 h, por escalones (≈250 sin verificar → 1K → 10K → 100K → ilimitado),
+  suben con volumen y calidad; Meta anunció que pasan a medirse a nivel de business portfolio.
+- Throughput por número ≈80 mensajes/s (ampliable). Límite por par emisor-destinatario (error 131056).
+- Tope de mensajes de marketing por usuario impuesto por Meta (error 131049): no reintentar inmediatamente.
+
+**Envío**: `POST https://graph.facebook.com/<versión>/<PHONE_NUMBER_ID>/messages` con `Authorization: Bearer <token>`,
+`{messaging_product:"whatsapp", to, type:"template", template:{name, language:{code:"es"}, components:[…]}}`. Respuesta con `messages[0].id` (wamid).
+
+**Webhooks**
+- `GET /api/webhooks/whatsapp`: verificación (`hub.mode=subscribe`, `hub.verify_token`, devolver `hub.challenge`).
+- `POST /api/webhooks/whatsapp`: validar `X-Hub-Signature-256` (HMAC-SHA256 del **cuerpo crudo** con el App Secret, `safeEqual`
+  de `src/server/auth/crypto.ts`); responder 200 rápido; procesar en `withPlatform` resolviendo el negocio por `phone_number_id`
+  (tabla `whatsapp_accounts`, índice único) y luego `switchToTenant`.
+- `statuses[]`: `sent`, `delivered`, `read`, `failed` (con `errors[]`). Actualización **monótona** por `providerMessageId`
+  (`QUEUED < SENT < DELIVERED < READ`; `FAILED` terminal); eventos repetidos o desordenados son idempotentes.
+- `messages[]` entrantes: texto "BAJA/STOP/ALTO" ⇒ `ConsentRecord WITHDRAWN/WHATSAPP/WHATSAPP_REPLY` (evidence = wamid). Abre la ventana de 24 h.
+
+**Errores a mapear (a verificar)**: 131026 (no entregable), 131047 (fuera de ventana de 24 h), 131049 (límite de marketing por usuario,
+no reintentar pronto), 131056 (par emisor-destinatario), 130429 (throughput), 132000/132001 (parámetros/plantilla inexistente),
+368/131031 (políticas/cuenta bloqueada), 190 (token inválido ⇒ desactivar la cuenta y avisar). Reintentables: 130429, 131056, 5xx;
+el resto permanentes (`DEAD`).
+
+**Arquitectura**
+```ts
+// src/server/modules/messaging/providers/types.ts
+export interface MessagingProvider {
+  readonly kind: "MANUAL" | "WHATSAPP_CLOUD";
+  send(msg: { to: string; template: { name: string; language: string; params: string[] } }): Promise<{ providerMessageId: string }>;
+}
+export class RetryableMessagingError extends Error {}
+```
+- **Outbox**: `outbound_messages` ya es la fila de negocio; se añade `message_dispatch_events` (o columnas `attempts`,
+  `next_attempt_at`, `locked_until` en `outbound_messages`) con el mismo algoritmo que `processWalletSyncBatch`
+  (`UPDATE … WHERE id IN (SELECT … FOR UPDATE SKIP LOCKED)`, `backoffMs`, `DEAD` tras N intentos). Se encola en la misma
+  transacción que `prepareCampaign`. Lote nuevo `processMessageOutboxBatch` en `scripts/worker.ts` y en el endpoint de cron.
+- Throttling por negocio (respetar tier) con `rate_limit_buckets` (`enforceRateLimit("wa:<phoneNumberId>", …)`).
+- **Credenciales**: tabla `whatsapp_accounts` (`business_id` único, `waba_id`, `phone_number_id` único global, `display_phone`,
+  `status`, `access_token_ciphertext`, `token_key_id`, `connected_at`), con RLS. Token cifrado con AES-256-GCM y clave en env
+  `MESSAGING_ENCRYPTION_KEY` (rotación por `token_key_id`); `META_APP_SECRET` y `WHATSAPP_VERIFY_TOKEN` en env de plataforma
+  (añadir a `src/server/env.ts` como opcionales y a `integrationStatus()`); nunca en logs (ampliar redacción de `src/server/lib/logger.ts`).
+  Sin credenciales ⇒ `errors.notConfigured("WhatsApp")` y la UI solo ofrece el modo manual (mismo criterio que wallets).
+- Igual que wallets: **no afirmar que funciona sin probar contra Meta real** (número de prueba de Meta + webhook público).
+
+---
+
+## 7. Riesgos y dependencias
+
+| Riesgo | Impacto | Mitigación |
+|---|---|---|
+| `btree_gist` no disponible / sin permiso en el Postgres de producción | La migración falla | Verificado en embebido; CI usa `postgres:18`. En RDS/Cloud SQL/Neon/Supabase suele estar permitido, pero confirmarlo antes. Plan B: sin EXCLUDE, bloqueo por profesional (`SELECT … FROM professionals WHERE id=$1 FOR UPDATE`) + verificación de solape en la tx; probado con concurrencia. |
+| Prisma no modela `EXCLUDE`/`tstzrange` | Deriva silenciosa si alguien recrea la tabla | Vive en SQL a mano (como los CHECK actuales); prueba de integración que verifica que el solape falla. |
+| Mapeo del error 23P01 vía `@prisma/adapter-pg` | Error 500 en vez de 409 | `isExclusionViolation` + prueba dedicada. |
+| Zonas horarias (horario local vs instantes UTC) | Huecos corridos una hora en zonas con horario de verano | Funciones puras con `Intl` y pruebas con `America/Costa_Rica` y `America/New_York` (DST). CR no tiene horario de verano. |
+| Doble sello (caja + cita) | Inflación de sellos | Clave determinista por cita + recomendación operativa + aviso en escaneo. |
+| Walk-ins sin correo | No acumulan sellos | Campos guest en la cita; vincular a perfil cuando el cliente se registre (QR). §9-D3. |
+| Consentimiento heredado ambiguo | Riesgo legal/políticas de Meta | No se usa `marketingOptIn` heredado para WhatsApp (§9-D5). Revisión legal (Ley 8968). |
+| Bloqueo de la cuenta WhatsApp del negocio en modo manual | Pierde su canal principal | Caps, tope por campaña, solo consentidos, opción de baja visible. |
+| Calidad de teléfonos (texto libre) | Segmentos vacíos o números erróneos | `phone_e164` + normalización + backfill best-effort; edición en ficha del cliente. |
+| Costos de Cloud API por mensaje | Margen del SaaS | Diseño con cupos por plan; no implementar hasta decidir. |
+| Varias programas activos | Sello en el programa equivocado | `appointmentProgramId` explícito. |
+| Crecimiento de `outbound_messages`/`audit_logs` | Almacenamiento | Retención (ya pendiente en PROGRESS.md para auditoría). |
+| Vitest en Windows (`reading 'config'`) | Falsos fallos tras `prisma generate` | Esperar y reejecutar (CLAUDE.md). |
+
+Dependencias externas: decisión del PO sobre reglas de agenda (tolerancias, reserva pública), revisión legal de consentimiento,
+y para Cloud API: verificación de negocio en Meta, App Review/Tech Provider, número dedicado, dominio HTTPS fijo para el webhook.
+
+---
+
+## 8. Plan de incrementos técnicos
+
+Cada incremento = una rama y un PR (CLAUDE.md), con `npm test`, `npm run lint`, `npm run typecheck` en verde y PROGRESS.md actualizado.
+
+| # | Incremento | Pruebas obligatorias |
+|---|---|---|
+| 0 | **Refactor `addStampTx`** + `isExclusionViolation` (sin cambio funcional) | `loyalty.test.ts` sin cambios en verde; nueva prueba: `addStampTx` dentro de una tx con `onDenial:"return"` devuelve la denegación sin lanzar; unit de `isExclusionViolation`. |
+| 1 | **Esquema de agenda**: enums, `professionals`, horarios, días libres, `catalog_services`, `appointments`, ajustes, `@@unique([id,businessId])` en memberships/stamp_transactions, migración SQL (btree_gist, CHECKs, EXCLUDE, RLS) | `db-security`: RLS por tabla nueva (otro tenant no ve ni escribe), CHECKs rechazan valores inválidos, EXCLUDE rechaza solape y acepta contiguo/cancelado, FK compuesta impide cita con profesional de otro negocio. |
+| 2 | **Dominio de tiempo y disponibilidad** (`scheduling/domain.ts`) | Unit: conversión local↔UTC (CR y NY con DST), turnos partidos, días libres, huecos con paso 15 min, "no ofrecer pasado". |
+| 3 | **Servicios de catálogo y profesionales** + RBAC + UI (`/servicios`, `/barberos`) + flag `appointmentsEnabled` en layout | Integración: CRUD, EMPLOYEE recibe FORBIDDEN, otro tenant NOT_FOUND, horario solapado rechazado, `rbac.test.ts` actualizado, `pg-concurrency`. |
+| 4 | **Citas núcleo**: crear, reprogramar, confirmar, cancelar, no-show; `appointments/domain.ts` | Unit: matriz de transiciones. Integración: 5 reservas concurrentes al mismo hueco ⇒ 1 éxito + 4 CONFLICT; reprogramar a hueco ocupado ⇒ CONFLICT; fuera de horario/día libre ⇒ VALIDATION; cancelar libera el hueco; snapshot de precio no cambia al editar el servicio; auditoría escrita. |
+| 5 | **Completar cita → sello** (`completeAppointment`, `retryAppointmentStamp`) | Integración: completar otorga exactamente 1 sello; 2 completados concurrentes ⇒ 1 sello (`REPLAYED`); clave `appt_<hex>` presente en `stamp_transactions`; cooldown ⇒ cita COMPLETED con `DENIED`; recompensa pendiente ⇒ canjear y reintentar ⇒ sello; NO_SHOW/walk-in sin perfil ⇒ sin sello; con `wallet_passes` se crea `wallet_sync_events` en la misma tx (rollback ⇒ sin evento). |
+| 6 | **UI de agenda + KPIs** (`getAppointmentStats`: citas del día por estado, ocupación = min reservados/min disponibles, tasa de no-show 30 d, ingresos estimados por snapshot, top servicios, por profesional) | Integración con datos sembrados y valores exactos; zona horaria del negocio en los cortes diarios; `pg-concurrency`. E2E opcional: crear y completar una cita. |
+| 7 | **Teléfono E.164** (`phone_e164`, `normalizePhone`, formulario de alta y ficha del cliente, script de backfill) | Unit: formatos CR válidos/ inválidos/ fijos; integración: alta guarda `phone_e164`; backfill idempotente. |
+| 8 | **Ledger de consentimiento** + casilla WhatsApp en alta + retiro en ficha + anonimización extendida + backfill GENERAL | Unit `currentConsent`; integración: UPDATE sobre `consent_records` falla (trigger), anonimizar ⇒ WITHDRAWN y citas futuras canceladas, otro tenant no ve registros, `marketingOptIn` sincronizado. |
+| 9 | **Promociones** CRUD + estado + `activePromotionsAt` | Unit de vigencia; integración de CHECKs por tipo, RBAC, aislamiento. |
+| 10 | **Plantillas y segmentos**: render/validación (puro), reglas Zod, `previewSegment` en SQL (visitas en ventana, inactividad N días, cerca de recompensa = `stampsRequired - stampCount ≤ N` en tarjetas ACTIVE, último servicio) | Unit exhaustivo de plantillas; integración con fixtures: cada regla incluye/excluye lo correcto; siempre excluye sin consentimiento, anonimizados y sin teléfono. |
+| 11 | **Campañas con envío asistido** (preparar, wa.me, abrir, confirmar, omitir, caps, dedup, auditoría, límite por campaña) | Unit `contactDecision` y `waMeLink`; integración: doble "preparar" concurrente ⇒ sin duplicados; cap semanal y separación mínima excluyen; retiro entre preparar y confirmar ⇒ rechazo; `campaign:send` requerido. |
+| 12 | **KPIs de campañas** (preparados, confirmados, visitas atribuidas en 7/14 días tras confirmación — "aproximado") | Integración con fechas controladas. |
+| 13 | **Cloud API** (solo si se aprueba): `whatsapp_accounts`, cifrado, proveedor, outbox, webhook | Unit: firma HMAC, mapeo de errores, monotonicidad de estados; integración con adaptador simulado (como `WalletAdapters`); verificación manual contra Meta real antes de anunciarlo. |
+
+Orden sugerido: 0→5 entrega valor a barberías con fidelización integrada; 7→11 habilita promociones; 13 queda condicionado a §9-D9/D10.
+
+---
+
+## 9. Decisiones que requieren aprobación
+
+| ID | Decisión | Alternativas | Recomendación |
+|---|---|---|---|
+| D1 | Activación de la agenda | (a) solo `category = BARBERSHOP`; (b) flag `appointmentsEnabled`; (c) ambos | **(b)** con backfill `true` para BARBERSHOP existentes y default `true` al crear/cambiar a BARBERSHOP. Permite salones de belleza sin acoplar a la categoría. |
+| D2 | Anti doble reserva | (a) EXCLUDE con `btree_gist`; (b) bloqueo por profesional + verificación | **(a)**: garantía en BD, verificada con el rol de la app. Requiere confirmar la extensión en el proveedor de producción; (b) como plan B. |
+| D3 | Walk-ins sin correo | (a) `guest_name/guest_phone` en la cita, sin sellos hasta que se registre; (b) `CustomerBusinessProfile.customerId` nullable (perfil local por teléfono) con fusión posterior; (c) ⚠️ `Customer.email` nullable + teléfono global | **(a)** para el MVP (aditivo). (b) si el PO exige sellos para walk-ins: es ⚠️ cambio de invariante (nullable) que afecta `joinProgram`, la política RLS de `customers` y la fusión de perfiles. (c) no recomendada: rompe el login por enlace mágico. |
+| D4 | Registro de visitas | (a) tabla `visits`; (b) vista `customer_visits` (citas COMPLETED ∪ sellos no ligados a cita) | **(b)**: sin duplicar el libro mayor. |
+| D5 | Consentimiento heredado | (a) tratar `marketingOptIn=true` como consentimiento WhatsApp; (b) migrarlo como `GENERAL` y pedir consentimiento WhatsApp nuevo | **(b)**: el texto aceptado no mencionaba WhatsApp. Reduce audiencia inicial; validar con asesoría legal. |
+| D6 | Sello por cita | (a) automático al completar en `appointmentProgramId`; (b) además emitir tarjeta si no existe; (c) manual | **(a)**; (b) opcional configurable. Recomendar a barberías no sellar en caja además de la cita. |
+| D7 | Quién envía campañas | OWNER/MANAGER vs. también EMPLOYEE | OWNER/MANAGER (marketing = riesgo de marca/legal). |
+| D8 | Visibilidad de agenda para EMPLOYEE | Toda la agenda vs. solo la suya | Toda (barberías pequeñas), con filtro por defecto "mi agenda" si está vinculado. |
+| D9 | Cloud API: modelo de negocio | (a) cada negocio conecta su WABA (Tech Provider + Embedded Signup, paga a Meta); (b) WABA de plataforma; (c) no hacer | **(a)** cuando haya demanda; implica verificación de Meta y App Review. Hasta entonces, solo manual. Definir cupos por `Plan`. |
+| D10 | Almacenamiento de tokens | (a) cifrado en BD con clave en env; (b) gestor de secretos externo | **(a)** (sin infraestructura nueva), con `token_key_id` para rotar. |
+| D11 | Nombre genérico del recurso | `Barber` vs. `Professional` | `Professional` en el modelo; etiqueta por categoría en `es.ts`. |
+| D12 | Límites por defecto de marketing | 2 por 7 días y 48 h entre mensajes; tope 200 por campaña manual | Aprobar valores con el PO. |
+
+Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️ (D3-b, D3-c), que no se recomiendan para el MVP.

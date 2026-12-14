@@ -13,6 +13,12 @@ export const PERMISSIONS = [
   "reward:redeem",
   "report:read",
   "audit:read",
+  /** Barbería: ver barberos, servicios y (más adelante) la agenda. */
+  "appointment:read",
+  /** Barbería: gestionar barberos, servicios y horarios. */
+  "schedule:manage",
+  /** Barbería: crear, reprogramar, confirmar y cancelar citas (incluye a quien atiende la recepción). */
+  "appointment:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -29,8 +35,11 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "stamp:adjust",
     "reward:redeem",
     "report:read",
+    "appointment:read",
+    "schedule:manage",
+    "appointment:manage",
   ]),
-  EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem"]),
+  EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem", "appointment:read", "appointment:manage"]),
 };
 
 /** Permisos que el SUPER_ADMIN tiene sobre cualquier negocio (no opera en caja). */
@@ -43,6 +52,8 @@ const SUPER_ADMIN_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "card:read",
   "report:read",
   "audit:read",
+  "appointment:read",
+  "schedule:manage",
 ]);
 
 export interface MembershipInfo {

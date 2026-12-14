@@ -1,0 +1,620 @@
+# SelloClub: Citas para barberías y Promociones por WhatsApp (análisis de producto)
+
+Autor: Loyalty Product Owner · Fecha: 2026-12-14 · Rama: `feature/barberia-citas-promociones`
+Estado: **propuesta para aprobación**. No hay código. Las decisiones abiertas están en la sección 5.
+
+---
+
+## 0. Punto de partida (verificado en el código)
+
+| Hecho | Dónde | Impacto en estos módulos |
+|---|---|---|
+| La fidelización es por **sellos**, no por puntos. El libro mayor es `stamp_transactions` (STAMP, ADJUSTMENT, CYCLE_RESET). | `prisma/schema.prisma`, `loyalty/service.ts` | No se crea un segundo sistema de puntos. Una cita completada, como mucho, **suma un sello** por la ruta existente `addStamp`. |
+| `addStamp` bloquea la tarjeta (`FOR UPDATE`), exige una clave de idempotencia (`^[A-Za-z0-9_-]{16,80}$`, única por negocio) y aplica cooldown (60 s por defecto), `maxStampsPerDay`, vigencia y "recompensa pendiente". También encola `enqueueWalletSync`. | `loyalty/service.ts`, `loyalty/domain.ts` | Basta con una clave **determinística por cita** para garantizar como máximo un sello por cita. |
+| `BusinessCategory` ya incluye `BARBERSHOP`. | schema | Se usa para activar el módulo de citas. |
+| `CustomerBusinessProfile`: `displayName`, `phone?` (texto libre `^[+0-9 ()-]*$`, máx. 30), `marketingOptIn` (booleano) y `termsAcceptedAt`/`termsVersion`. **No** guarda fecha ni origen del consentimiento de marketing, ni cumpleaños. | schema, `cards/schemas.ts` | El consentimiento actual **no sirve** como prueba para WhatsApp (ver PRO-RN-20). El teléfono no está normalizado (no es E.164). |
+| `Customer` es una identidad global con **`email` obligatorio y único**. El alta es por `/n/[slug]/p/[programId]`, con nombre, correo, teléfono opcional y la casilla "Quiero recibir novedades de {negocio}." | `cards/service.ts`, `join-form.tsx` | Un cliente walk-in sin correo **no puede tener tarjeta** hoy. Es una decisión clave (D1). |
+| Al volver a registrarse (ruta de confianza), se actualizan el nombre y el teléfono, pero **no** `marketingOptIn`. El cliente no tiene ningún lugar para retirar el consentimiento. | `cards/service.ts` L105-108 | Hace falta un flujo de baja (PRO-RN-22). |
+| La anonimización pone `phone=null` y `marketingOptIn=false`. | `cards/service.ts` L297 | También debe revocar el consentimiento nuevo y sacar al cliente de las campañas pendientes. |
+| El "cliente recurrente" del dashboard se define como **sellos en 2 o más días distintos en 90 días**. No existe la entidad "visita". | `reports/service.ts` | Se define "visita" de forma explícita (CIT-RN-30) sin romper esa métrica. |
+| RBAC actual: OWNER (todo), MANAGER (sin `audit:read`), EMPLOYEE (`customer:read`, `card:read`, `stamp:create`, `reward:redeem`). SUPER_ADMIN no opera en caja. | `auth/rbac.ts` | Se agregan permisos nuevos (sección 0.1). |
+| La navegación móvil del panel tiene 6 entradas fijas, con "Escanear" al centro. | `panel/[slug]/layout.tsx` | En barberías, "Agenda" sustituye a "QR" en la barra inferior. |
+
+### 0.1 Permisos nuevos propuestos
+
+| Permiso | OWNER | MANAGER | EMPLOYEE | SUPER_ADMIN |
+|---|---|---|---|---|
+| `appointment:read` (agenda, citas, asistencias) | ✔ | ✔ | ✔ | ✔ (lectura) |
+| `appointment:manage` (crear, editar, reprogramar, cambiar estado) | ✔ | ✔ | ✔ | |
+| `barber:manage` (barberos, horarios, días libres) | ✔ | ✔ | | ✔ |
+| `service:manage` (catálogo de servicios) | ✔ | ✔ | | ✔ |
+| `promotion:manage` (promociones y campañas, borradores) | ✔ | ✔ | | ✔ (lectura) |
+| `campaign:send` (preparar el envío y marcar como enviado) | ✔ | ✔ | | |
+| `consent:manage` (registrar bajas y exclusiones) | ✔ | ✔ | ✔ (solo registrar una **baja**) | |
+
+El EMPLOYEE puede registrar una baja (cuando el cliente se lo pide en el mostrador), pero nunca un alta de consentimiento.
+
+---
+
+## 1. Módulo 1: Citas y asistencias para barberías
+
+### 1.1 Descripción funcional
+
+Agenda simple para barberías pequeñas (de 1 a 8 barberos), pensada para el celular del dueño o del recepcionista. Incluye:
+
+- **Barberos** como recurso de agenda (nombre, foto opcional, activo o inactivo, horario semanal, días libres). **Recomendación: el barbero es un recurso, no un usuario** (D2). Puede vincularse de forma opcional a una membresía existente (`userId`) para filtrar "Mis citas".
+- **Servicios** (nombre, descripción, duración en minutos, precio en la moneda del negocio, activo).
+- **Agenda** con vista de día (MVP) y de semana (P1), filtro por barbero, y crear, editar, reprogramar o cancelar citas con disponibilidad calculada.
+- **Estados de la cita** con transiciones explícitas.
+- **Asistencia (visita)**: registro de que el cliente fue atendido, ligado a negocio, cliente (si lo hay), cita (si la hay), barbero, servicio y fecha y hora. También existen las visitas sin cita (walk-in).
+- **Integración con sellos**: al completar una cita se **ofrece un sello con un toque** que usa una clave idempotente por cita. Ningún sello se otorga dos veces por la misma cita y no existen puntos.
+- **Dashboard de citas**: KPIs reales del día o del rango, con filtro por barbero.
+
+**Activación:** el módulo está activo si `business.category = BARBERSHOP`, salvo que `BusinessSettings.appointmentsEnabled` lo anule de forma explícita (`true` en otra categoría, por ejemplo un salón de belleza, o `false` para apagarlo). Solo SUPER_ADMIN cambia la anulación en el MVP (D8).
+
+**Modelo de datos propuesto** (todo con `business_id`, RLS `FORCE` y FKs compuestas `(id, business_id)`):
+
+| Entidad | Campos clave |
+|---|---|
+| `Barber` | id, businessId, displayName, photoKey?, active, userId? (membresía del mismo negocio), sortOrder |
+| `BarberSchedule` | barberId, weekday (0-6), startMinute, endMinute. Puede haber **varios bloques por día** (por ejemplo, almuerzo). |
+| `BarberTimeOff` | barberId, startsAt, endsAt (timestamptz), reason? |
+| `Service` | id, businessId, name, description?, durationMin (5-480), priceCents (≥0), active, sortOrder |
+| `Appointment` | id, businessId, barberId, serviceId, profileId?, contactName, contactPhone?, startsAt, endsAt, status, notes?, createdById, cancelledReason?, version |
+| `AppointmentEvent` | appointmentId, fromStatus, toStatus, fromStartsAt?, toStartsAt?, actorId, at (historial: cambios de estado y reprogramaciones) |
+| `Visit` | id, businessId, profileId?, appointmentId? (**único**), barberId?, serviceId?, occurredAt, source (APPOINTMENT \| WALK_IN), stampTransactionId? (**único**), registeredById |
+
+`Appointment.serviceId` guarda además una copia de la duración y el precio del servicio al momento de reservar (`durationMin`, `priceCents`). Así, si el dueño edita el catálogo, el historial no cambia.
+
+### 1.2 Historias de usuario
+
+| ID | Como… | Quiero… | Para… |
+|---|---|---|---|
+| CIT-01 | dueño | dar de alta, editar y desactivar barberos | que la agenda refleje a mi equipo real |
+| CIT-02 | dueño | definir el horario semanal de cada barbero (con pausas) | que solo se ofrezcan horas reales |
+| CIT-03 | dueño | registrar días libres o vacaciones de un barbero | que no se le agenden citas esos días |
+| CIT-04 | dueño | administrar servicios con duración y precio | que la cita ocupe el tiempo correcto |
+| CIT-05 | recepcionista o barbero | ver la agenda del día, por barbero o de todos | saber quién viene y cuándo |
+| CIT-06 | recepcionista | crear una cita en menos de 20 s desde el celular | atender por teléfono o WhatsApp sin fricción |
+| CIT-07 | recepcionista | buscar un cliente existente por nombre o teléfono, o escribir solo nombre y teléfono | agendar aunque el cliente no tenga tarjeta |
+| CIT-08 | recepcionista | ver solo los horarios libres del barbero elegido | no generar choques |
+| CIT-09 | recepcionista | reprogramar o cancelar con motivo | mantener la agenda limpia y trazable |
+| CIT-10 | recepcionista | marcar una cita como Confirmada | saber quién confirmó |
+| CIT-11 | barbero | marcar la cita como Completada al terminar | registrar la asistencia |
+| CIT-12 | barbero | dar el sello con un toque al completar | premiar la visita sin escanear el QR |
+| CIT-13 | recepcionista | marcar "No asistió" después de la hora | medir ausencias |
+| CIT-14 | recepcionista | registrar una visita sin cita (walk-in) | contar todas las visitas |
+| CIT-15 | dueño | ver los KPIs del día y del rango, filtrables por barbero | entender la ocupación y las ausencias |
+| CIT-16 | barbero con usuario | ver solo mis citas | organizar mi día (P1) |
+| CIT-17 | recepcionista | vincular una cita walk-in a un cliente que se registró después | que la visita cuente en su historial (P1) |
+| CIT-18 | recepcionista | abrir un recordatorio de la cita por WhatsApp (wa.me) | reducir las ausencias (P1, usa el módulo 2) |
+
+### 1.3 Reglas de negocio
+
+**Activación y acceso**
+- CIT-RN-01: Las rutas y acciones de citas responden `NOT_FOUND` si el módulo no está activo para el negocio. Se valida en el servicio, no solo en la navegación.
+- CIT-RN-02: Un negocio SUSPENDED o ARCHIVED no puede crear ni modificar citas (es la misma regla que para sellar).
+
+**Barberos y servicios**
+- CIT-RN-03: Un barbero inactivo no aparece para nuevas citas. Sus citas futuras se conservan y la UI avisa: "Este barbero tiene N citas futuras". Para desactivarlo hay que confirmar.
+- CIT-RN-04: Barberos y servicios **no se borran** si tienen citas o visitas: solo se desactivan. Se pueden borrar si no tienen historial.
+- CIT-RN-05: La duración del servicio va de 5 a 480 min, en múltiplos de 5. El precio es ≥ 0, en centavos de `business.currency` (CRC por defecto). El precio es informativo: el MVP no cobra.
+- CIT-RN-06: Un bloque de horario cumple `startMinute < endMinute`. Los bloques del mismo día no se solapan. Todos los horarios están en `business.timezone`.
+
+**Disponibilidad**
+- CIT-RN-07: Un horario está disponible si [inicio, inicio + duración) cumple todo lo siguiente: (a) cae dentro de un bloque del horario semanal del barbero ese día, (b) no se cruza con un `BarberTimeOff`, (c) no se solapa con otra cita del barbero en estado PENDING, CONFIRMED o COMPLETED.
+- CIT-RN-08: La rejilla de horarios va de 15 en 15 minutos. Se muestran solo horas futuras (hoy: desde ahora redondeado al siguiente múltiplo de 15).
+- CIT-RN-09: **El solapamiento nunca se permite**, ni siquiera forzando la cita. Se garantiza en la base de datos con una exclusion constraint `EXCLUDE USING gist (barber_id WITH =, tstzrange(starts_at, ends_at) WITH &&) WHERE status IN ('PENDING','CONFIRMED','COMPLETED')` (requiere `btree_gist`; si el Postgres embebido no la trae, la alternativa es bloquear la fila del barbero con `FOR UPDATE` y validar en el servicio). Va en una migración SQL escrita a mano.
+- CIT-RN-10: Agendar **fuera de horario** (no fuera de solapamiento) se permite con la confirmación explícita "Fuera del horario de {barbero}". Se audita con `outOfSchedule=true`.
+- CIT-RN-11: Ventana de reserva: de hoy a 60 días adelante. No se crean citas en el pasado; para el pasado se usa "Registrar visita" (CIT-14).
+
+**Estados** (`PENDING` Pendiente, `CONFIRMED` Confirmada, `COMPLETED` Completada, `CANCELLED` Cancelada, `NO_SHOW` No asistió)
+
+| Desde \ Hacia | CONFIRMED | COMPLETED | CANCELLED | NO_SHOW | Reprogramar |
+|---|---|---|---|---|---|
+| PENDING | ✔ | ✔ (desde 30 min antes del inicio) | ✔ (motivo opcional) | ✔ (desde inicio + 15 min) | ✔ |
+| CONFIRMED | n/a | ✔ (desde 30 min antes del inicio) | ✔ | ✔ (desde inicio + 15 min) | ✔ (vuelve a PENDING) |
+| COMPLETED | ✘ | n/a | ✘ | ✘ | ✘ |
+| CANCELLED | ✘ | ✘ | n/a | ✘ | ✘ (se crea una cita nueva) |
+| NO_SHOW | ✘ | ✔ **solo el mismo día de negocio** (llegó tarde) | ✘ | n/a | ✘ |
+
+- CIT-RN-12: Las transiciones no listadas se rechazan con `PRECONDITION`. Toda transición escribe un `AppointmentEvent` y una auditoría. La función `canTransition(from, to, startsAt, now, tz)` va en `appointments/domain.ts` y tiene pruebas unitarias.
+- CIT-RN-13: Cada transición usa **concurrencia optimista** (`version`). Si dos personas cambian la misma cita, la segunda recibe "La cita cambió, recargá".
+- CIT-RN-14: Reprogramar cambia `startsAt` y `endsAt` (y opcionalmente el barbero o el servicio). Revalida la disponibilidad y, si la cita estaba CONFIRMED, la devuelve a PENDING porque hay que reconfirmar. No crea una cita nueva.
+- CIT-RN-15: COMPLETED es terminal. Si alguien la marcó por error, un OWNER o MANAGER puede **anular la asistencia** dentro de las 24 h. Eso no borra nada: cambia la visita a `voidedAt` y deja un evento. Si se había dado sello, la anulación **no** lo revierte de forma automática: la UI enlaza al ajuste manual de sellos existente (`stamp:adjust`, con motivo).
+
+**Asistencia (visita)**
+- CIT-RN-16: Completar una cita crea **exactamente una** `Visit` (`appointmentId` es único) en la misma transacción, con `occurredAt = now()`.
+- CIT-RN-17: Una visita walk-in se registra con el barbero y el servicio (opcional), un cliente (opcional) y `occurredAt` (por defecto ahora, como mucho 7 días atrás).
+- CIT-RN-18: Las visitas sin `profileId` cuentan en los KPIs de visitas, pero **no** como clientes recurrentes ni en los segmentos del módulo 2.
+
+**Integración con sellos** (sin puntos y sin recompensas duplicadas)
+- CIT-RN-19: **Recomendación: modo configurable `appointmentStampMode` = `OFF | OFFER | AUTO`, con `OFFER` por defecto** (D3).
+  - `OFFER`: al completar la cita, la pantalla muestra "Sumar sello a {cliente}" (un toque). Es el default porque mantiene el control humano, igual que hoy con el QR.
+  - `AUTO` (P1): el sello se intenta en la misma transacción que la visita.
+  - `OFF`: solo se registra la visita.
+- CIT-RN-20: El sello por cita **reutiliza `addStamp`** con la clave idempotente determinística `appt_{appointmentId sin guiones}` (37 caracteres, válida para la regex actual). Repetir el toque, hacer doble clic o pasar de OFFER a AUTO nunca produce un segundo sello por la misma cita. `Visit.stampTransactionId` guarda el vínculo.
+- CIT-RN-21: Para el sello se elige una tarjeta así: si el perfil tiene **una sola** tarjeta ACTIVE en un programa ACTIVE, se usa esa. Si tiene varias, se elige entre ellas (se recuerda la última elegida). Si no tiene ninguna, se muestra "Este cliente no tiene tarjeta: mostrale el QR de registro" y no se crea una tarjeta de forma automática.
+- CIT-RN-22: Todas las reglas del sello siguen vigentes (cooldown, `maxStampsPerDay`, recompensa pendiente, vigencia). Si el sello se rechaza, **la cita igual queda COMPLETED** y la UI muestra el motivo (`STAMP_DENIAL_MESSAGE`).
+- CIT-RN-23: **Doble sello por cita y QR.** Si la visita de hoy ya tiene sello, la pantalla Escanear muestra el aviso "Ya recibió sello por su cita de hoy ({hora})", que se puede ignorar. Recomendación al dueño, en el asistente de programa de barbería: `maxStampsPerDay = 1`, que es la barrera dura que ya existe.
+- CIT-RN-24: Completar una cita **no** canjea recompensas. Si tras el sello hay una recompensa AVAILABLE, se muestra un enlace al canje existente.
+
+**KPIs** (en `business.timezone`, en el rango y con el barbero filtrado)
+- CIT-RN-25: "Citas de hoy" = citas con `startsAt` en el día de negocio, en cualquier estado salvo CANCELLED.
+- CIT-RN-26: "Pendientes" = PENDING + CONFIRMED con `startsAt` ≥ inicio del rango. Se separa "por confirmar" (PENDING).
+- CIT-RN-27: "Completadas", "Canceladas" y "No asistió" = conteo por estado de las citas con `startsAt` en el rango.
+- CIT-RN-28: "Tasa de no asistencia" = NO_SHOW / (COMPLETED + NO_SHOW). Si el denominador es menor que 5, se muestra "—" para evitar porcentajes engañosos.
+- CIT-RN-29: "Visitas" = `Visit` no anuladas con `occurredAt` en el rango (con y sin cita).
+- CIT-RN-30: "Clientes recurrentes (citas)" = perfiles con ≥ 2 visitas en días distintos dentro del rango (mínimo 30 días). La métrica actual del dashboard (basada en sellos) **se mantiene** con su etiqueta. No se mezclan.
+- CIT-RN-31: "Ocupación" (P1) = minutos reservados (sin contar CANCELLED) / minutos de horario disponible.
+
+### 1.4 Criterios de aceptación
+
+- **CA-CIT-01** Dado un negocio con categoría CAFE sin anulación, cuando un OWNER abre `/panel/{slug}/agenda`, entonces recibe 404 y la navegación no muestra "Agenda".
+- **CA-CIT-02** Dado un barbero con horario lunes 9:00-12:00 y 13:00-18:00 y un servicio de 30 min, cuando pido la disponibilidad del lunes, entonces no se ofrecen 11:45 ni 12:00-12:59, y sí 13:00.
+- **CA-CIT-03** Dada una cita CONFIRMED de 10:00 a 10:30, cuando otra persona intenta agendar con el mismo barbero de 10:15 a 10:45 (incluso con dos solicitudes simultáneas), entonces exactamente una tiene éxito y la otra recibe "Ese horario ya no está disponible".
+- **CA-CIT-04** Dada una cita PENDING a las 15:00, cuando a las 15:05 alguien la marca "No asistió", entonces se rechaza. A las 15:16 se acepta.
+- **CA-CIT-05** Dada una cita NO_SHOW de hoy, cuando la marco Completada, entonces se acepta y se crea una visita. Si es de ayer, se rechaza.
+- **CA-CIT-06** Dada una cita completada con modo OFFER y un cliente con una tarjeta activa, cuando toco "Sumar sello" dos veces o en dos dispositivos, entonces existe un solo `stamp_transaction` con la clave `appt_…` y un solo `wallet_sync_event` nuevo.
+- **CA-CIT-07** Dado un programa con `maxStampsPerDay = 1` y un cliente que ya recibió sello hoy por QR, cuando completo su cita y toco "Sumar sello", entonces la cita queda COMPLETED, no se suma el sello y veo "Se alcanzó el máximo de sellos por día".
+- **CA-CIT-08** Dada una cita con `contactName` y `contactPhone` y sin perfil, cuando la completo, entonces se crea la visita sin cliente y no se ofrece el sello.
+- **CA-CIT-09** Dado un EMPLOYEE, cuando intenta crear un barbero o un servicio, entonces recibe FORBIDDEN. Dado un usuario de otro negocio, cuando intenta acceder a una cita por su ID, entonces recibe NOT_FOUND.
+- **CA-CIT-10** Dadas 3 citas hoy (1 completada, 1 cancelada, 1 no asistió), cuando abro el dashboard filtrado por ese barbero, entonces veo Hoy = 2, Completadas = 1, Canceladas = 1, No asistió = 1 y Visitas = 1.
+- **CA-CIT-11** Dada una cita CONFIRMED, cuando la reprogramo a otra hora libre, entonces queda PENDING con el nuevo horario y el historial muestra el horario anterior y el nuevo.
+- **CA-CIT-12** En un celular de 360 px, desde la agenda, puedo crear una cita para un cliente existente con 4 toques más la búsqueda (barbero, servicio, hora, guardar).
+
+### 1.5 Flujos de usuario
+
+**F-CIT-1 Cita rápida (móvil)**
+1. En la Agenda (hoy) se toca el botón flotante "+ Cita".
+2. Paso único en una hoja inferior: **Cliente** (buscador por nombre o teléfono; si no aparece, "Sin tarjeta: nombre + teléfono"), **Servicio** (chips; el último usado va primero), **Barbero** (chips; "Cualquiera" elige el primero libre) y **Hora** (chips de horas libres de hoy, con el selector de fecha arriba).
+3. "Guardar". La cita queda PENDING, o CONFIRMED si se marcó la casilla "Ya confirmó" (activada por defecto cuando el cliente está presente o en la llamada).
+4. Toast "Cita agendada · {hora} con {barbero}" con la acción "Recordar por WhatsApp" (P1).
+
+**F-CIT-2 Atender una cita**
+Se toca la cita en la agenda y se abre un detalle con acciones según el estado: [Confirmar] [Completar] [No asistió] [Reprogramar] [Cancelar]. Al tocar "Completar" se muestra la confirmación "Visita registrada" y, en modo OFFER con un cliente que tiene tarjeta, el botón grande **"Sumar sello (3/10 → 4/10)"** con el secundario "Ahora no". Si la tarjeta se completa, se muestra "Recompensa disponible" con un enlace al canje.
+
+**F-CIT-3 Walk-in**
+"+ Visita" → barbero, servicio y cliente opcional → "Registrar" → ofrecer sello (igual que en F-CIT-2).
+
+**F-CIT-4 Configuración (OWNER/MANAGER)**
+Configuración → Barbería: Barberos (lista, alta, activo o inactivo, horario por día con "copiar a todos los días hábiles", días libres) · Servicios · Reglas (modo de sello, gracia para "No asistió" fija en 15 min en el MVP).
+
+**Navegación:** en un negocio de barbería, la barra inferior queda como Inicio · Agenda · **Escanear** (centro) · Clientes · Reportes. "QR" pasa al menú lateral.
+
+### 1.6 Casos excepcionales
+
+| Caso | Comportamiento |
+|---|---|
+| Dos recepcionistas reservan el mismo horario | Lo impide la constraint de BD. La segunda recibe "Ese horario ya no está disponible" y la lista de horas se refresca. |
+| Se edita el horario de un barbero con citas futuras fuera del nuevo horario | Se permite. Se listan las citas afectadas ("3 citas quedan fuera de horario") para reprogramarlas. No se cancelan solas. |
+| Se agrega un día libre sobre citas existentes | Igual: se permite y se muestran las citas afectadas. |
+| Se desactiva un servicio con citas futuras | Las citas lo conservan (copia). No se ofrece en citas nuevas. |
+| Cambio de horario de verano | Costa Rica no lo usa, pero se calcula con la zona IANA del negocio. Pruebas con una zona que sí lo tenga. |
+| El cliente fue anonimizado | Las citas pasadas muestran "Cliente eliminado" y se borran `contactName` y `contactPhone` de sus citas (la anonimización debe incluir las citas). |
+| Se completa una cita de un cliente cuya tarjeta venció | La visita se registra. El sello se rechaza con "La tarjeta venció" y se ofrece emitir una nueva por el flujo actual. |
+| Sin conexión | No hay modo offline en el MVP. Las acciones fallan con un mensaje claro y la clave de idempotencia permite reintentar sin duplicar. |
+| Barbero vinculado a un usuario revocado | El barbero sigue existiendo y se rompe el vínculo `userId` (SetNull). |
+| Cita de más de un día o que cruza la medianoche | No se permite: la duración máxima es de 480 min y debe terminar el mismo día de negocio. |
+
+### 1.7 Requisitos del MVP (módulo 1)
+
+1. Activación por categoría y permisos nuevos (§0.1).
+2. CRUD de barberos (activo o inactivo), horario semanal con bloques y días libres.
+3. CRUD de servicios.
+4. Agenda de **día** con filtro por barbero, creación rápida, edición, reprogramación y cancelación, con disponibilidad y la constraint de solapamiento.
+5. Estados y transiciones (§1.3) con historial y auditoría.
+6. Visitas (con cita y walk-in).
+7. Sello con un toque (modo `OFFER`) con clave idempotente por cita.
+8. Dashboard de citas: Hoy, Pendientes, Completadas, Canceladas, No asistió, Visitas y Recurrentes, con filtro de fecha y barbero.
+9. Pruebas: unitarias (transiciones y disponibilidad), de integración (RLS e IDOR de las tablas nuevas, solapamiento concurrente, idempotencia del sello por cita) y E2E (crear cita, completar y sellar).
+
+### 1.8 Mejoras futuras (módulo 1)
+
+Vista de semana · modo `AUTO` · "Mis citas" para barberos con usuario · vincular un walk-in a un perfil · recordatorio por wa.me (P1) y por Cloud API (P2) · **reserva pública online** desde `/n/[slug]` (requiere antispam y confirmación) · ocupación y desempeño por barbero · comisiones · depósito o pago anticipado · lista de espera · política de no-shows (por ejemplo, exigir confirmación tras 2 ausencias) · varias sucursales · clientes identificados solo por teléfono (D1).
+
+---
+
+## 2. Módulo 2: Promociones y WhatsApp
+
+### 2.1 Descripción funcional
+
+El dueño crea **promociones** (una oferta con beneficio, vigencia y condiciones), elige un **segmento** de clientes calculado con datos reales, redacta un **mensaje** con variables, lo previsualiza y lo envía:
+
+- **Modalidad 1 (MVP): envío manual asistido.** SelloClub prepara la lista de destinatarios y, para cada uno, un enlace `https://wa.me/<E.164>?text=<mensaje>`. El usuario lo abre, envía desde su propio WhatsApp y **confirma a mano** "Lo envié". SelloClub **no puede saber** si el mensaje salió, se entregó o se leyó, y las métricas lo dicen así.
+- **Modalidad 2 (P2): automatizada con la WhatsApp Business Cloud API oficial.** Usa plantillas aprobadas por Meta, opt-in previo, webhooks de estado (enviado, entregado, leído, fallido) y bajas automáticas. Requiere credenciales, tiene costo por mensaje y depende de una decisión comercial (D7).
+
+Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.3, PRO-RN-20 en adelante), con límite de frecuencia, deduplicación y auditoría.
+
+**Tipos de promoción.** Se separan el *beneficio* y la *audiencia* para no duplicar conceptos. En la UI se muestran los 6 tipos pedidos como **plantillas** que preconfiguran beneficio y segmento:
+
+| Tipo en la UI | Beneficio | Segmento sugerido | Datos |
+|---|---|---|---|
+| Porcentual | `PERCENT` (1-100) | cualquiera | **Nuevo**: valor del beneficio |
+| Monto fijo | `FIXED_AMOUNT` (centavos, moneda del negocio) | cualquiera | **Nuevo**: valor del beneficio |
+| Frecuencia | `CUSTOM` o `PERCENT` | Frecuentes o N visitas | **Reutiliza** `stamp_transactions` y `Visit` |
+| Inactivos ("te extrañamos") | cualquiera | Inactivos | **Reutiliza** la última actividad (sellos y visitas) |
+| Cumpleaños | cualquiera | Cumpleaños | **Nuevo y no existe**: cumpleaños (día y mes) con su consentimiento. Queda en **P2**. |
+| Personalizada | `CUSTOM` (texto libre, máx. 120) | cualquiera | Nuevo: texto |
+
+**Modelo de datos propuesto:**
+
+| Entidad | Campos clave |
+|---|---|
+| `Promotion` | id, businessId, name, description?, benefitType (PERCENT \| FIXED_AMOUNT \| CUSTOM), benefitValue?, benefitText?, terms?, startsAt, endsAt?, status (DRAFT \| ACTIVE \| PAUSED \| ENDED), template (tipo en la UI), createdById |
+| `Campaign` | id, businessId, promotionId, segment (enum + `params` JSON validado con Zod), messageTemplate, channel (WHATSAPP_MANUAL \| WHATSAPP_API), status (DRAFT \| PREPARED \| CLOSED), preparedAt, preparedById |
+| `CampaignRecipient` | campaignId, profileId, phoneE164, renderedMessage, status (PENDING \| OPENED \| MARKED_SENT \| SKIPPED \| EXCLUDED), openedAt?, markedSentAt?, markedById?, excludedReason?. Únicos: `(campaignId, profileId)` y `(campaignId, phoneE164)`. |
+| `MarketingConsent` | profileId, channel (WHATSAPP \| EMAIL), status (GRANTED \| REVOKED), grantedAt?, grantSource, consentTextVersion, phoneE164 (el número consentido), revokedAt?, revokeSource?. Único `(profileId, channel)`. |
+| `ConsentEvent` | append-only: profileId, channel, action (GRANT \| REVOKE \| EXCLUDE \| UNEXCLUDE), source, textVersion?, actorType y actorId, ip?, at |
+| `ContactExclusion` | businessId, phoneE164, reason, createdById, at. Lista "no contactar" que sobrevive a nuevos registros. |
+| `CustomerBusinessProfile.phoneE164` | Columna nueva normalizada. `phone` se conserva tal como lo escribió el cliente. |
+
+### 2.2 Historias de usuario
+
+| ID | Como… | Quiero… | Para… |
+|---|---|---|---|
+| PRO-01 | dueño | crear una promoción en borrador con beneficio, vigencia y condiciones | prepararla sin publicarla |
+| PRO-02 | dueño | activar, pausar y finalizar promociones | controlar cuándo están vigentes |
+| PRO-03 | dueño | elegir un tipo (porcentual, fijo, frecuencia, inactivos, personalizada) | empezar más rápido |
+| PRO-04 | dueño | elegir un segmento y ver cuántos clientes **contactables** hay | saber el alcance real antes de escribir |
+| PRO-05 | dueño | ver por qué se excluye a algunos (sin consentimiento, sin teléfono válido, límite de frecuencia, baja) | entender la diferencia entre el segmento y los contactables |
+| PRO-06 | dueño | redactar el mensaje con variables y verlo con datos de un cliente real | evitar errores |
+| PRO-07 | dueño | recibir errores si uso una variable inválida o falta un dato | no mandar "Hola {nombre_cliente}" |
+| PRO-08 | dueño | preparar el envío y recorrer la lista abriendo WhatsApp uno a uno | enviar desde mi número sin copiar y pegar |
+| PRO-09 | dueño | marcar "Lo envié" o "Saltar" en cada cliente | llevar un control honesto |
+| PRO-10 | dueño | ver las métricas de la campaña (preparados, abiertos, marcados como enviados, saltados) | saber cuánto avancé |
+| PRO-11 | cliente | aceptar recibir promociones por WhatsApp al registrarme, con una casilla clara y desmarcada | decidir de forma informada |
+| PRO-12 | cliente | retirar mi consentimiento desde "Mis tarjetas" o respondiendo BAJA | dejar de recibir mensajes |
+| PRO-13 | recepcionista | registrar la baja de un cliente que lo pide en persona o por WhatsApp | cumplir su pedido de inmediato |
+| PRO-14 | dueño | que el sistema me impida contactar al mismo cliente demasiadas veces | no saturar ni arriesgar mi número |
+| PRO-15 | dueño | ver el historial de consentimiento de un cliente | demostrar el consentimiento si me lo piden |
+| PRO-16 | dueño | registrar que un cliente usó la promoción (P1) | medir la conversión real |
+| PRO-17 | dueño | enviar de forma automática por la API oficial con plantilla aprobada (P2) | escalar sin hacerlo a mano |
+| PRO-18 | cliente | dar mi cumpleaños (día y mes) de forma opcional (P2) | recibir un beneficio de cumpleaños |
+
+### 2.3 Reglas de negocio
+
+**Ciclo de vida de la promoción**
+- PRO-RN-01: Transiciones: DRAFT → ACTIVE, ACTIVE ⇄ PAUSED, ACTIVE o PAUSED → ENDED. ENDED es terminal (se puede duplicar como borrador nuevo). Solo un DRAFT se puede editar libremente. En ACTIVE o PAUSED solo cambian la descripción, las condiciones y `endsAt` (que solo se puede extender).
+- PRO-RN-02: Una promoción pasa a ENDED sola al llegar a `endsAt`. Se **calcula al leer** (`effectiveStatus`), sin un cron, siguiendo el patrón de vencimiento perezoso de tarjetas y recompensas.
+- PRO-RN-03: Solo se preparan campañas de promociones en estado efectivo ACTIVE. Pausar o finalizar una promoción **bloquea** que se marquen más envíos en sus campañas preparadas. Los ya marcados se conservan.
+- PRO-RN-04: `PERCENT` va de 1 a 100 y es entero. `FIXED_AMOUNT` es > 0 en la moneda del negocio. `CUSTOM` requiere `benefitText`. `startsAt < endsAt` si hay fin.
+
+**Segmentos** (todos en `business.timezone`, siempre **excluyendo perfiles anonimizados**). Se define **actividad** como un día de negocio con al menos un `stamp_transaction` de tipo STAMP o al menos una `Visit` no anulada del perfil.
+
+| Segmento | Definición exacta | Parámetros (default) |
+|---|---|---|
+| `ALL` Todos los elegibles | Todos los perfiles del negocio | n/a |
+| `FREQUENT` Frecuentes | ≥ F días de actividad en los últimos D días | F = 3, D = 90 |
+| `NEW` Nuevos | `profile.createdAt` dentro de los últimos D días | D = 30 |
+| `INACTIVE` Inactivos | Última actividad (o `createdAt` si no tiene actividad) anterior a hoy − D días | D = 45 |
+| `MIN_VISITS` N visitas | ≥ N días de actividad en los últimos D días | N = 5, D = 180 |
+| `NEAR_REWARD` Cerca de la recompensa | Tiene una tarjeta ACTIVE en un programa ACTIVE, sin recompensa AVAILABLE, con `0 < stampsRequired − stampCount ≤ K` | K = 2 |
+| `REWARD_AVAILABLE` Con premio sin canjear (extra, datos reales) | Tiene una recompensa AVAILABLE no vencida | n/a |
+| `BIRTHDAY` Cumpleaños (**P2**) | Su cumpleaños (día y mes) cae en los próximos D días | D = 7 |
+
+- PRO-RN-05: **Segmento ≠ contactables.** Contactables = segmento ∩ consentimiento WHATSAPP GRANTED ∩ `phoneE164` válido e igual al número consentido ∩ fuera de `ContactExclusion` ∩ dentro del límite de frecuencia (PRO-RN-25). La UI siempre muestra los dos números y el desglose de exclusiones.
+- PRO-RN-06: El conteo del segmento es **en vivo** mientras se redacta. Al preparar la campaña se **congela** la lista en `CampaignRecipient` (snapshot) y no se recalcula.
+- PRO-RN-07: Las funciones de segmento son SQL dentro de `withTenant` y tienen una prueba de integración por segmento con datos en los bordes (día D exacto, perfil anonimizado, tarjeta con recompensa pendiente).
+
+**Compositor y variables**
+- PRO-RN-08: Variables permitidas: `{nombre_cliente}` (primer nombre de `displayName`), `{nombre_negocio}`, `{nombre_promocion}`, `{fecha_vencimiento}` (`endsAt` con formato `d 'de' MMMM` en la zona del negocio), `{beneficio}` (por ejemplo "15 % de descuento", "₡2 000 de descuento" o `benefitText`). Cualquier otra `{...}` es un **error de validación**.
+- PRO-RN-09: Si el mensaje usa `{fecha_vencimiento}` y la promoción no tiene `endsAt`, se produce un error: "Esta promoción no vence: quitá {fecha_vencimiento} o agregá una fecha de fin".
+- PRO-RN-10: Largo máximo de 600 caracteres renderizados (margen para la URL de wa.me). No se permiten mensajes vacíos ni solo variables.
+- PRO-RN-11: Se agrega siempre un **pie no editable**: "Respondé BAJA si no querés recibir más promociones de {nombre_negocio}." (modo manual) o el botón de baja de la plantilla (modo API).
+- PRO-RN-12: La vista previa usa un cliente contactable real del segmento (o datos de ejemplo si hay 0) y muestra el contador de caracteres.
+- PRO-RN-13: Al renderizar se escapan los saltos de línea y los caracteres especiales para la URL (`encodeURIComponent`). El nombre del cliente se trunca a 40 caracteres y se quitan caracteres de control.
+
+**Envío manual asistido (modalidad 1)**
+- PRO-RN-14: "Preparar envío" crea los `CampaignRecipient` (PENDING) con el mensaje ya renderizado. Requiere `campaign:send` y está limitado a **100 destinatarios por campaña** en el MVP (los demás se pueden preparar en otra campaña). La idea es proteger el número del negocio: los envíos masivos desde una cuenta personal provocan reportes y bloqueos de WhatsApp.
+- PRO-RN-15: Tocar "Abrir WhatsApp" registra `OPENED` (con fecha y hora; no cambia si ya estaba) y abre el enlace en una pestaña nueva. **Abrir no cuenta como enviado.**
+- PRO-RN-16: "Lo envié" pasa a `MARKED_SENT` y "Saltar" a `SKIPPED`. Los dos son **individuales**: no existe "marcar todos como enviados". Se pueden deshacer en los 10 minutos siguientes.
+- PRO-RN-17: Solo se puede marcar `MARKED_SENT` un destinatario que pasó por `OPENED`. Así se evita registrar envíos sin haber abierto el chat.
+- PRO-RN-18: Antes de abrir el enlace se **revalida** el consentimiento y la exclusión. Si el cliente se dio de baja después de preparar la campaña, pasa a `EXCLUDED` y no se abre el enlace.
+- PRO-RN-19: Las etiquetas de métricas en el modo manual son fijas: **"Preparados"**, **"Abiertos en WhatsApp"**, **"Marcados como enviados (confirmado por vos)"** y **"Saltados / excluidos"**. Están **prohibidas** las palabras "entregados", "leídos" y "enviados" sin calificar en el modo manual.
+
+**Consentimiento** (Ley 8968 de Costa Rica y política de opt-in de WhatsApp Business; requiere revisión legal, ver D11)
+- PRO-RN-20: El consentimiento para WhatsApp debe ser **expreso, informado, específico y separado** de los términos: una casilla **desmarcada** con el texto versionado "Acepto recibir promociones de {negocio} por WhatsApp al {teléfono}. Puedo darme de baja cuando quiera." Si se marca, el teléfono es obligatorio. El `marketingOptIn` genérico actual ("novedades") **no equivale** al consentimiento para WhatsApp (D4).
+- PRO-RN-21: Cada alta guarda la fecha y hora, el origen (`JOIN_FORM`, `CUSTOMER_PORTAL`; P1 `STAFF_RECORDED`), la versión del texto, el número consentido, la IP o el actor y un `ConsentEvent`.
+- PRO-RN-22: **Retiro del consentimiento:** el cliente lo hace desde "Mis tarjetas" (un toque, sin pedir motivo); el personal con `consent:manage` lo registra a pedido del cliente (incluye "respondió BAJA"); en el modo API (P2) lo procesa el webhook. El retiro tiene efecto **inmediato** y nunca se revierte solo.
+- PRO-RN-23: **Exclusión (no contactar):** el OWNER o MANAGER puede bloquear un número aunque haya consentimiento. Volver a registrarse no reactiva el consentimiento si hubo una baja: el cliente debe marcar de nuevo la casilla, y eso queda como un evento nuevo.
+- PRO-RN-24: Si el cliente cambia el teléfono, el consentimiento anterior **no** se traslada al número nuevo: el estado pasa a REVOKED con `revokeSource = PHONE_CHANGED`.
+- PRO-RN-25: **Límite de frecuencia** por negocio y cliente: como máximo **2 mensajes de marketing cada 30 días** y con al menos **7 días** entre uno y otro. Cuenta lo `MARKED_SENT` (manual) o lo `sent` (API). Lo configura el OWNER solo hacia abajo en el MVP.
+- PRO-RN-26: **Deduplicación:** una persona recibe un mensaje por campaña. Si dos perfiles comparten el número, se envía uno solo (al perfil más reciente). Si un cliente tiene varias tarjetas, igual cuenta como un solo destinatario.
+- PRO-RN-27: La anonimización revoca todos los consentimientos y saca al cliente de las campañas PENDING. La exportación de datos del cliente incluye los `ConsentEvent` y los mensajes preparados para él (derecho de acceso).
+- PRO-RN-28: Se auditan la creación, activación, pausa y fin de promociones, la preparación de campañas, cada marca de enviado o saltado y cada cambio de consentimiento o exclusión.
+- PRO-RN-29: Horario de contacto: en el modo manual, si se intenta abrir WhatsApp entre las 20:00 y las 8:00 (zona del negocio), aparece un aviso que se puede ignorar. En el modo API los envíos programados solo salen entre las 8:00 y las 20:00.
+
+**WhatsApp Cloud API (modalidad 2, P2)**
+- PRO-RN-30: Cada negocio conecta **su propia** cuenta de WhatsApp Business (WABA) y su número mediante Embedded Signup. SelloClub actúa como proveedor tecnológico y **no** envía desde un número compartido de la plataforma (D7).
+- PRO-RN-31: Los mensajes iniciados por el negocio usan **plantillas de categoría Marketing aprobadas por Meta**. Las variables del compositor se mapean a parámetros de la plantilla. El texto libre solo se permite dentro de la ventana de atención de 24 h.
+- PRO-RN-32: El envío se hace por un **outbox con worker** (el mismo patrón que `wallet_sync_events`: reintentos, backoff y estado DEAD). Los estados `sent`, `delivered`, `read` y `failed` llegan por webhook firmado. **Solo en el modo API** se muestran "Entregados" y "Leídos".
+- PRO-RN-33: Las credenciales y tokens se guardan solo en el servidor y cifrados. Sin credenciales, la UI muestra "WhatsApp automático no configurado" y no ofrece el modo (la misma regla que con los wallets). Nunca se afirma que funciona sin haberlo verificado contra Meta.
+
+**Dashboard (solo con datos reales)**
+- PRO-RN-34: Métricas permitidas en el MVP: promociones activas; contactables con WhatsApp / clientes con teléfono / clientes totales; por campaña, preparados, abiertos, marcados como enviados, saltados y excluidos; bajas en el período.
+- PRO-RN-35: P1: "Volvieron en los 14 días siguientes" = destinatarios `MARKED_SENT` con actividad posterior en ≤ 14 días. Se etiqueta como **"correlación, no necesariamente por la promoción"**. "Usos de la promoción" solo si se registra el uso (PRO-16).
+- PRO-RN-36: No se muestran ingresos ni ROI: no hay datos de venta.
+
+### 2.4 Criterios de aceptación
+
+- **CA-PRO-01** Dada una promoción DRAFT con PERCENT = 0, cuando la guardo, entonces veo "El porcentaje debe estar entre 1 y 100".
+- **CA-PRO-02** Dada una promoción ACTIVE con `endsAt` ayer, cuando abro la lista, entonces aparece como "Finalizada" y no puedo preparar campañas con ella.
+- **CA-PRO-03** Dados 10 clientes del segmento Inactivos (4 con consentimiento WhatsApp, 1 de ellos excluido, 1 con teléfono inválido), cuando veo el conteo, entonces dice "Segmento: 10 · Contactables: 2" y el desglose suma 8 excluidos con sus motivos.
+- **CA-PRO-04** Dado un cliente con tarjeta 8/10 y K = 2, entonces está en "Cerca de la recompensa". Con 10/10 y la recompensa AVAILABLE no está, pero sí en "Con premio sin canjear".
+- **CA-PRO-05** Dado un mensaje con `{descuento}`, cuando intento preparar el envío, entonces veo el error "Variable desconocida: {descuento}".
+- **CA-PRO-06** Dado un destinatario PENDING, cuando toco "Lo envié" sin haber abierto WhatsApp, entonces la acción no está disponible.
+- **CA-PRO-07** Dado un destinatario OPENED, cuando no confirmo nada, entonces las métricas lo cuentan en "Abiertos" y **no** en "Marcados como enviados".
+- **CA-PRO-08** Dado un cliente que se dio de baja después de preparar la campaña, cuando toco "Abrir WhatsApp", entonces no se abre el enlace, el destinatario queda "Excluido: retiró consentimiento" y se crea un evento de auditoría.
+- **CA-PRO-09** Dado un cliente con 2 mensajes marcados como enviados en los últimos 30 días, cuando preparo otra campaña, entonces queda excluido por "límite de frecuencia".
+- **CA-PRO-10** Dados dos perfiles con el mismo `phoneE164` en el segmento, cuando preparo el envío, entonces se crea un solo destinatario.
+- **CA-PRO-11** Dado un cliente que se registra con la casilla de WhatsApp marcada y sin teléfono, cuando envía el formulario, entonces ve "Indicá tu número de WhatsApp para recibir promociones".
+- **CA-PRO-12** Dado un cliente con consentimiento, cuando lo retira desde "Mis tarjetas", entonces el estado pasa a REVOKED con su `ConsentEvent` y deja de ser contactable en todos los conteos.
+- **CA-PRO-13** Dado un EMPLOYEE, cuando intenta preparar una campaña, entonces recibe FORBIDDEN. Dado un usuario de otro negocio, cuando accede a una campaña por su ID, entonces recibe NOT_FOUND.
+- **CA-PRO-14** Dado el número "8888-1234" en un negocio de CR, entonces `phoneE164 = +50688881234` y el enlace es `https://wa.me/50688881234?text=…`.
+
+### 2.5 Flujos de usuario
+
+**F-PRO-1 Crear y lanzar (manual)**
+1. Promociones → "+ Promoción" → elegir el tipo (tarjetas con ejemplo).
+2. Beneficio, nombre, vigencia y condiciones → "Guardar borrador" → "Activar".
+3. "Enviar por WhatsApp" → elegir el segmento (con parámetros) → se ven el conteo y los contactables con su desglose.
+4. Redactar el mensaje (chips de variables que se insertan con un toque) → vista previa con un cliente real y el pie de baja → validación.
+5. "Preparar envío (N)" → confirmar con la advertencia "Se enviará desde tu WhatsApp, uno por uno".
+
+**F-PRO-2 Recorrer la lista (móvil)**
+La lista muestra cada destinatario con nombre, número enmascarado (`+506 •••• 1234`) y estado. Se toca **"Abrir WhatsApp"**, se envía en la app y, al volver, la tarjeta del destinatario muestra **"¿Lo enviaste?" [Sí, lo envié] [Saltar]** y el foco pasa al siguiente. Arriba hay una barra de progreso: "12 de 40 marcados como enviados".
+
+**F-PRO-3 Consentimiento**
+- En el registro (`/n/[slug]`): la casilla nueva de WhatsApp (desmarcada) reemplaza a "novedades" para el canal WhatsApp. El teléfono es obligatorio solo si se marca.
+- En "Mis tarjetas": la sección "Promociones por WhatsApp", con un interruptor y el historial.
+- En el detalle del cliente (panel): el estado del consentimiento, su origen y fecha, el botón "Registrar baja" y "Excluir número" (OWNER/MANAGER).
+
+**F-PRO-4 Cloud API (P2)**
+Configuración → WhatsApp → "Conectar" (Embedded Signup) → elegir una plantilla aprobada → mapear las variables → programar el envío → ver los estados reales por webhook.
+
+### 2.6 Casos excepcionales
+
+| Caso | Comportamiento |
+|---|---|
+| Teléfono sin código de país | Se asume el país del negocio (CR: 8 dígitos → +506). Si queda ambiguo o inválido, se excluye con el motivo "teléfono inválido". |
+| El cliente responde BAJA en WhatsApp (modo manual) | SelloClub no lo ve. El personal debe registrar la baja. En la lista de campaña se muestra el recordatorio: "Si alguien responde BAJA, registralo aquí". |
+| El navegador bloquea la pestaña nueva | Se muestra el enlace como botón de respaldo y el estado queda OPENED solo al hacer clic. |
+| WhatsApp no está instalado en el equipo | wa.me abre WhatsApp Web. No es un error del sistema. |
+| El usuario marca enviados sin enviar | No se puede evitar en el modo manual. Por eso la métrica se etiqueta "confirmado por vos", con auditoría por usuario. |
+| La promoción se edita después de preparar la campaña | Los mensajes ya renderizados no cambian (snapshot). Para reflejar un cambio de beneficio hay que preparar una campaña nueva. |
+| Segmento con 0 contactables | Se bloquea "Preparar" y se muestra la sugerencia "Invitá a tus clientes a activar promociones por WhatsApp desde su tarjeta". |
+| Un cliente con baja vuelve a registrarse sin marcar la casilla | Sigue REVOKED. |
+| Promoción PAUSED con campaña a medias | "Abrir WhatsApp" queda deshabilitado con el aviso "La promoción está pausada". |
+| Muchos clientes legados con `marketingOptIn = true` | Se tratan según D4. Por defecto **no** son contactables por WhatsApp. |
+
+### 2.7 Requisitos del MVP (módulo 2)
+
+1. **Consentimiento primero:** `MarketingConsent`, `ConsentEvent`, `ContactExclusion`, `phoneE164`, la casilla en el registro, el interruptor en "Mis tarjetas" y la baja o exclusión en el panel, más la exportación y la anonimización actualizadas.
+2. CRUD de promociones con ciclo de vida (plantillas Porcentual, Monto fijo, Frecuencia, Inactivos y Personalizada).
+3. Segmentos `ALL`, `FREQUENT`, `NEW`, `INACTIVE`, `MIN_VISITS`, `NEAR_REWARD` y `REWARD_AVAILABLE`, con conteo y desglose de contactables.
+4. Compositor con variables, validación, vista previa y pie de baja.
+5. Envío manual asistido con snapshot, OPENED, MARKED_SENT o SKIPPED, revalidación, límite de frecuencia y deduplicación.
+6. Métricas de campaña con las etiquetas honestas de PRO-RN-19.
+7. Pruebas: unitarias (render de variables, normalización E.164, reglas de frecuencia, transiciones de promoción), de integración (cada segmento, RLS e IDOR, revalidación por baja, deduplicación) y E2E (registro con consentimiento → campaña → marcar enviado).
+
+### 2.8 Mejoras futuras (módulo 2)
+
+Registro de uso de la promoción (PRO-16) y su conversión · "volvieron tras el mensaje" (correlación) · consentimiento registrado por el personal con confirmación del cliente · límites configurables · campaña programada · **cumpleaños** (día y mes, opcional, con finalidad explicada) · **Cloud API** con plantillas, webhooks y bajas automáticas · correo electrónico como segundo canal (`EMAIL`, ya contemplado en el enum) · pruebas A/B de mensajes · recordatorios de cita y de "premio sin canjear" automáticos.
+
+---
+
+## 3. Backlog priorizado (P0 = MVP · P1 = siguiente · P2 = futuro)
+
+Incrementos pequeños, cada uno desplegable con sus pruebas, sin romper lo existente. Orden recomendado:
+
+| # | Prio | Incremento | Historias | Depende de | Riesgo |
+|---|---|---|---|---|---|
+| **INC-01** | **P0** | **Catálogo de barbería:** activación del módulo, permisos nuevos, tablas `Barber` y `Service` con RLS, CRUD y entrada "Barbería" en Configuración | CIT-01, CIT-04 | n/a | Bajo |
+| INC-02 | P0 | Horarios semanales y días libres, más la función pura `availableSlots()` con pruebas unitarias | CIT-02, CIT-03, CIT-08 | 01 | Bajo |
+| INC-03 | P0 | Agenda de día con creación rápida, edición, reprogramación y cancelación, y la constraint de solapamiento (sin completar todavía) | CIT-05, 06, 07, 09 | 02 | Medio (concurrencia) |
+| INC-04 | P0 | Estados, transiciones e historial, más la entidad `Visit` (completar, no asistió, walk-in) | CIT-10, 11, 13, 14 | 03 | Bajo |
+| INC-05 | P0 | Sello con un toque al completar (`OFFER`, clave `appt_…`) y aviso en Escanear | CIT-12 | 04 | Medio (toca la ruta del sello, pero la reutiliza) |
+| INC-06 | P0 | Dashboard de citas (KPIs con filtros) | CIT-15 | 04 | Bajo |
+| INC-07 | P0 | **Consentimiento WhatsApp** (modelo, registro, portal, baja o exclusión, E.164, export y anonimización) | PRO-11, 12, 13, 15 | n/a (en paralelo a 01-06) | Medio (legal) |
+| INC-08 | P0 | Promociones CRUD y ciclo de vida | PRO-01, 02, 03 | n/a | Bajo |
+| INC-09 | P0 | Segmentos con conteo y desglose de contactables | PRO-04, 05 | 07, 08 | Medio (SQL) |
+| INC-10 | P0 | Compositor, variables, vista previa y validación | PRO-06, 07 | 09 | Bajo |
+| INC-11 | P0 | Envío manual asistido y métricas honestas, con límite de frecuencia y deduplicación | PRO-08, 09, 10, 14 | 10 | Medio |
+| INC-12 | P1 | Vista de semana y filtro multi-barbero | CIT-05 | 03 | Bajo |
+| INC-13 | P1 | Recordatorio de cita por wa.me (reutiliza el consentimiento y E.164; es mensaje de servicio, no de marketing) | CIT-18 | 03, 07 | Bajo |
+| INC-14 | P1 | "Mis citas" (barbero ↔ usuario) y vincular un walk-in a un perfil | CIT-16, 17 | 04 | Bajo |
+| INC-15 | P1 | Modo `AUTO` de sello | CIT-12 | 05 | Bajo |
+| INC-16 | P1 | Uso de promoción y métricas de conversión (con la etiqueta de correlación) | PRO-16 | 11 | Bajo |
+| INC-17 | P1 | Ocupación por barbero | CIT-RN-31 | 06 | Bajo |
+| INC-18 | P2 | Cumpleaños (campo, consentimiento y segmento) | PRO-18 | 07 | Medio (datos personales) |
+| INC-19 | P2 | WhatsApp Cloud API (Embedded Signup, plantillas, outbox, webhooks) | PRO-17 | 11, D7 | Alto (externo y costos) |
+| INC-20 | P2 | Reserva pública online | n/a | 03 | Alto (antispam) |
+| INC-21 | P2 | Clientes identificados por teléfono (sin correo) | n/a | D1 | Alto (identidad y auth) |
+
+### 3.1 Primer incremento recomendado: **INC-01 "Catálogo de barbería"**
+
+**Por qué primero:** es **aditivo** (tablas nuevas más una columna anulable en `BusinessSettings`), no toca sellos, identidad, consentimiento ni servicios externos, y fija el patrón que usarán todas las tablas nuevas: RLS `FORCE`, FKs compuestas, `withTenant`, `assertPermission`, `parseInput` y auditoría. Además es la base de la agenda.
+
+**Alcance exacto:**
+1. Migración: `barbers`, `services` (con `business_id`, FK compuesta, RLS `FORCE`, CHECK de duración y precio) y `business_settings.appointments_enabled boolean NULL`.
+2. `isAppointmentsEnabled(business)` en el dominio, con prueba unitaria (BARBERSHOP sin anulación → sí; CAFE con `true` → sí; BARBERSHOP con `false` → no).
+3. Permisos `appointment:read`, `appointment:manage`, `barber:manage` y `service:manage` en `rbac.ts`, más la prueba de la matriz.
+4. `src/server/modules/barbershop/{schemas,domain,service}.ts` con CRUD de barberos (nombre, activo) y de servicios (nombre, descripción, duración, precio, activo). Si tienen historial se desactivan, no se borran.
+5. UI: Configuración → Barbería (dos listas y formularios). Textos en `es.ts`.
+6. Pruebas de integración: RLS (otro negocio → NOT_FOUND), un EMPLOYEE no puede crear, un negocio CAFE → NOT_FOUND, validaciones.
+7. Actualizar `PROGRESS.md`.
+
+Fuera de alcance: horarios, agenda, citas y sellos.
+
+**En paralelo y sin dependencia, se sugiere empezar INC-07 (consentimiento) pronto:** cada registro nuevo que entra hoy sin un consentimiento específico es un cliente que después no se podrá contactar por WhatsApp.
+
+---
+
+## 4. Riesgos y notas técnicas para el desarrollador
+
+- `btree_gist` en Postgres embebido y en producción: hay que verificarlo en INC-03. La alternativa es `FOR UPDATE` sobre el barbero.
+- Los segmentos usan SQL crudo sobre `stamp_transactions` y `visits` y necesitan índices `(business_id, created_at)` (ya existe) y `visits(business_id, profile_id, occurred_at)`.
+- La anonimización (`cards/service.ts`) debe extenderse a citas, visitas, consentimientos y destinatarios. Agregar una prueba que falle si se agrega una tabla nueva con PII sin incluirla en la anonimización.
+- El `phone` actual es texto libre: hace falta un backfill de `phoneE164` con el país del negocio, y los que no se puedan normalizar quedan en `null`.
+- La clave idempotente `appt_{uuid sin guiones}` comparte el espacio único `(business_id, idempotency_key)` con las claves aleatorias actuales. El prefijo evita colisiones.
+- El logger ya redacta `phone`. Agregar `phoneE164`, `contactPhone` y `renderedMessage`.
+
+---
+
+## 5. Decisiones que requieren aprobación del usuario
+
+| # | Decisión | Alternativas | Recomendación |
+|---|---|---|---|
+| **D1** | **Clientes walk-in sin correo** (`Customer.email` es obligatorio) | (A) Exigir el correo siempre: fricción alta en la barbería. (B) La cita guarda `contactName` y `contactPhone` sin perfil; sin tarjeta no hay sello hasta que el cliente se registre con el QR (menos de 1 min en la silla). Después se vincula (P1). (C) Hacer el correo opcional y crear perfiles solo con teléfono: cambia la identidad global, los enlaces mágicos y la recuperación de acceso. | **B en el MVP.** No toca auth. C se evalúa en P2 con datos de cuántos walk-ins no se registran. |
+| **D2** | Barbero: ¿usuario o recurso? | (A) Membresía obligatoria: cada barbero necesita correo y contraseña. (B) Recurso con vínculo opcional a un usuario. | **B.** La mayoría de los barberos no inicia sesión. Si alguno lo hace, se vincula a su membresía EMPLOYEE. |
+| **D3** | Sello al completar la cita | OFF · OFFER (un toque) · AUTO · configurable | **Configurable, con OFFER por defecto.** AUTO llega en P1. Siempre con la clave idempotente por cita y las reglas actuales (cooldown y límite diario). |
+| **D4** | Clientes con el `marketingOptIn` genérico ("novedades") | (A) Tratarlos como consentimiento para WhatsApp. (B) Marcarlos como "legado" y excluirlos hasta que reconfirmen en su portal o en un nuevo registro. (C) Permitirlos solo en el modo manual con una declaración del dueño. | **B** (conservador). El texto no mencionaba WhatsApp ni guardaba la fecha ni el origen. Bajo la Ley 8968 el responsable debe poder **probar** un consentimiento específico. |
+| **D5** | Consentimiento registrado por el personal (verbal en el mostrador) | Permitirlo · no permitirlo · permitirlo con confirmación del cliente | **No en el MVP.** En P1 se permite con origen `STAFF_RECORDED`, actor y aviso, y idealmente con confirmación posterior del cliente. |
+| **D6** | Límite de frecuencia por defecto | 1/semana · 2/30 días · 4/30 días | **2 cada 30 días con un mínimo de 7 días entre mensajes.** El dueño solo puede bajarlo. |
+| **D7** | **Cloud API: costos y modelo** | (A) Cada negocio conecta su WABA (Embedded Signup) y paga a Meta directamente. (B) SelloClub paga y lo traslada al cliente (reventa con margen). (C) Un número compartido de la plataforma. | **A.** Requiere el registro de SelloClub como Tech Provider ante Meta. Meta cobra los mensajes de marketing por mensaje y según el país: hay que confirmar la tarifa vigente para CR antes de definir el plan. C se descarta porque mezcla las marcas y el opt-in de distintos negocios. |
+| **D8** | Activar el módulo de citas en otras categorías | Solo SUPER_ADMIN · el OWNER desde Configuración | **SUPER_ADMIN en el MVP** (control del alcance comercial). Después puede ser una opción del plan. |
+| **D9** | Cumpleaños | No pedirlo · día y mes opcional · fecha completa | **Día y mes opcional (P2)**, con la finalidad explicada. El año no hace falta (minimización de datos). |
+| **D10** | Ventana para "No asistió" y política de ausencias | 10, 15 o 30 min · penalizar o no | **15 min fijo, sin penalización en el MVP.** Solo se mide. |
+| **D11** | **Revisión legal** (Ley 8968 y PRODHAB) | n/a | Antes de lanzar el módulo 2: actualizar `/legal/privacidad` (finalidad marketing por WhatsApp, encargado vs. responsable, derechos de acceso, rectificación, cancelación y oposición) y confirmar si los negocios deben inscribir su base ante la PRODHAB. SelloClub actúa como **encargado** y el negocio como **responsable**. Esto no es asesoría legal. |
+| **D12** | ¿Citas y promociones son módulos pagos? | Incluidos · complemento del plan | Hay que decidirlo junto con "Planes y facturación" (pendiente en `PROGRESS.md`). La activación por bandera (D8) ya deja preparado el cobro. |
+| **D13** | Límite de destinatarios por campaña manual | 50 · 100 · sin límite | **100** (protege el número del negocio de reportes y bloqueos). |
+
+---
+
+## Revisión PO: INC-01 "Catálogo de barbería"
+
+Fecha: 2026-12-14 · Revisado con `git diff main` (sin commit), contra §1.2 (CIT-01, CIT-04), §1.3, §3.1 y las decisiones aprobadas en `README.md`. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES.** No hay bloqueos. Las observaciones se resuelven en este incremento si son baratas, o se arrastran a INC-02/03.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-01: alta, edición y desactivación de barberos | ✔ Cumple | `createProfessional`, `updateProfessional` y `setProfessionalActive`, con confirmación y auditoría (`professional.*`). |
+| CIT-04: servicios con nombre, descripción, duración, precio y activo | ✔ Cumple | CHECK en BD (nombre de 1 a 80 caracteres, duración de 5 a 480 en múltiplos de 5, precio ≥ 0) y nombre único por negocio sin distinguir mayúsculas. El precio se guarda en centavos de `business.currency` y se muestra con `formatMoney`. |
+| Activación por categoría y anulación solo del SUPER_ADMIN (D8, README) | ✔ Cumple | `isAppointmentsEnabled` (null sigue la categoría), selector en `/admin/negocios/[id]` con auditoría, y prueba de que el dueño no puede cambiarlo. |
+| CIT-RN-01: el módulo apagado responde NOT_FOUND en el servicio, no solo en el menú | ✔ Cumple | `assertModuleEnabled` en cada caso de uso. La página llama a `notFound()`. Hay prueba. |
+| CIT-RN-02: negocio suspendido no puede modificar | ✔ Cumple | RBAC (`schedule:manage` es `false` con SUSPENDED). Hay prueba unitaria. |
+| CIT-RN-03: barbero inactivo, con aviso "N citas futuras" | ◐ Diferido (legítimo) | Todavía no existen citas. **Obligatorio en INC-03** al desactivar un barbero o un servicio. |
+| CIT-RN-04: no se borran si tienen historial; se pueden borrar si no tienen | ◐ Diferido (legítimo) | Solo hay desactivación, que no pierde datos. El borrado sin historial queda para cuando exista historial que verificar. |
+| CIT-RN-05: duración y precio | ✔ Cumple | Sin separadores de miles y con hasta 2 decimales. Evita ambigüedad entre "12.500" y "12,5". |
+| Permisos (§0.1) | ✔ Cumple, con otro nombre | `appointment:read` (todos los roles y SA) y `schedule:manage` (OWNER, MANAGER y SA) sustituyen a `barber:manage` y `service:manage`. Es aceptable. **Pendiente en INC-03:** `appointment:manage` debe incluir al EMPLOYEE (el recepcionista agenda), separado de `schedule:manage`. |
+| Aislamiento (RLS `FORCE`, IDOR, `businessId` ajeno) | ✔ Cumple | Política `tenant_isolation` en las dos tablas, y pruebas con y sin contexto, de escritura cruzada y de NOT_FOUND con un `businessId` ajeno. |
+| D2: barbero como recurso, sin login | ✔ Cumple | Modelo `Professional` sin `userId`. El vínculo opcional queda para P1 (INC-14). Es legítimo. |
+| Navegación | ✔ Cumple (con desviación aceptada) | Página propia `/panel/[slug]/barberia` en el menú lateral, en vez de "Configuración → Barbería". Es mejor, porque el EMPLOYEE también puede verla. Agenda en la barra inferior: diferido a INC-03 (legítimo, porque la agenda todavía no existe). |
+| Pruebas | ✔ Cumple | Unitarias (activación, precio, duración y matriz RBAC) e integración (CRUD, nombre duplicado, CHECK de BD, permisos, activación, RLS). |
+| `PROGRESS.md` actualizado | ✔ | Modificado en el diff. |
+
+**Observaciones no bloqueantes** (copy y UX):
+1. **El precio no indica la moneda.** Cambiar la etiqueta a "Precio (₡)" o "Precio ({moneda})" según `business.currency`. Hoy el dueño no sabe en qué moneda escribe hasta que guarda.
+2. **El título de desactivar no dice el nombre.** "¿Desactivar este barbero?" no nombra a quién, mientras que "Activar: {nombre}" sí. Unificar a "¿Desactivar a {nombre}?" y "¿Desactivar {servicio}?", porque en el celular la lista es larga y se confunde.
+3. **Se permiten barberos con el mismo nombre.** En la agenda (chips) dos "Carlos" serán indistinguibles. Recomiendo un nombre único por negocio entre los barberos activos, o al menos un aviso. Se puede resolver antes de INC-03.
+4. **El campo "Orden" (número) es técnico para el celular.** Se acepta en el MVP. A futuro conviene reemplazarlo por flechas de subir y bajar.
+5. **La etiqueta "Barbería" se usa también cuando el SA activa el módulo en otra categoría** (por ejemplo, un salón de belleza). A futuro conviene mostrar "Citas" en el menú cuando la categoría no es BARBERSHOP.
+6. **Tono del copy.** El panel usa "tú" ("Agrega", "Indica"), igual que el resto del panel, y es consistente. El voseo se reserva para los textos que ve el cliente final (módulo 2). Los ejemplos con voseo de este documento para el panel deben leerse en "tú".
+7. Desactivar un elemento ya inactivo registra una auditoría repetida. Es menor y se puede ignorar.
+
+**Correcciones requeridas:** ninguna bloqueante. Las observaciones 1 y 2 conviene resolverlas en este mismo PR (son solo copy). La 3 debe quedar resuelta antes de INC-03.
+
+---
+
+## Revisión PO: INC-02 "Horarios, días libres y disponibilidad"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-horarios` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra CIT-02, CIT-03, CIT-08 y CIT-RN-06 a CIT-RN-08. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES.** No hay bloqueos para cerrar INC-02. Dos observaciones **deben resolverse antes o dentro de INC-03**, porque afectan horarios que se ofrecerán al agendar.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-02: horario semanal por barbero, con pausas | ✔ Cumple | Hasta 4 turnos por día, en múltiplos de 5 min. El horario se reemplaza completo en una transacción con el barbero bloqueado (`FOR UPDATE`), con auditoría. El editor muestra el lunes primero, "Libre" en los días sin turnos y los errores por día ("Lunes: Los turnos se solapan."). |
+| CIT-RN-06: turnos válidos y sin solapes, en la zona del negocio | ✔ Cumple | `validateWeeklySchedule` (pura y probada), CHECK en BD (día, rango, orden, múltiplos de 5) y prueba de dos reemplazos concurrentes. Sin EXCLUDE en BD es aceptable: el horario se reemplaza completo bajo bloqueo. |
+| CIT-03: días libres o vacaciones | ✔ Cumple | Días completos inclusivos, o por horas (de la hora de inicio del primer día a la de fin del último), con motivo opcional (máx. 200), hasta 1 año, y se pueden quitar con confirmación. Se calculan en la zona del negocio, con auditoría y CHECK `ends_at > starts_at`. |
+| CIT-08 y CIT-RN-07: solo horarios libres | ✔ Cumple (sin citas todavía) | `availableSlots`: el servicio debe caber entero en **un** turno, sin días libres y sin horas pasadas. `busy` queda listo para INC-03. |
+| CIT-RN-08: rejilla de 15 min y solo horas futuras | ◐ Parcial | El paso es fijo de 15 min, pero se cuenta **desde el inicio de cada turno**, no desde las horas en punto. Con un turno a las 09:05 se ofrecen 09:05, 09:20… Ver la observación B. |
+| CIT-RN-11: ventana de 60 días | ◐ Diferido a INC-03 (legítimo) | Solo aplica al crear citas. Aquí la consulta de disponibilidad es informativa. |
+| Barbero o servicio inactivo | ✔ Desviación aceptada | Devuelve una lista vacía con motivo (`PROFESSIONAL_INACTIVE` o `SERVICE_INACTIVE`) en vez de NOT_FOUND, y la pantalla lo explica. **Condición para INC-03:** *crear o reprogramar* una cita con un barbero o servicio inactivo debe rechazarse (`PRECONDITION`), no depender de que la lista esté vacía. |
+| Aislamiento y permisos | ✔ Cumple | FKs compuestas `(professional_id, business_id)`, RLS `FORCE`, NOT_FOUND para otros negocios, NOT_FOUND con el módulo apagado. El EMPLOYEE consulta pero no edita. Todo probado. |
+| Zona horaria y cambio de hora | ✔ Cumple | CR (UTC−6, sin cambio de hora) y pruebas con Nueva York en los dos cambios de hora. La regla para horas inexistentes o repetidas es razonable. |
+| Pendientes de INC-01 | ◐ | La moneda en el precio y el nombre en el título de desactivar ya están **resueltos**. Los **barberos con nombre duplicado** siguen sin resolver (comprometido antes de INC-03). |
+
+**Correcciones**
+
+*Bloqueantes para INC-02:* ninguna.
+
+*Resolver antes o dentro de INC-03 (obligatorio):*
+- **A. Turnos contiguos.** Se aceptan 09:00–12:00 y 12:00–18:00, pero un servicio de 30 min no puede empezar a las 11:45 porque debe caber en **un** turno. Para el dueño es un único bloque de trabajo y no va a entender el hueco. Hay que **fusionar los turnos contiguos** al guardar (o al calcular) y agregar una prueba.
+- **B. Rejilla alineada a las horas en punto.** Los inicios deben caer en :00, :15, :30 y :45 de la hora local (CIT-RN-08), aunque el turno empiece a las 09:05. Si no, en la agenda aparecerán horas raras. Alternativa más simple: exigir turnos en múltiplos de 15 en lugar de 5.
+- **C. Barberos con nombre duplicado** (arrastrado de INC-01).
+- **D. Avisos de impacto** (CIT-RN-03 y §1.6): al cambiar el horario, agregar un día libre o desactivar un barbero o servicio, listar las citas futuras afectadas.
+- **E.** Validar la ventana de 60 días y rechazar barberos o servicios inactivos al crear citas (ver la tabla).
+
+*No bloqueantes (pueden esperar):*
+1. **Falta "Copiar a los demás días hábiles"**, prevista en F-CIT-4. Configurar 6 días a mano en el celular es lento. Es la mejora de UX más valiosa de este incremento; recomiendo hacerla pronto (P1 o junto con INC-03).
+2. **"Agregar turno" propone de {fin del último} a 23:00.** No es una propuesta realista: mejor una hora después del fin del último turno, o copiar la duración del turno anterior.
+3. **Las filas no se reordenan hasta recargar.** Se acepta.
+4. **No se puede poner 24:00 como fin en la UI.** Se acepta: el máximo práctico es 23:55 y las barberías no cierran a medianoche.
+5. **No hay "negocio cerrado"** (feriados, por ejemplo el 25 de diciembre): hoy hay que agregar el día libre barbero por barbero. Recomiendo un cierre del negocio en P1, antes de la primera temporada de feriados con agenda en uso.
+6. **La zona horaria se muestra en crudo** ("(America/Costa_Rica)"). Mostrarla solo si difiere de la del país, o con un nombre legible.
+7. **El mensaje `TIME_OFF` es inexacto con un bloqueo parcial.** Dice "El barbero tiene el día libre" aunque solo esté bloqueado por horas. Mejor: "El barbero no está disponible el resto del día".
+8. **Una fecha imposible en la URL** (por ejemplo 2026-02-30) no muestra nada. Mejor mostrar "Fecha inválida".
+
+---
+
+## Revisión PO: INC-03 "Agenda del día"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-agenda` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra CIT-05, 06, 07, 09, CIT-RN-07 a CIT-RN-14 y los pendientes A-E de INC-02. No ejecuté las pruebas y el desarrollador tampoco probó en un navegador. Me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, condicionado a 1 corrección bloqueante antes del merge** (la navegación móvil, ver B-1). El núcleo es sólido: no hay doble reserva (EXCLUDE en la BD más validación en el servicio, con prueba de 5 reservas simultáneas), la cita guarda una copia del servicio, el flujo de invitado funciona y el aislamiento entre negocios está completo.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-05: agenda del día, por barbero o de todos | ✔ Cumple | Una tarjeta por barbero con sus turnos, días libres y citas. Navegación al día anterior y siguiente, "Hoy", y filtro por barbero. Los barberos inactivos se muestran solo si tienen citas ese día. |
+| CIT-06: cita rápida en el celular | ◐ Cumple con fricción | Al entrar, "Cualquiera" (barbero) y hoy (fecha) ya están elegidos. Cuento unos **6 toques más la búsqueda**: Nueva cita, servicio (un select: 2 toques), hora, cliente, Agendar. El objetivo de CA-CIT-12 era 4 toques más la búsqueda. Es aceptable para el MVP; ver N-1. |
+| CIT-07: cliente existente o invitado | ✔ Cumple | El buscador encuentra por nombre, teléfono o correo (mínimo 2 letras, máximo 8 resultados, solo del negocio y sin anonimizados). Para un invitado basta el nombre, y el teléfono es opcional (D1). CHECK de identidad única en la BD. |
+| CIT-08 y CIT-RN-07: solo horarios libres | ✔ Cumple | `findSlots` y el guardado usan la misma regla. Si alguien toma el horario antes, se responde CONFLICT ("Ese horario se acaba de ocupar. Elige otro.") y las horas se recargan solas. |
+| CIT-09: reprogramar y cancelar con motivo | ✔ Cumple | Reprogramar revalida todo y vuelve a PENDING (CIT-RN-14). Cancelar pide motivo opcional, libera el horario y deja la cita en estado terminal. |
+| CIT-RN-09: nunca hay solapamiento | ✔ Cumple | `EXCLUDE USING gist` (btree_gist es trusted y está documentado en DEPLOYMENT). Las citas contiguas no chocan. |
+| CIT-RN-10: agendar fuera de horario con confirmación | ✘ No implementado | Hoy se rechaza siempre. Se acepta para el MVP: es la opción más segura. Queda en P1 (N-4). |
+| CIT-RN-11: ventana de 60 días | ✔ Cumple | Se valida en el servicio, con `min`/`max` en el campo de fecha y el aviso "Se puede agendar hasta 60 días adelante". Que la vista previa de la página del barbero no la aplique es aceptable: es informativa. |
+| CIT-RN-12: transiciones con historial | ◐ Parcial | `canTransition` es pura y está probada. El historial existe solo como **auditoría** (from/to en metadata) y no hay tabla `AppointmentEvent`. CA-CIT-11 ("el historial muestra el horario anterior y el nuevo") **no es visible en la cita**. Ver N-3. |
+| CIT-RN-13: concurrencia | ✔ Alternativa aceptada | `FOR UPDATE` sobre la cita en lugar de `version`. Un confirmar o cancelar repetido es idempotente. Riesgo residual: N-5. |
+| Pendiente A (turnos contiguos) y B (rejilla alineada) | ✔ Resuelto | `mergeIntervals` y los inicios en :00, :15, :30 y :45, con prueba unitaria. |
+| Pendiente C (nombres de barbero únicos) | ✔ Resuelto | Índice único parcial entre los activos. Reactivar con un nombre que choca responde CONFLICT. |
+| Pendiente D (avisos de citas afectadas) | ✔ Resuelto | Al desactivar, agregar días libres o cambiar el horario se avisa cuántas citas futuras quedan afectadas y no se cancelan (decisión correcta). |
+| Pendiente E (inactivos y ventana al agendar) | ✔ Resuelto | Un barbero o servicio inactivo responde VALIDATION, uno de otro negocio NOT_FOUND, y el pasado o más de 60 días VALIDATION. |
+| Permisos | ✔ Cumple | `appointment:manage` incluye al EMPLOYEE (la recepción). El EMPLOYEE agenda, confirma y cancela, pero no edita el catálogo. Probado. |
+| Barra inferior para barberías | ✘ **Ver B-1** | Inicio · Agenda · Escanear · Clientes · Programas. |
+
+**Bloqueante**
+
+- **B-1. En el celular desaparecen "QR de registro" y "Barbería".** El shell móvil no tiene menú lateral ni "Más": la barra inferior es el único acceso (`app-shell.tsx`). Con el cambio, una barbería que opera solo desde el celular, que es el caso típico, pierde dos cosas:
+  - **el QR de registro**, que es justamente el flujo aprobado en D1 para convertir a un invitado en cliente con tarjeta ("mostrale el QR en la silla");
+  - **Barbería** (barberos, servicios, horarios): el dueño no puede configurar su agenda desde el celular, y el estado vacío de la agenda lo manda a "Barbería" sin enlace.
+
+  Reportes ya se perdía antes, igual que Tarjetas, Equipo y Configuración: es una limitación previa, no de este incremento.
+
+  **Corrección mínima aceptable** (cualquiera de las dos):
+  - (a) un 5.º ítem **"Más"** que abra la lista completa del menú (es lo recomendado, porque resuelve también la limitación previa);
+  - (b) cambiar Programas por **QR** en la barra de barberías **y** agregar en la Agenda un enlace visible "Barberos y horarios" (y en el estado vacío).
+
+**No bloqueantes**
+
+- **N-1. Cita rápida.** Para acercarse a 4 toques:
+  - servicio y barbero como **chips**, con el último usado primero, en lugar de `<select>`;
+  - casilla **"Ya confirmó"** al crear (F-CIT-1), activada por defecto, para no tener que volver a la agenda a confirmar;
+  - subir el bloque de cliente **antes** de las horas, o fijar el botón "Agendar cita" al pie de la pantalla, para no tener que hacer scroll en 360 px.
+
+  Recomiendo resolverlo junto con INC-04.
+- **N-2. "Cualquiera" siempre asigna al primer barbero del catálogo.** Eso carga al mismo barbero. P1: repartir entre los barberos (por ejemplo, al que tenga menos citas ese día).
+- **N-3. Historial visible en la cita.** Mostrar "Reprogramada de {fecha y hora} a {fecha y hora} por {usuario}" leyendo la auditoría de la entidad. Va en INC-04, junto con los cambios de estado.
+- **N-4. Fuera de horario con confirmación** (CIT-RN-10). P1. Hoy un "último cliente a las 18:05" no se puede agendar.
+- **N-5. Pantalla desactualizada.** Si alguien reprograma mientras otra persona tiene la agenda abierta, "Confirmar" confirma la cita ya movida. El diálogo muestra la hora vieja. Mitigación barata: pasar `startsAt` esperado a la acción y responder "La cita cambió, recargá" si no coincide.
+- **N-6. Restricción EXCLUDE para INC-04.** Hoy solo cubre PENDING y CONFIRMED. Al agregar COMPLETED, como se puede completar **hasta 30 min antes** del inicio, hay que incluir COMPLETED en la EXCLUDE o recortar `ends_at` al completar. Si no, se podría reservar encima de una cita ya atendida. Decidir en INC-04.
+- **N-7. Copy y etiquetas.**
+  - Estado COMPLETED = "Atendida". Me parece mejor que "Completada": adoptarlo también en los KPIs y en la documentación.
+  - El detalle de la cita muestra el teléfono solo del invitado. Mostrar también el del cliente registrado.
+  - El aviso de solo lectura de la agenda aparece al final de la página. Ponerlo arriba.
+  - El filtro "Ver" exige un envío. Se acepta.
+- **N-8. El teléfono del invitado no es consentimiento.** `guest_phone` es un dato operativo de la cita y **nunca** debe entrar en segmentos ni campañas (módulo 2). Dejarlo explícito en INC-09 con una prueba.
+- **N-9. Las notas** pueden contener datos personales. La anonimización del cliente debe limpiar `notes` de sus citas (§4). Pendiente desde el diseño.
+- **N-10. Menú lateral.** Sigue diciendo "Barbería". Se acepta para barberías. "Citas" queda para cuando el módulo se active en otras categorías.

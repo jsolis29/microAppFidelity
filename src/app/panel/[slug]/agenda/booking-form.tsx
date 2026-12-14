@@ -1,0 +1,308 @@
+"use client";
+
+import * as React from "react";
+import { ActionForm, SubmitButton, useFieldErrors, type FormAction } from "@/components/ui/action-form";
+import { Button } from "@/components/ui/button";
+import { Email } from "@/components/ui/email";
+import { TextAreaField, TextField } from "@/components/ui/form-fields";
+import { Input, Label, Select } from "@/components/ui/input";
+import { t } from "@/i18n";
+import type { ActionResult } from "@/server/lib/errors";
+import { cn } from "@/lib/utils";
+import { BOOKING_WINDOW_DAYS } from "@/server/modules/barbershop/appointments";
+
+const a = t.agenda;
+
+type SlotsResult = {
+  date: string;
+  timezone: string;
+  durationMinutes: number;
+  options: { professionalId: string; professionalName: string; slots: string[]; unavailableReason: string | null }[];
+};
+type CustomerHit = { id: string; displayName: string; phone: string | null; email: string };
+type Target = { date: string; professionalId: string };
+
+export type FindSlots = (input: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string }) => Promise<ActionResult<SlotsResult>>;
+export type SearchCustomers = (q: string) => Promise<ActionResult<CustomerHit[]>>;
+
+function FieldError({ name }: { name: string }) {
+  const errors = useFieldErrors(name);
+  if (!errors?.length) return null;
+  return (
+    <p role="alert" className="text-sm text-red-700">
+      {errors[0]}
+    </p>
+  );
+}
+
+/** Si el guardado falla por el horario (p. ej. alguien lo tomó antes), vuelve a pedir los horarios. */
+function ReloadOnSlotError({ onError }: { onError: () => void }) {
+  const errors = useFieldErrors("startsAt");
+  React.useEffect(() => {
+    if (errors?.length) onError();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [errors]);
+  return null;
+}
+
+function timeLabel(iso: string, timeZone: string) {
+  return new Intl.DateTimeFormat("es", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone }).format(new Date(iso));
+}
+
+/** Buscador de clientes del negocio o cliente sin registro (nombre + teléfono). Escribe profileId o guestName/guestPhone. */
+export function CustomerPicker({ searchCustomers, optional = false }: { searchCustomers: SearchCustomers | null; optional?: boolean }) {
+  const [guest, setGuest] = React.useState(searchCustomers === null);
+  const [q, setQ] = React.useState("");
+  const [found, setFound] = React.useState<{ q: string; hits: CustomerHit[] } | null>(null);
+  const [picked, setPicked] = React.useState<CustomerHit | null>(null);
+  const term = q.trim();
+  const active = !guest && !picked && !!searchCustomers && term.length >= 2;
+
+  React.useEffect(() => {
+    if (!active || !searchCustomers) return;
+    let stale = false;
+    const timer = setTimeout(async () => {
+      const r = await searchCustomers(term);
+      if (!stale) setFound({ q: term, hits: r.ok ? r.data : [] });
+    }, 250);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [active, term, searchCustomers]);
+
+  const hits = active && found?.q === term ? found.hits : null;
+  const searching = active && found?.q !== term;
+
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="mb-2 text-sm font-medium">{a.step.customer}</legend>
+      {searchCustomers ? (
+        <div className="flex gap-2" role="group">
+          <Button type="button" size="sm" variant={guest ? "outline" : "default"} onClick={() => setGuest(false)} aria-pressed={!guest}>
+            {a.registeredToggle}
+          </Button>
+          <Button type="button" size="sm" variant={guest ? "default" : "outline"} onClick={() => { setGuest(true); setPicked(null); }} aria-pressed={guest}>
+            {a.guestToggle}
+          </Button>
+        </div>
+      ) : null}
+      {guest ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <TextField label={a.guestName} name="guestName" maxLength={80} autoComplete="off" />
+          <TextField label={a.guestPhone} name="guestPhone" type="tel" maxLength={30} autoComplete="off" />
+        </div>
+      ) : picked ? (
+        <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2">
+          <input type="hidden" name="profileId" value={picked.id} />
+          <div className="min-w-0 text-sm">
+            <p className="font-medium">{picked.displayName}</p>
+            <p className="truncate text-muted-foreground">
+              {picked.phone ?? <Email value={picked.email} />}
+            </p>
+          </div>
+          <Button type="button" size="sm" variant="outline" onClick={() => { setPicked(null); setQ(""); }}>
+            {a.change}
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-1.5">
+          <Label htmlFor="customer-q">{a.customerSearch}</Label>
+          <Input id="customer-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={a.customerSearchPlaceholder} autoComplete="off" />
+          {searching ? <p className="text-sm text-muted-foreground">{a.searching}</p> : null}
+          {hits && !searching ? (
+            hits.length ? (
+              <ul className="divide-y rounded-md border">
+                {hits.map((h) => (
+                  <li key={h.id}>
+                    <button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => setPicked(h)}>
+                      <span className="font-medium">{h.displayName}</span>
+                      <span className="block truncate text-muted-foreground">
+                        {h.phone ? `${h.phone} · ` : ""}
+                        <Email value={h.email} />
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-muted-foreground">{a.noCustomers}</p>
+            )
+          ) : null}
+          {optional ? <p className="text-sm text-muted-foreground">{a.keepCustomer}</p> : null}
+        </div>
+      )}
+      <FieldError name="guestName" />
+      <FieldError name="profileId" />
+    </fieldset>
+  );
+}
+
+/**
+ * Nueva cita o reprogramación: servicio → barbero (o "cualquiera") → fecha → hora → (cliente → notas).
+ * Los horarios vienen del servidor (findSlots) con la misma regla que valida el guardado.
+ */
+export function BookingForm({
+  mode,
+  action,
+  findSlots,
+  searchCustomers,
+  services,
+  professionals,
+  timezone,
+  minDate,
+  maxDate,
+  agendaHref,
+  initial,
+  excludeAppointmentId,
+}: {
+  mode: "create" | "reschedule";
+  action: FormAction<Target>;
+  findSlots: FindSlots;
+  searchCustomers: SearchCustomers | null;
+  services: { id: string; label: string }[];
+  professionals: { id: string; name: string }[];
+  timezone: string;
+  minDate: string;
+  maxDate: string;
+  agendaHref: string;
+  initial: { serviceId?: string; professionalId?: string; date: string };
+  excludeAppointmentId?: string;
+}) {
+  const [serviceId, setServiceId] = React.useState(initial.serviceId ?? "");
+  const [professionalId, setProfessionalId] = React.useState(initial.professionalId ?? "");
+  const [date, setDate] = React.useState(initial.date);
+  const [reloadKey, setReloadKey] = React.useState(0);
+  const ready = !!serviceId && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const key = JSON.stringify([serviceId, professionalId, date, reloadKey]);
+  // Resultado y hora elegida quedan ligados a la consulta: si cambia, se descartan sin efectos extra.
+  const [fetched, setFetched] = React.useState<{ key: string; data: SlotsResult | null; error: string | null } | null>(null);
+  const [picked, setPicked] = React.useState<{ key: string; startsAt: string; professionalId: string } | null>(null);
+
+  React.useEffect(() => {
+    if (!ready) return;
+    let stale = false;
+    findSlots({ serviceId, date, professionalId: professionalId || undefined, excludeAppointmentId }).then((r) => {
+      if (!stale) setFetched({ key, data: r.ok ? r.data : null, error: r.ok ? null : r.error.message });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [ready, key, serviceId, professionalId, date, findSlots, excludeAppointmentId]);
+
+  const current = ready && fetched?.key === key ? fetched : null;
+  const result = current?.data ?? null;
+  const error = current?.error ?? null;
+  const loading = ready && !current;
+  const slot = picked?.key === key ? picked : null;
+  const setSlot = (v: { startsAt: string; professionalId: string }) => setPicked({ key, ...v });
+
+  // "Cualquiera": una ficha por hora; se asigna el primer barbero libre (orden del catálogo).
+  const chips = React.useMemo(() => {
+    if (!result) return [];
+    const byTime = new Map<string, { startsAt: string; professionalId: string; professionalName: string }>();
+    for (const o of result.options) {
+      for (const s of o.slots) if (!byTime.has(s)) byTime.set(s, { startsAt: s, professionalId: o.professionalId, professionalName: o.professionalName });
+    }
+    return [...byTime.values()].sort((x, y) => x.startsAt.localeCompare(y.startsAt));
+  }, [result]);
+  const reason = result && !professionalId ? null : (result?.options[0]?.unavailableReason ?? null);
+  const pickedName = slot ? professionals.find((p) => p.id === slot.professionalId)?.name : null;
+
+  return (
+    <ActionForm action={action} successMessage={mode === "create" ? a.created : a.rescheduled} redirectTo={(d: Target) => `${agendaHref}?fecha=${d.date}`}>
+      <input type="hidden" name="serviceId" value={serviceId} />
+      <input type="hidden" name="professionalId" value={slot?.professionalId ?? professionalId} />
+      <input type="hidden" name="startsAt" value={slot?.startsAt ?? ""} />
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="grid gap-1.5">
+          <Label htmlFor="b-service">{a.step.service}</Label>
+          <Select id="b-service" value={serviceId} onChange={(e) => setServiceId(e.target.value)} required>
+            <option value="" disabled>
+              {a.pickService}
+            </option>
+            {services.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+          <FieldError name="serviceId" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="b-professional">{a.step.professional}</Label>
+          <Select id="b-professional" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
+            <option value="">{a.anyProfessional}</option>
+            {professionals.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </Select>
+          <FieldError name="professionalId" />
+        </div>
+        <div className="grid gap-1.5">
+          <Label htmlFor="b-date">{a.step.date}</Label>
+          <Input id="b-date" type="date" value={date} min={minDate} max={maxDate} onChange={(e) => setDate(e.target.value)} required />
+        </div>
+      </div>
+
+      <fieldset className="grid gap-2">
+        <legend className="mb-2 text-sm font-medium">{a.pickSlot}</legend>
+        {!serviceId ? (
+          <p className="text-sm text-muted-foreground">{a.pickService}</p>
+        ) : loading ? (
+          <p className="text-sm text-muted-foreground" aria-live="polite">
+            {a.loadingSlots}
+          </p>
+        ) : error ? (
+          <p className="text-sm text-red-700">{error}</p>
+        ) : chips.length === 0 ? (
+          <p className="text-sm text-muted-foreground">{reason ? t.barbershop.unavailable[reason as keyof typeof t.barbershop.unavailable] : a.noSlots}</p>
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {chips.map((c) => {
+              const selected = slot?.startsAt === c.startsAt;
+              return (
+                <button
+                  key={c.startsAt}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setSlot({ startsAt: c.startsAt, professionalId: c.professionalId })}
+                  className={cn(
+                    "min-w-16 rounded-full border px-3 py-1.5 text-sm tabular-nums hover:bg-muted",
+                    selected && "border-primary bg-primary text-primary-foreground hover:bg-primary",
+                  )}
+                >
+                  {timeLabel(c.startsAt, timezone)}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {slot && !professionalId && pickedName ? (
+          <p className="text-sm text-muted-foreground">
+            {a.step.professional}: <span className="font-medium text-foreground">{pickedName}</span>
+          </p>
+        ) : null}
+        <p className="text-xs text-muted-foreground">{a.windowHint.replace("{n}", String(BOOKING_WINDOW_DAYS))}</p>
+        <FieldError name="startsAt" />
+        <ReloadOnSlotError onError={() => setReloadKey((k) => k + 1)} />
+      </fieldset>
+
+      {mode === "create" ? (
+        <>
+          <CustomerPicker searchCustomers={searchCustomers} />
+          <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
+        </>
+      ) : (
+        <p className="text-sm text-muted-foreground">{a.rescheduleHint}</p>
+      )}
+
+      <div>
+        <SubmitButton disabled={!slot}>{mode === "create" ? a.save : a.saveReschedule}</SubmitButton>
+      </div>
+    </ActionForm>
+  );
+}

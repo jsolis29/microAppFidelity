@@ -5,12 +5,13 @@ export function uniqueSlug(prefix = "neg") {
   return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
-export async function createTestBusiness(overrides: { name?: string; slug?: string } = {}) {
+export async function createTestBusiness(overrides: { name?: string; slug?: string; category?: BusinessCategory } = {}) {
   return withPlatform(async (tx) => {
     const business = await tx.business.create({
       data: {
         name: overrides.name ?? "Negocio de prueba",
         slug: overrides.slug ?? uniqueSlug(),
+        ...(overrides.category ? { category: overrides.category } : {}),
         country: "CO",
         timezone: "America/Bogota",
         currency: "COP",
@@ -21,7 +22,7 @@ export async function createTestBusiness(overrides: { name?: string; slug?: stri
   });
 }
 
-import type { MembershipRole, PlatformRole } from "@/generated/prisma/enums";
+import type { BusinessCategory, MembershipRole, PlatformRole } from "@/generated/prisma/enums";
 import { prismaBase } from "@/server/db/client";
 import { createSession, resolveStaffActor } from "@/server/auth/session-store";
 import { hashPassword } from "@/server/auth/password";
@@ -53,8 +54,8 @@ export async function actorFor(userId: string): Promise<StaffActor> {
   return actor;
 }
 
-export async function createTenantWithStaff(opts: { name?: string } = {}) {
-  const business = await createTestBusiness({ name: opts.name });
+export async function createTenantWithStaff(opts: { name?: string; category?: BusinessCategory } = {}) {
+  const business = await createTestBusiness({ name: opts.name, category: opts.category });
   const owner = await createTestUser();
   const employee = await createTestUser();
   await addMember(business.id, owner.id, "OWNER");

@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import * as React from "react";
 import { toast } from "sonner";
 import type { ActionResult } from "@/server/lib/errors";
+import { showNotice } from "./action-form";
 import { Button, type ButtonProps } from "./button";
 
 /**
@@ -22,6 +23,7 @@ export function ConfirmAction({
   size = "sm",
   danger,
   extra,
+  noticeLabel,
 }: {
   action: (form: FormData) => Promise<ActionResult<unknown>>;
   title: string;
@@ -34,6 +36,8 @@ export function ConfirmAction({
   danger?: boolean;
   /** Campos adicionales dentro del diálogo (p. ej. motivo). */
   extra?: React.ReactNode;
+  /** Texto del botón del aviso que pueda devolver la acción (ver ActionNotice). */
+  noticeLabel?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -46,6 +50,7 @@ export function ConfirmAction({
       const r = await action(form);
       if (r.ok) {
         if (successMessage) toast.success(successMessage);
+        showNotice(r.data, router.push, noticeLabel);
         setOpen(false);
         router.refresh();
       } else {

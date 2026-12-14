@@ -1,0 +1,80 @@
+"use server";
+
+import type { ActionResult } from "@/server/lib/errors";
+import { formToObject } from "@/server/lib/validation";
+import {
+  cancelAppointment,
+  confirmAppointment,
+  createAppointment,
+  findSlots,
+  getAppointment,
+  rescheduleAppointment,
+  searchAgendaCustomers,
+  updateAppointment,
+} from "@/server/modules/barbershop/agenda-service";
+import { runAction } from "@/server/web/action";
+import { requestContext, requireBusiness } from "@/server/web/session";
+
+/** El businessId sale del slug + membresía, nunca del formulario. */
+async function scope(slug: string) {
+  const b = await requireBusiness(slug);
+  return { actor: b.actor, businessId: b.businessId, ctx: await requestContext() };
+}
+
+/** Respuesta serializable para el cliente: a qué día volver en la agenda (fecha local del negocio). */
+async function agendaTarget(actor: Awaited<ReturnType<typeof scope>>["actor"], businessId: string, appointmentId: string) {
+  const a = await getAppointment(actor, businessId, appointmentId);
+  return { date: a.date, professionalId: a.professionalId };
+}
+
+export async function findSlotsAction(slug: string, input: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string }) {
+  return runAction("find_slots", async () => {
+    const { actor, businessId } = await scope(slug);
+    const r = await findSlots(actor, businessId, input);
+    return { ...r, options: r.options.map((o) => ({ ...o, slots: o.slots.map((s) => s.toISOString()) })) };
+  });
+}
+
+export async function searchAgendaCustomersAction(slug: string, q: string) {
+  return runAction("search_agenda_customers", async () => {
+    const { actor, businessId } = await scope(slug);
+    return searchAgendaCustomers(actor, businessId, { q });
+  });
+}
+
+export async function createAppointmentAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("create_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const a = await createAppointment(actor, businessId, formToObject(form), ctx);
+    return agendaTarget(actor, businessId, a.id);
+  });
+}
+
+export async function rescheduleAppointmentAction(slug: string, appointmentId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("reschedule_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const a = await rescheduleAppointment(actor, businessId, appointmentId, formToObject(form), ctx);
+    return agendaTarget(actor, businessId, a.id);
+  });
+}
+
+export async function updateAppointmentAction(slug: string, appointmentId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("update_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await updateAppointment(actor, businessId, appointmentId, formToObject(form), ctx);
+  });
+}
+
+export async function confirmAppointmentAction(slug: string, appointmentId: string) {
+  return runAction("confirm_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await confirmAppointment(actor, businessId, appointmentId, ctx);
+  });
+}
+
+export async function cancelAppointmentAction(slug: string, appointmentId: string, form: FormData) {
+  return runAction("cancel_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await cancelAppointment(actor, businessId, appointmentId, formToObject(form), ctx);
+  });
+}

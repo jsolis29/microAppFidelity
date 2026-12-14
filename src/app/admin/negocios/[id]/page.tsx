@@ -10,10 +10,13 @@ import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { formatDate, formatDateTime, t } from "@/i18n";
 import { AppError } from "@/server/lib/errors";
 import { getBusinessForAdmin } from "@/server/modules/businesses/service";
+import { getAppointmentsOverride } from "@/server/modules/barbershop/service";
+import { ActionForm, SubmitButton } from "@/components/ui/action-form";
+import { SelectField } from "@/components/ui/form-fields";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { publicFileUrl } from "@/server/storage";
 import { requireSuperAdmin } from "@/server/web/session";
-import { purgeBusinessAction, setBusinessStatusAction, updateBusinessAdminAction, uploadBusinessImageAdminAction } from "../../actions";
+import { purgeBusinessAction, setAppointmentsOverrideAction, setBusinessStatusAction, updateBusinessAdminAction, uploadBusinessImageAdminAction } from "../../actions";
 import { InviteOwner } from "./invite-owner";
 import { Email } from "@/components/ui/email";
 
@@ -27,6 +30,7 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
     throw e;
   });
   const { security } = await getPlatformSettings();
+  const appointments = await getAppointmentsOverride(actor, b.id);
   const owner = b.memberships.find((m) => m.role === "OWNER" && m.status === "ACTIVE");
   const reason = <div className="grid gap-1.5"><Label htmlFor="reason">Motivo (opcional)</Label><Input id="reason" name="reason" maxLength={300} /></div>;
 
@@ -83,6 +87,26 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
       <Card>
         <CardHeader><CardTitle>Información</CardTitle></CardHeader>
         <CardContent><BusinessForm action={updateBusinessAdminAction.bind(null, b.id)} defaults={b} showSlug /></CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.barbershop.adminTitle}</CardTitle>
+          <CardDescription>
+            {t.barbershop.adminDescription} {t.barbershop.adminEnabledNow}: <strong>{appointments.enabled ? t.barbershop.adminModes.on : t.barbershop.adminModes.off}</strong>.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ActionForm action={setAppointmentsOverrideAction.bind(null, b.id)} successMessage={t.barbershop.saved} className="sm:grid-cols-[1fr_auto] sm:items-end">
+            <SelectField
+              label={t.barbershop.adminMode}
+              name="mode"
+              defaultValue={appointments.mode}
+              options={(["auto", "on", "off"] as const).map((m) => ({ value: m, label: t.barbershop.adminModes[m] }))}
+            />
+            <SubmitButton>{t.barbershop.save}</SubmitButton>
+          </ActionForm>
+        </CardContent>
       </Card>
 
       <Card>

@@ -5,7 +5,7 @@ import { ActionForm, SubmitButton, useFieldErrors, type FormAction } from "@/com
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { TextAreaField, TextField } from "@/components/ui/form-fields";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
 import { t } from "@/i18n";
 import type { ActionResult } from "@/server/lib/errors";
 import { cn } from "@/lib/utils";
@@ -43,6 +43,59 @@ function ReloadOnSlotError({ onError }: { onError: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [errors]);
   return null;
+}
+
+/** Opciones como fichas de un toque (radiogroup accesible). Escribe su valor en un input oculto aparte. */
+export function ChipGroup({
+  label,
+  name,
+  value,
+  onChange,
+  options,
+}: {
+  label: string;
+  name: string;
+  value: string;
+  onChange: (v: string) => void;
+  options: { value: string; label: string }[];
+}) {
+  const id = `chips-${name}`;
+  return (
+    <div className="grid gap-1.5">
+      <span id={id} className="text-sm font-medium">
+        {label}
+      </span>
+      <div role="radiogroup" aria-labelledby={id} className="flex flex-wrap gap-2">
+        {options.map((o) => {
+          const selected = o.value === value;
+          return (
+            <button
+              key={o.value || "_any"}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              onClick={() => onChange(o.value)}
+              className={cn("rounded-full border px-3 py-1.5 text-sm hover:bg-muted", selected && "border-primary bg-primary text-primary-foreground hover:bg-primary")}
+            >
+              {o.label}
+            </button>
+          );
+        })}
+      </div>
+      <FieldError name={name} />
+    </div>
+  );
+}
+
+/** Botón de guardar fijo al pie en el celular (encima de la barra inferior), normal en escritorio. */
+export function StickySubmit({ children, disabled }: { children: React.ReactNode; disabled?: boolean }) {
+  return (
+    <div className="sticky bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-10 -mx-1 bg-surface/95 px-1 py-2 backdrop-blur lg:static lg:bg-transparent lg:p-0">
+      <SubmitButton className="w-full sm:w-auto" disabled={disabled}>
+        {children}
+      </SubmitButton>
+    </div>
+  );
 }
 
 function timeLabel(iso: string, timeZone: string) {
@@ -215,37 +268,17 @@ export function BookingForm({
       <input type="hidden" name="professionalId" value={slot?.professionalId ?? professionalId} />
       <input type="hidden" name="startsAt" value={slot?.startsAt ?? ""} />
 
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="grid gap-1.5">
-          <Label htmlFor="b-service">{a.step.service}</Label>
-          <Select id="b-service" value={serviceId} onChange={(e) => setServiceId(e.target.value)} required>
-            <option value="" disabled>
-              {a.pickService}
-            </option>
-            {services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.label}
-              </option>
-            ))}
-          </Select>
-          <FieldError name="serviceId" />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="b-professional">{a.step.professional}</Label>
-          <Select id="b-professional" value={professionalId} onChange={(e) => setProfessionalId(e.target.value)}>
-            <option value="">{a.anyProfessional}</option>
-            {professionals.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-          <FieldError name="professionalId" />
-        </div>
-        <div className="grid gap-1.5">
-          <Label htmlFor="b-date">{a.step.date}</Label>
-          <Input id="b-date" type="date" value={date} min={minDate} max={maxDate} onChange={(e) => setDate(e.target.value)} required />
-        </div>
+      <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
+      <ChipGroup
+        label={a.step.professional}
+        name="professionalId"
+        value={professionalId}
+        onChange={setProfessionalId}
+        options={[{ value: "", label: a.anyProfessional }, ...professionals.map((p) => ({ value: p.id, label: p.name }))]}
+      />
+      <div className="grid gap-1.5 sm:max-w-xs">
+        <Label htmlFor="b-date">{a.step.date}</Label>
+        <Input id="b-date" type="date" value={date} min={minDate} max={maxDate} onChange={(e) => setDate(e.target.value)} required />
       </div>
 
       <fieldset className="grid gap-2">
@@ -295,14 +328,47 @@ export function BookingForm({
         <>
           <CustomerPicker searchCustomers={searchCustomers} />
           <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
+          <label className="flex items-center gap-2 text-sm">
+            <input type="checkbox" name="confirmed" defaultChecked className="size-4" />
+            {a.confirmedOnCreate}
+          </label>
         </>
       ) : (
         <p className="text-sm text-muted-foreground">{a.rescheduleHint}</p>
       )}
 
-      <div>
-        <SubmitButton disabled={!slot}>{mode === "create" ? a.save : a.saveReschedule}</SubmitButton>
-      </div>
+      <StickySubmit disabled={!slot}>{mode === "create" ? a.save : a.saveReschedule}</StickySubmit>
+    </ActionForm>
+  );
+}
+
+/** Llegada sin cita: barbero y servicio en fichas, cliente opcional y notas. Empieza "ahora". */
+export function WalkInForm({
+  action,
+  services,
+  professionals,
+  searchCustomers,
+  agendaHref,
+  initialProfessionalId,
+}: {
+  action: FormAction<Target>;
+  services: { id: string; label: string }[];
+  professionals: { id: string; name: string }[];
+  searchCustomers: SearchCustomers | null;
+  agendaHref: string;
+  initialProfessionalId?: string;
+}) {
+  const [serviceId, setServiceId] = React.useState(services.length === 1 ? services[0]!.id : "");
+  const [professionalId, setProfessionalId] = React.useState(initialProfessionalId ?? (professionals.length === 1 ? professionals[0]!.id : ""));
+  return (
+    <ActionForm action={action} successMessage={a.walkInSaved} redirectTo={(d: Target) => `${agendaHref}?fecha=${d.date}`}>
+      <input type="hidden" name="serviceId" value={serviceId} />
+      <input type="hidden" name="professionalId" value={professionalId} />
+      <ChipGroup label={a.step.professional} name="professionalId" value={professionalId} onChange={setProfessionalId} options={professionals.map((p) => ({ value: p.id, label: p.name }))} />
+      <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
+      <CustomerPicker searchCustomers={searchCustomers} />
+      <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
+      <StickySubmit disabled={!serviceId || !professionalId}>{a.walkInSave}</StickySubmit>
     </ActionForm>
   );
 }

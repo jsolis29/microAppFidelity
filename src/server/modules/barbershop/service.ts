@@ -14,7 +14,7 @@ const MODULE_NOT_FOUND = () => errors.notFound("El módulo de barbería");
 const SERVICE_NAME_TAKEN = () =>
   new AppError("CONFLICT", "Ya existe un servicio con ese nombre.", { name: ["Ya existe un servicio con ese nombre."] });
 
-async function moduleEnabled(tx: Tx, businessId: string): Promise<boolean> {
+export async function moduleEnabled(tx: Tx, businessId: string): Promise<boolean> {
   const b = await tx.business.findUnique({
     where: { id: businessId },
     select: { category: true, settings: { select: { appointmentsEnabled: true } } },

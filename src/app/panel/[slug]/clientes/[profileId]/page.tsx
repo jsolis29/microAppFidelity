@@ -8,6 +8,7 @@ import { formatDate, formatDateTime, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getCustomerDetail } from "@/server/modules/cards/service";
+import { getCustomerVisits } from "@/server/modules/barbershop/visits";
 import { requireBusiness } from "@/server/web/session";
 import { anonymizeCustomerAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
@@ -22,6 +23,8 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
     if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
     throw e;
   });
+  // Solo con el módulo de citas activo (si no, devuelve null y no se muestra el bloque).
+  const visits = await getCustomerVisits(b.actor, b.businessId, p.id);
   const canAdjust = can(b.actor, "stamp:adjust", b.businessId);
   const canPrivacy = can(b.actor, "customer:privacy", b.businessId);
 
@@ -40,7 +43,29 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
           )
         }
       />
-      {p.cards.map((c) => (
+      {visits ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.visits.title}</CardTitle>
+            <CardDescription>
+              {visits.total === 0
+                ? t.visits.none
+                : t.visits.breakdown.replace("{a}", String(visits.fromAppointments)).replace("{s}", String(visits.fromStamps))}
+            </CardDescription>
+          </CardHeader>
+          {visits.total > 0 ? (
+            <CardContent className="grid gap-1 text-sm sm:grid-cols-2">
+              <p>
+                {t.visits.total}: <span className="font-semibold">{visits.total}</span>
+              </p>
+              <p>
+                {t.visits.last}: <span className="font-semibold">{formatDateTime(visits.lastVisitAt)}</span>
+              </p>
+            </CardContent>
+          ) : null}
+        </Card>
+      ) : null}
+            {p.cards.map((c) => (
         <Card key={c.id}>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
             <div>

@@ -5,15 +5,17 @@ import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TextAreaField } from "@/components/ui/form-fields";
+import { ConfirmAction } from "@/components/ui/confirm";
+import { Input, Label } from "@/components/ui/input";
 import { Alert, PageHeader } from "@/components/ui/misc";
-import { formatDate, formatMoney, t } from "@/i18n";
+import { formatDate, formatDateTime, formatMoney, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { canReschedule } from "@/server/modules/barbershop/appointments";
 import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/agenda-service";
 import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
-import { findSlotsAction, rescheduleAppointmentAction, searchAgendaCustomersAction, updateAppointmentAction } from "../actions";
+import { findSlotsAction, rescheduleAppointmentAction, searchAgendaCustomersAction, updateAppointmentAction, voidAttendanceAction } from "../actions";
 import { BookingForm, CustomerPicker } from "../booking-form";
 
 export const metadata = { title: "Cita" };
@@ -35,7 +37,12 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
   const start = utcToZoned(appt.startsAt, appt.timezone);
   const end = utcToZoned(appt.endsAt, appt.timezone);
   const editable = canReschedule(appt.status);
-  const professionalName = setup.professionals.find((p) => p.id === appt.professionalId)?.name;
+  const activeProfessional = setup.professionals.some((p) => p.id === appt.professionalId);
+  const canVoid = appt.canVoidAttendance && can(b.actor, "attendance:void", b.businessId);
+  const when = (d: Date) => {
+    const z = utcToZoned(d, appt.timezone);
+    return `${formatDate(`${z.date}T12:00:00Z`, { day: "numeric", month: "short" }, "UTC")} ${formatTimeOfDay(z.minute)}`;
+  };
   const searchCustomers = can(b.actor, "customer:read", b.businessId) ? searchAgendaCustomersAction.bind(null, slug) : null;
 
   return (
@@ -53,16 +60,44 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
           </p>
           <p>
             {appt.serviceName} · {appt.durationMinutes} {t.barbershop.minutes} · {formatMoney(appt.priceCents, setup.currency)}
-            {professionalName ? ` · ${professionalName}` : ""}
+            {` · ${appt.professionalName}`}
           </p>
-          {appt.guestPhone ? <p className="text-muted-foreground">{appt.guestPhone}</p> : null}
+          {appt.customerPhone ? (
+            <p className="text-muted-foreground">
+              {a.customerPhone}: {appt.customerPhone}
+            </p>
+          ) : null}
           {appt.notes ? <p className="whitespace-pre-line text-muted-foreground">{appt.notes}</p> : null}
         </CardContent>
       </Card>
 
-      {!editable ? (
-        <Alert>{t.enums.appointmentStatus[appt.status]}</Alert>
-      ) : (
+      {appt.attendanceVoidedAt ? (
+        <Alert tone="warning">
+          {a.attendanceVoided}
+          {appt.attendanceVoidReason ? `: ${appt.attendanceVoidReason}` : ""}
+        </Alert>
+      ) : null}
+      {canVoid ? (
+        <div>
+          <ConfirmAction
+            action={voidAttendanceAction.bind(null, slug, appt.id)}
+            title={a.voidTitle}
+            description={a.voidDescription}
+            confirmLabel={a.voidAttendance}
+            successMessage={a.voided}
+            danger
+            extra={
+              <div className="grid gap-1.5">
+                <Label htmlFor="void-reason">{a.voidReason}</Label>
+                <Input id="void-reason" name="reason" maxLength={200} />
+              </div>
+            }
+          >
+            {a.voidAttendance}
+          </ConfirmAction>
+        </div>
+      ) : null}
+      {!editable ? null : (
         <>
           <Card>
             <CardHeader>
@@ -84,7 +119,7 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
                 excludeAppointmentId={appt.id}
                 initial={{
                   serviceId: setup.services.some((s) => s.id === appt.serviceId) ? appt.serviceId : undefined,
-                  professionalId: professionalName ? appt.professionalId : undefined,
+                  professionalId: activeProfessional ? appt.professionalId : undefined,
                   date: appt.date >= setup.today ? appt.date : setup.today,
                 }}
               />
@@ -107,6 +142,39 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
           </Card>
         </>
       )}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{a.history}</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {appt.events.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{a.noHistory}</p>
+          ) : (
+            <ol className="grid gap-2 text-sm">
+              {appt.events.map((e) => {
+                const d = (e.data ?? {}) as { from?: { startsAt?: string; professionalName?: string }; to?: { startsAt?: string; professionalName?: string }; reason?: string };
+                const detail =
+                  e.type === "RESCHEDULED" && d.from?.startsAt && d.to?.startsAt
+                    ? `${when(new Date(d.from.startsAt))}${d.from.professionalName ? ` (${d.from.professionalName})` : ""} → ${when(new Date(d.to.startsAt))}${d.to.professionalName ? ` (${d.to.professionalName})` : ""}`
+                    : d.reason
+                      ? `${a.cancelledReason}: ${d.reason}`
+                      : null;
+                return (
+                  <li key={e.id} className="grid gap-0.5 border-l-2 pl-3">
+                    <span className="font-medium">{a.events[e.type]}</span>
+                    {detail ? <span>{detail}</span> : null}
+                    <span className="text-xs text-muted-foreground">
+                      {formatDateTime(e.createdAt, appt.timezone)}
+                      {e.actorName ? ` · ${a.by} ${e.actorName}` : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }

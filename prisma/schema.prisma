@@ -111,6 +111,18 @@ enum AuthTokenPurpose {
   CUSTOMER_LOGIN
 }
 
+enum AppointmentEventType {
+  CREATED
+  UPDATED
+  RESCHEDULED
+  CONFIRMED
+  CANCELLED
+  COMPLETED
+  NO_SHOW
+  WALK_IN
+  ATTENDANCE_VOIDED
+}
+
 enum AppointmentStatus {
   PENDING
   CONFIRMED
@@ -276,6 +288,7 @@ model Business {
   profSchedules     ProfessionalSchedule[]
   profTimeOff       ProfessionalTimeOff[]
   appointments      Appointment[]
+  appointmentEvents AppointmentEvent[]
 
   @@index([status])
   @@index([createdAt])
@@ -650,30 +663,40 @@ model CatalogService {
 /// Copia nombre, duración y precio del servicio al reservar: editar el catálogo no cambia citas existentes.
 /// Sin doble reserva por barbero: EXCLUDE con btree_gist sobre las citas PENDING/CONFIRMED (migración SQL).
 model Appointment {
-  id              String            @id @default(uuid(7)) @db.Uuid
-  businessId      String            @map("business_id") @db.Uuid
-  professionalId  String            @map("professional_id") @db.Uuid
-  serviceId       String            @map("service_id") @db.Uuid
-  profileId       String?           @map("profile_id") @db.Uuid
-  guestName       String?           @map("guest_name")
-  guestPhone      String?           @map("guest_phone")
-  startsAt        DateTime          @map("starts_at") @db.Timestamptz(3)
-  endsAt          DateTime          @map("ends_at") @db.Timestamptz(3)
-  serviceName     String            @map("service_name")
-  durationMinutes Int               @map("duration_minutes")
-  priceCents      Int               @map("price_cents")
-  status          AppointmentStatus @default(PENDING)
-  notes           String?
-  cancelledAt     DateTime?         @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason    String?           @map("cancel_reason")
-  createdById     String?           @map("created_by_id") @db.Uuid
-  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                   String            @id @default(uuid(7)) @db.Uuid
+  businessId           String            @map("business_id") @db.Uuid
+  professionalId       String            @map("professional_id") @db.Uuid
+  serviceId            String            @map("service_id") @db.Uuid
+  profileId            String?           @map("profile_id") @db.Uuid
+  guestName            String?           @map("guest_name")
+  guestPhone           String?           @map("guest_phone")
+  startsAt             DateTime          @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime          @map("ends_at") @db.Timestamptz(3)
+  serviceName          String            @map("service_name")
+  durationMinutes      Int               @map("duration_minutes")
+  priceCents           Int               @map("price_cents")
+  status               AppointmentStatus @default(PENDING)
+  notes                String?
+  cancelledAt          DateTime?         @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason         String?           @map("cancel_reason")
+  /// Asistencia (INC-04): se llena al completar; una llegada sin cita nace COMPLETED con isWalkIn.
+  completedAt          DateTime?         @map("completed_at") @db.Timestamptz(3)
+  completedById        String?           @map("completed_by_id") @db.Uuid
+  noShowAt             DateTime?         @map("no_show_at") @db.Timestamptz(3)
+  isWalkIn             Boolean           @default(false) @map("is_walk_in")
+  /// Asistencia anulada por error (CIT-RN-15): la cita sigue COMPLETED pero deja de contar como visita.
+  attendanceVoidedAt   DateTime?         @map("attendance_voided_at") @db.Timestamptz(3)
+  attendanceVoidedById String?           @map("attendance_voided_by_id") @db.Uuid
+  attendanceVoidReason String?           @map("attendance_void_reason")
+  createdById          String?           @map("created_by_id") @db.Uuid
+  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business     Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
   professional Professional             @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: NoAction)
   service      CatalogService           @relation(fields: [serviceId, businessId], references: [id, businessId], onDelete: NoAction)
   profile      CustomerBusinessProfile? @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: NoAction)
+  events       AppointmentEvent[]
 
   @@unique([id, businessId])
   @@index([businessId, startsAt])
@@ -704,4 +727,27 @@ model AuditLog {
   @@index([action, createdAt])
   @@index([actorId])
   @@map("audit_logs")
+}
+
+/// Historial visible de una cita (INC-04). Solo se inserta: un trigger rechaza UPDATE y DELETE
+/// (salvo el borrado en cascada al purgar el negocio). El actor se copia (id + nombre) sin FK.
+model AppointmentEvent {
+  id            String               @id @default(uuid(7)) @db.Uuid
+  businessId    String               @map("business_id") @db.Uuid
+  appointmentId String               @map("appointment_id") @db.Uuid
+  type          AppointmentEventType
+  fromStatus    AppointmentStatus?   @map("from_status")
+  toStatus      AppointmentStatus?   @map("to_status")
+  actorId       String?              @map("actor_id") @db.Uuid
+  actorName     String?              @map("actor_name")
+  /// Detalle según el tipo: horario anterior y nuevo, motivo, etc.
+  data          Json?
+  createdAt     DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business    Business    @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointment Appointment @relation(fields: [appointmentId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([appointmentId, createdAt])
+  @@index([businessId, createdAt])
+  @@map("appointment_events")
 }

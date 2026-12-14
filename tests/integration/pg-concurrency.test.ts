@@ -9,7 +9,8 @@ import { addStamp } from "@/server/modules/loyalty/service";
 import { getPlatformStats, listAuditLogs, listUsers } from "@/server/modules/platform/service";
 import { getDashboardStats, getReports } from "@/server/modules/reports/service";
 import { listStaff } from "@/server/modules/staff/service";
-import { createAppointment, findSlots, getAgendaDay, searchAgendaCustomers } from "@/server/modules/barbershop/agenda-service";
+import { createAppointment, findSlots, getAgendaDay, getAppointment, searchAgendaCustomers } from "@/server/modules/barbershop/agenda-service";
+import { getCustomerVisits } from "@/server/modules/barbershop/visits";
 import { createCatalogService, createProfessional, getBarbershopCatalog } from "@/server/modules/barbershop/service";
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
@@ -83,12 +84,15 @@ describe("Consultas en serie dentro de transacciones (pg)", () => {
     const { timezone } = await getAgendaDay(t.owner, t.business.id, {});
     const date = addDaysToDate(todayIn(timezone), 2);
     const profiles = await listCustomers(t.owner, t.business.id, {});
-    await createAppointment(t.owner, t.business.id, { professionalId: p.id, serviceId: s.id, startsAt: zonedTimeToUtc(date, 600, timezone).toISOString(), profileId: profiles.items[0]!.id }, ctx);
+    const appt = await createAppointment(t.owner, t.business.id, { professionalId: p.id, serviceId: s.id, startsAt: zonedTimeToUtc(date, 600, timezone).toISOString(), profileId: profiles.items[0]!.id }, ctx);
 
     expect(await overlapsDuring(() => getAgendaDay(t.owner, t.business.id, { date }))).toBe(0);
     expect(await overlapsDuring(() => searchAgendaCustomers(t.owner, t.business.id, { q: "Serie" }))).toBe(0);
     expect(await overlapsDuring(() => getBarbershopCatalog(t.owner, t.business.id))).toBe(0);
     expect(await overlapsDuring(() => findSlots(t.owner, t.business.id, { serviceId: s.id, date }))).toBe(0);
+    // Detalle de la cita: perfil, barbero e historial (INC-04); visitas del cliente desde la vista.
+    expect(await overlapsDuring(() => getAppointment(t.owner, t.business.id, appt.id))).toBe(0);
+    expect(await overlapsDuring(() => getCustomerVisits(t.owner, t.business.id, profiles.items[0]!.id))).toBe(0);
   });
 
   it("administración: negocios, usuarios, estadísticas y auditoría", async () => {

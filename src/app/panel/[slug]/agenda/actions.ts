@@ -4,13 +4,17 @@ import type { ActionResult } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import {
   cancelAppointment,
+  completeAppointment,
   confirmAppointment,
   createAppointment,
   findSlots,
   getAppointment,
+  markNoShow,
+  registerWalkIn,
   rescheduleAppointment,
   searchAgendaCustomers,
   updateAppointment,
+  voidAttendance,
 } from "@/server/modules/barbershop/agenda-service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
@@ -65,16 +69,48 @@ export async function updateAppointmentAction(slug: string, appointmentId: strin
   });
 }
 
-export async function confirmAppointmentAction(slug: string, appointmentId: string) {
+/** Lo que la pantalla mostraba: si la cita cambió mientras tanto, el servicio responde CONFLICT. */
+export type ExpectedAppointment = { expectedStatus: string; expectedStartsAt: string };
+
+export async function confirmAppointmentAction(slug: string, appointmentId: string, expected: ExpectedAppointment) {
   return runAction("confirm_appointment", async () => {
     const { actor, businessId, ctx } = await scope(slug);
-    await confirmAppointment(actor, businessId, appointmentId, ctx);
+    await confirmAppointment(actor, businessId, appointmentId, expected, ctx);
   });
 }
 
-export async function cancelAppointmentAction(slug: string, appointmentId: string, form: FormData) {
+export async function cancelAppointmentAction(slug: string, appointmentId: string, expected: ExpectedAppointment, form: FormData) {
   return runAction("cancel_appointment", async () => {
     const { actor, businessId, ctx } = await scope(slug);
-    await cancelAppointment(actor, businessId, appointmentId, formToObject(form), ctx);
+    await cancelAppointment(actor, businessId, appointmentId, { ...formToObject(form), ...expected }, ctx);
+  });
+}
+
+export async function completeAppointmentAction(slug: string, appointmentId: string, expected: ExpectedAppointment) {
+  return runAction("complete_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await completeAppointment(actor, businessId, appointmentId, expected, ctx);
+  });
+}
+
+export async function markNoShowAction(slug: string, appointmentId: string, expected: ExpectedAppointment) {
+  return runAction("mark_no_show", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await markNoShow(actor, businessId, appointmentId, expected, ctx);
+  });
+}
+
+export async function registerWalkInAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("register_walk_in", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const a = await registerWalkIn(actor, businessId, formToObject(form), ctx);
+    return agendaTarget(actor, businessId, a.id);
+  });
+}
+
+export async function voidAttendanceAction(slug: string, appointmentId: string, form: FormData) {
+  return runAction("void_attendance", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await voidAttendance(actor, businessId, appointmentId, formToObject(form), ctx);
   });
 }

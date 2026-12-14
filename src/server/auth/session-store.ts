@@ -80,7 +80,7 @@ export async function resolveStaffActor(token: string): Promise<StaffActor | nul
     await tx.$executeRaw`SELECT set_config('app.bypass_rls', 'on', true)`;
     return tx.businessMembership.findMany({
       where: { userId: user.id, status: "ACTIVE" },
-      include: { business: { select: { id: true, slug: true, name: true, status: true } } },
+      include: { business: { select: { id: true, slug: true, name: true, status: true, trialEndsAt: true, paidUntil: true } } },
       orderBy: { createdAt: "asc" },
     });
   });
@@ -100,6 +100,8 @@ export async function resolveStaffActor(token: string): Promise<StaffActor | nul
         businessSlug: m.business.slug,
         businessName: m.business.name,
         businessStatus: m.business.status,
+        trialEndsAt: m.business.trialEndsAt,
+        paidUntil: m.business.paidUntil,
         role: m.role,
       })),
   };

@@ -9,6 +9,7 @@ export type ErrorCode =
   | "PRECONDITION_FAILED"
   | "RATE_LIMITED"
   | "INTEGRATION_NOT_CONFIGURED"
+  | "SUBSCRIPTION_EXPIRED"
   | "INTERNAL";
 
 const HTTP_STATUS: Record<ErrorCode, number> = {
@@ -20,6 +21,7 @@ const HTTP_STATUS: Record<ErrorCode, number> = {
   PRECONDITION_FAILED: 412,
   RATE_LIMITED: 429,
   INTEGRATION_NOT_CONFIGURED: 503,
+  SUBSCRIPTION_EXPIRED: 402,
   INTERNAL: 500,
 };
 
@@ -47,6 +49,9 @@ export const errors = {
   conflict: (msg: string) => new AppError("CONFLICT", msg),
   precondition: (msg: string) => new AppError("PRECONDITION_FAILED", msg),
   rateLimited: () => new AppError("RATE_LIMITED", "Demasiadas solicitudes. Intenta de nuevo en un momento."),
+  // La prueba o la suscripción anual del negocio venció: el personal no puede operar.
+  subscriptionExpired: () =>
+    new AppError("SUBSCRIPTION_EXPIRED", "La suscripción de este negocio venció. Paga la suscripción anual para seguir operando."),
   notConfigured: (what: string) =>
     new AppError("INTEGRATION_NOT_CONFIGURED", `${what} no está configurado en este entorno.`),
 };

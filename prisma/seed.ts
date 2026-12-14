@@ -48,6 +48,8 @@ async function main() {
           currency: "COP",
           primaryColor: "#3B2A20",
           secondaryColor: "#F2B544",
+          // Demo con acceso: suscripción pagada por un año.
+          paidUntil: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000),
         },
       });
       await tx.businessSettings.create({ data: { businessId: business.id, stampCooldownSeconds: 10 } });

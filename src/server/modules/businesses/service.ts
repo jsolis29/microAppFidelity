@@ -6,17 +6,21 @@ import { isUniqueViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
+import { addDaysToDate, parseLocalDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { createInvitationTx, sendInvitationEmail } from "@/server/modules/staff/service";
 import { deleteStoredFile, storeImage, type ImageKind } from "@/server/storage";
 import {
   businessListQuerySchema,
   createBusinessSchema,
+  annualPaymentSchema,
   purgeBusinessSchema,
   slugify,
   statusChangeSchema,
+  trialEndSchema,
   updateBusinessSchema,
 } from "./schemas";
+import { nextPaidUntil, trialEndFrom } from "./subscription";
 
 const SLUG_TAKEN = () => new AppError("CONFLICT", "Ese identificador público ya está en uso.", { slug: ["Ya está en uso."] });
 
@@ -44,6 +48,7 @@ export async function createBusiness(actor: StaffActor, input: unknown, ctx: Req
   assertSuperAdmin(actor);
   const data = parseInput(createBusinessSchema, input);
   const { ownerEmail, ownerName: _ownerName, slug: requestedSlug, ...profile } = data;
+  const { subscription } = await getPlatformSettings();
 
   const result = await withPlatform(async (tx) => {
     let slug = requestedSlug ?? slugify(profile.name);
@@ -54,7 +59,9 @@ export async function createBusiness(actor: StaffActor, input: unknown, ctx: Req
       }
     }
     if (slug.length < 3) slug = `${slug}-negocio`;
-    const business = await tx.business.create({ data: { ...profile, slug } });
+    // Cada negocio nuevo arranca con la prueba gratuita configurada por el super admin.
+    const trialEndsAt = trialEndFrom(new Date(), subscription.defaultTrialDays);
+    const business = await tx.business.create({ data: { ...profile, slug, trialEndsAt } });
     await tx.businessSettings.create({ data: { businessId: business.id } });
     const inv = await createInvitationTx(tx, {
       businessId: business.id,
@@ -68,7 +75,7 @@ export async function createBusiness(actor: StaffActor, input: unknown, ctx: Req
       action: "business.created",
       entityType: "business",
       entityId: business.id,
-      metadata: { slug: business.slug, name: business.name },
+      metadata: { slug: business.slug, name: business.name, trialEndsAt: trialEndsAt.toISOString() },
       ip: ctx.ip,
     });
     return { business, token: inv.token };
@@ -181,6 +188,65 @@ export async function setBusinessStatus(
       metadata: { from: current.status, to: status, reason: reason ?? null },
       ip: ctx.ip,
     });
+  });
+}
+
+// ───────────────────────── Suscripción ─────────────────────────
+
+/** Máximo de años hacia adelante para fijar el fin de la prueba (evita errores de tipeo). */
+const MAX_TRIAL_YEARS_AHEAD = 3;
+
+/**
+ * Fija (o extiende, o acorta) el fin de la prueba. La fecha se interpreta en la zona horaria del
+ * negocio y la prueba dura hasta el final de ese día.
+ */
+export async function setBusinessTrialEnd(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
+  assertSuperAdmin(actor);
+  const id = parseInput(uuidSchema, businessId);
+  const { trialEndsOn } = parseInput(trialEndSchema, input);
+  const invalid = (msg: string) => new AppError("VALIDATION", msg, { trialEndsOn: [msg] });
+  if (!parseLocalDate(trialEndsOn)) throw invalid("Fecha inválida.");
+  return withPlatform(async (tx) => {
+    const current = await tx.business.findUnique({ where: { id }, select: { timezone: true, trialEndsAt: true } });
+    if (!current) throw errors.notFound("El negocio");
+    if (trialEndsOn > addDaysToDate(todayIn(current.timezone), 366 * MAX_TRIAL_YEARS_AHEAD)) {
+      throw invalid(`Máximo ${MAX_TRIAL_YEARS_AHEAD} años hacia adelante.`);
+    }
+    const trialEndsAt = zonedTimeToUtc(addDaysToDate(trialEndsOn, 1), 0, current.timezone);
+    await tx.business.update({ where: { id }, data: { trialEndsAt } });
+    await audit(tx, actor, {
+      businessId: null,
+      action: "business.trial_set",
+      entityType: "business",
+      entityId: id,
+      metadata: { from: current.trialEndsAt?.toISOString() ?? null, to: trialEndsAt.toISOString() },
+      ip: ctx.ip,
+    });
+    return { trialEndsAt };
+  });
+}
+
+/** "Registrar pago anual": paid_until = max(now, paid_until) + 1 año. */
+export async function registerAnnualPayment(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
+  assertSuperAdmin(actor);
+  const id = parseInput(uuidSchema, businessId);
+  const { note } = parseInput(annualPaymentSchema, input);
+  return withPlatform(async (tx) => {
+    // Bloquea la fila: dos registros simultáneos suman dos años, nunca se pisan.
+    const rows = await tx.$queryRaw<{ paid_until: Date | null }[]>`SELECT paid_until FROM businesses WHERE id = ${id}::uuid FOR UPDATE`;
+    if (!rows[0]) throw errors.notFound("El negocio");
+    const from = rows[0].paid_until;
+    const paidUntil = nextPaidUntil(from, new Date());
+    await tx.business.update({ where: { id }, data: { paidUntil } });
+    await audit(tx, actor, {
+      businessId: null,
+      action: "business.payment_registered",
+      entityType: "business",
+      entityId: id,
+      metadata: { from: from?.toISOString() ?? null, to: paidUntil.toISOString(), note: note ?? null },
+      ip: ctx.ip,
+    });
+    return { paidUntil };
   });
 }
 

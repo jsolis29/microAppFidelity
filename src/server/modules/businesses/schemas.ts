@@ -55,6 +55,16 @@ export const statusChangeSchema = z.object({
   reason: optionalText(300),
 });
 
+/** Fecha (calendario del negocio) hasta la que dura la prueba, inclusive. */
+export const trialEndSchema = z.object({
+  trialEndsOn: z.string({ error: "Indica una fecha." }).trim().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida."),
+});
+
+export const annualPaymentSchema = z.object({
+  /** Referencia o nota del pago (p. ej. número de SINPE). Solo queda en la auditoría. */
+  note: optionalText(300),
+});
+
 export const purgeBusinessSchema = z.object({
   confirmSlug: z.string().trim(),
 });

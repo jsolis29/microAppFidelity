@@ -1,5 +1,6 @@
 import type { BusinessStatus, MembershipRole, PlatformRole } from "@/generated/prisma/enums";
 import { errors } from "@/server/lib/errors";
+import { hasSubscriptionAccess } from "@/server/modules/businesses/subscription";
 
 export const PERMISSIONS = [
   "business:update",
@@ -65,6 +66,9 @@ export interface MembershipInfo {
   businessSlug: string;
   businessName: string;
   businessStatus: BusinessStatus;
+  /** Suscripción del negocio (se cargan junto con la membresía: sin consultas extra por petición). */
+  trialEndsAt: Date | null;
+  paidUntil: Date | null;
   role: MembershipRole;
 }
 
@@ -96,11 +100,21 @@ export function membershipFor(actor: StaffActor, businessId: string): Membership
   return actor.memberships.find((m) => m.businessId === businessId);
 }
 
+/**
+ * El personal de un negocio activo cuya prueba/suscripción venció queda bloqueado.
+ * El SUPER_ADMIN nunca se bloquea por suscripción.
+ */
+export function isSubscriptionBlocked(actor: StaffActor, m: MembershipInfo, now: Date = new Date()): boolean {
+  return m.businessStatus === "ACTIVE" && !isSuperAdmin(actor) && !hasSubscriptionAccess(m, now);
+}
+
 export function can(actor: StaffActor, permission: Permission, businessId: string): boolean {
   const m = membershipFor(actor, businessId);
   if (m) {
     // Un negocio suspendido o archivado no puede operar.
     if (m.businessStatus !== "ACTIVE") return isSuperAdmin(actor) && SUPER_ADMIN_PERMISSIONS.has(permission);
+    // Prueba o suscripción vencida: el personal no opera (ni lee) hasta que se pague.
+    if (isSubscriptionBlocked(actor, m)) return false;
     if (roleHas(m.role, permission)) return true;
   }
   return isSuperAdmin(actor) && SUPER_ADMIN_PERMISSIONS.has(permission);
@@ -112,7 +126,10 @@ export function can(actor: StaffActor, permission: Permission, businessId: strin
  */
 export function assertPermission(actor: StaffActor, permission: Permission, businessId: string): void {
   if (can(actor, permission, businessId)) return;
-  if (!membershipFor(actor, businessId) && !isSuperAdmin(actor)) throw errors.notFound("El negocio");
+  const m = membershipFor(actor, businessId);
+  if (!m && !isSuperAdmin(actor)) throw errors.notFound("El negocio");
+  // Código propio para que la UI muestre la pantalla de pago en vez de un error genérico.
+  if (m && isSubscriptionBlocked(actor, m)) throw errors.subscriptionExpired();
   throw errors.forbidden();
 }
 

@@ -16,7 +16,19 @@ import { SelectField } from "@/components/ui/form-fields";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { publicFileUrl } from "@/server/storage";
 import { requireSuperAdmin } from "@/server/web/session";
-import { purgeBusinessAction, setAppointmentsOverrideAction, setBusinessStatusAction, updateBusinessAdminAction, uploadBusinessImageAdminAction } from "../../actions";
+import {
+  purgeBusinessAction,
+  registerAnnualPaymentAction,
+  setAppointmentsOverrideAction,
+  setBusinessStatusAction,
+  setBusinessTrialEndAction,
+  updateBusinessAdminAction,
+  uploadBusinessImageAdminAction,
+} from "../../actions";
+import { SubscriptionBadge } from "@/components/business/subscription";
+import { TextField } from "@/components/ui/form-fields";
+import { subscriptionState } from "@/server/modules/businesses/subscription";
+import { utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { InviteOwner } from "./invite-owner";
 import { Email } from "@/components/ui/email";
 
@@ -32,6 +44,10 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
   const { security } = await getPlatformSettings();
   const appointments = await getAppointmentsOverride(actor, b.id);
   const owner = b.memberships.find((m) => m.role === "OWNER" && m.status === "ACTIVE");
+  const sub = subscriptionState(b);
+  const st = t.subscription;
+  // La prueba dura hasta el final del día indicado: trialEndsAt es la medianoche local siguiente.
+  const trialEndsOn = b.trialEndsAt ? utcToZoned(new Date(b.trialEndsAt.getTime() - 1), b.timezone).date : "";
   const reason = <div className="grid gap-1.5"><Label htmlFor="reason">Motivo (opcional)</Label><Input id="reason" name="reason" maxLength={300} /></div>;
 
   return (
@@ -54,6 +70,36 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
         <StatCard label="Tarjetas" value={b._count.cards} />
         <StatCard label="Movimientos de sellos" value={b._count.stampTransactions} />
       </StatGrid>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex flex-wrap items-center gap-2">{st.adminTitle} <SubscriptionBadge status={sub.status} /></CardTitle>
+          <CardDescription>{st.adminDescription}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-5 text-sm">
+          <dl className="grid gap-2 sm:grid-cols-3">
+            <div><dt className="text-muted-foreground">{st.trialEndsAt}</dt><dd>{b.trialEndsAt ? formatDateTime(b.trialEndsAt, b.timezone) : st.never}</dd></div>
+            <div><dt className="text-muted-foreground">{st.paidUntil}</dt><dd>{b.paidUntil ? formatDateTime(b.paidUntil, b.timezone) : st.never}</dd></div>
+            <div><dt className="text-muted-foreground">{st.daysLeft}</dt><dd>{sub.daysLeft}</dd></div>
+          </dl>
+          <ActionForm action={setBusinessTrialEndAction.bind(null, b.id)} successMessage={st.trialSaved} className="sm:grid-cols-[1fr_auto] sm:items-end">
+            <TextField label={st.setTrial} name="trialEndsOn" type="date" defaultValue={trialEndsOn} hint={st.setTrialHint} required />
+            <SubmitButton>{st.saveTrial}</SubmitButton>
+          </ActionForm>
+          <div>
+            <ConfirmAction
+              action={registerAnnualPaymentAction.bind(null, b.id)}
+              title={st.registerPaymentConfirm}
+              description={st.registerPaymentDescription}
+              confirmLabel={st.registerPayment}
+              successMessage={st.paymentRegistered}
+              extra={<div className="grid gap-1.5"><Label htmlFor="note">{st.paymentNote}</Label><Input id="note" name="note" maxLength={300} /></div>}
+            >
+              {st.registerPayment}
+            </ConfirmAction>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader><CardTitle>Equipo y propietario</CardTitle></CardHeader>

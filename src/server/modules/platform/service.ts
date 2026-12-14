@@ -34,9 +34,18 @@ export const platformSettingsSchema = z.object({
       termsVersion: z.string().trim().min(1).max(20).default("2026-12"),
     })
     .default({ retentionDaysBeforePurge: 30, termsVersion: "2026-12" }),
+  subscription: z
+    .object({
+      /** Días de prueba gratuita que recibe cada negocio nuevo. */
+      defaultTrialDays: z.coerce.number().int().min(0).max(365).default(30),
+      /** Instrucciones de pago (texto plano) que ve un negocio con la suscripción vencida. */
+      paymentInstructions: z.string().trim().max(1000).default(""),
+    })
+    .default({ defaultTrialDays: 30, paymentInstructions: "" }),
 });
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
-const SECTIONS = ["general", "branding", "security"] as const;
+const SECTIONS = ["general", "branding", "security", "subscription"] as const;
+export type PlatformSettingsSection = (typeof SECTIONS)[number];
 
 export async function getPlatformSettings(): Promise<PlatformSettings> {
   const rows = await prismaBase().platformSetting.findMany({ where: { key: { in: [...SECTIONS] } } });

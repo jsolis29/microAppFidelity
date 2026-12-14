@@ -3,9 +3,17 @@
 import type { ActionResult } from "@/server/lib/errors";
 import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
-import { createBusiness, purgeBusiness, setBusinessStatus, updateBusiness, uploadBusinessImage } from "@/server/modules/businesses/service";
+import {
+  createBusiness,
+  purgeBusiness,
+  registerAnnualPayment,
+  setBusinessStatus,
+  setBusinessTrialEnd,
+  updateBusiness,
+  uploadBusinessImage,
+} from "@/server/modules/businesses/service";
 import { setAppointmentsOverride } from "@/server/modules/barbershop/service";
-import { resetUserAccess, setPlatformRole, setUserStatus, updatePlatformSettings } from "@/server/modules/platform/service";
+import { resetUserAccess, setPlatformRole, setUserStatus, updatePlatformSettings, type PlatformSettingsSection } from "@/server/modules/platform/service";
 import { inviteStaff } from "@/server/modules/staff/service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireSuperAdmin } from "@/server/web/session";
@@ -51,6 +59,20 @@ export async function setAppointmentsOverrideAction(id: string, _: ActionResult<
   });
 }
 
+export async function setBusinessTrialEndAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_business_trial", async () => {
+    const { actor, ctx } = await admin();
+    await setBusinessTrialEnd(actor, id, formToObject(form), ctx);
+  });
+}
+
+export async function registerAnnualPaymentAction(id: string, form: FormData) {
+  return runAction("admin_business_payment", async () => {
+    const { actor, ctx } = await admin();
+    await registerAnnualPayment(actor, id, formToObject(form), ctx);
+  });
+}
+
 export async function purgeBusinessAction(id: string, form: FormData) {
   return runAction("admin_purge_business", async () => {
     const { actor, ctx } = await admin();
@@ -86,7 +108,7 @@ export async function resetUserAccessAction(userId: string) {
   });
 }
 
-export async function updatePlatformSettingsAction(section: "general" | "branding" | "security", _: ActionResult<unknown> | null, form: FormData) {
+export async function updatePlatformSettingsAction(section: PlatformSettingsSection, _: ActionResult<unknown> | null, form: FormData) {
   return runAction("admin_platform_settings", async () => {
     const { actor, ctx } = await admin();
     await updatePlatformSettings(actor, section, formToObject(form), ctx);

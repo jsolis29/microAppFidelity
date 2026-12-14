@@ -1,7 +1,8 @@
 "use client";
 
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
-import { ColorField, SelectField, TextField } from "@/components/ui/form-fields";
+import { ColorField, SelectField, TextAreaField, TextField } from "@/components/ui/form-fields";
+import { t } from "@/i18n";
 import { COUNTRY_OPTIONS, CURRENCY_OPTIONS, TIMEZONE_OPTIONS, withCurrent } from "@/lib/locale-options";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import type { PlatformSettings } from "@/server/modules/platform/service";
@@ -43,6 +44,26 @@ export function SettingsForms({ settings }: { settings: PlatformSettings }) {
             <TextField label="Días archivado antes de poder eliminar" name="retentionDaysBeforePurge" type="number" min={0} max={3650} defaultValue={settings.security.retentionDaysBeforePurge} />
             <TextField label="Versión vigente de términos" name="termsVersion" defaultValue={settings.security.termsVersion} />
             <div className="flex justify-end sm:col-span-2"><SubmitButton>Guardar</SubmitButton></div>
+          </ActionForm>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t.subscription.settingsTitle}</CardTitle>
+          <CardDescription>{t.subscription.settingsDescription}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ActionForm action={updatePlatformSettingsAction.bind(null, "subscription")} successMessage="Guardado" className="grid gap-4">
+            <TextField label={t.subscription.defaultTrialDays} name="defaultTrialDays" type="number" min={0} max={365} defaultValue={settings.subscription.defaultTrialDays} />
+            <TextAreaField
+              label={t.subscription.paymentInstructions}
+              name="paymentInstructions"
+              rows={5}
+              maxLength={1000}
+              defaultValue={settings.subscription.paymentInstructions}
+              hint={t.subscription.paymentInstructionsHint}
+            />
+            <div className="flex justify-end"><SubmitButton>Guardar</SubmitButton></div>
           </ActionForm>
         </CardContent>
       </Card>

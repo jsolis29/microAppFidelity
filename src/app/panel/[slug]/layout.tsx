@@ -2,16 +2,37 @@ import Link from "next/link";
 import { AppShell } from "@/components/shell/app-shell";
 import type { NavItem } from "@/components/shell/nav";
 import { businessMobileHrefs } from "@/components/shell/nav-items";
+import { SubscriptionBlockedScreen } from "@/components/business/subscription";
 import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { isBarbershopEnabledFor } from "@/server/modules/barbershop/service";
+import { shouldWarnTrial, subscriptionState } from "@/server/modules/businesses/subscription";
+import { getPlatformSettings } from "@/server/modules/platform/service";
 import { requireBusiness } from "@/server/web/session";
 
 export default async function BusinessLayout({ children, params }: LayoutProps<"/panel/[slug]">) {
   const { slug } = await params;
-  const ctx = await requireBusiness(slug);
+  const ctx = await requireBusiness(slug, { allowExpired: true });
   const base = `/panel/${slug}`;
+  const others = ctx.actor.memberships.filter((m) => m.businessSlug !== slug);
+
+  // Prueba o suscripción vencida: el personal solo ve la pantalla de pago (el SUPER_ADMIN nunca se bloquea).
+  if (ctx.subscriptionBlocked) {
+    const { subscription, general } = await getPlatformSettings();
+    return (
+      <SubscriptionBlockedScreen
+        businessName={ctx.businessName}
+        everPaid={ctx.paidUntil !== null}
+        instructions={subscription.paymentInstructions}
+        supportEmail={general.supportEmail}
+        otherBusinesses={others.map((m) => ({ slug: m.businessSlug, name: m.businessName }))}
+      />
+    );
+  }
+  const sub = subscriptionState(ctx);
+  const trialWarning = (ctx.role === "OWNER" || ctx.role === "MANAGER") && ctx.status === "ACTIVE" && shouldWarnTrial(sub);
+
   const allowed = (p: Parameters<typeof can>[1]) => can(ctx.actor, p, ctx.businessId);
   const barbershop = await isBarbershopEnabledFor(ctx.actor, ctx.businessId);
 
@@ -29,7 +50,6 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     ...(allowed("audit:read") ? [{ href: `${base}/actividad`, label: t.nav.activity, icon: "activity" as const }] : []),
     ...(allowed("business:update") ? [{ href: `${base}/configuracion`, label: t.nav.settings, icon: "settings" as const }] : []),
   ];
-  const others = ctx.actor.memberships.filter((m) => m.businessSlug !== slug);
   return (
     <AppShell
       title={ctx.businessName}
@@ -54,6 +74,13 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
         ctx.status !== "ACTIVE" ? (
           <div className="px-4 pt-4 sm:px-6">
             <Alert tone="warning">Este negocio está {t.enums.businessStatus[ctx.status].toLowerCase()}. Las operaciones están deshabilitadas.</Alert>
+          </div>
+        ) : trialWarning ? (
+          <div className="px-4 pt-4 sm:px-6">
+            <Alert tone="warning">
+              {sub.daysLeft === 1 ? t.subscription.trialBannerOne : t.subscription.trialBanner.replace("{n}", String(sub.daysLeft))}{" "}
+              <Link href={`${base}/suscripcion`} className="font-medium underline">{t.subscription.trialBannerLink}</Link>
+            </Alert>
           </div>
         ) : null
       }

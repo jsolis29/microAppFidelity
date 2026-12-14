@@ -49,6 +49,33 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 
 **i18n**: interfaz en español con todos los textos en `src/i18n/es.ts` y formato de fechas y números por locale.
 
+## Suscripción: prueba gratuita + pago anual (rama `feature/suscripcion-demo`)
+
+- **Modelo**: `businesses.trial_ends_at` y `businesses.paid_until` (timestamptz, NULL). Acceso mientras
+  `now < max(trial_ends_at, paid_until)`. Regla pura en `src/server/modules/businesses/subscription.ts`
+  (`subscriptionState` → TRIAL / ACTIVE / EXPIRED, `endsAt`, `daysLeft`, `everPaid`).
+- **Migración** `20261219000000_subscription_trial`: añade las columnas y hace un backfill aprobado: todo negocio
+  existente sin datos de suscripción queda con `paid_until = now() + 1 año` (no destructivo; activa
+  `app.bypass_rls` porque `businesses` tiene RLS forzado).
+- **Configuración global** (`/admin/configuracion`, sección `subscription`): días de prueba por defecto (0–365,
+  por defecto 30) e instrucciones de pago (texto plano, máx. 1000, se muestran escapadas y con saltos de línea).
+  Los negocios creados por el admin reciben `trial_ends_at = now + días`.
+- **Super admin** (`/admin/negocios/[id]`): ve el estado, fija o extiende el fin de la prueba (fecha en la zona del
+  negocio; dura hasta el final de ese día; máximo 3 años hacia adelante) y "Registrar pago anual"
+  (`paid_until = max(now, paid_until) + 1 año`, con fila bloqueada `FOR UPDATE`, nota opcional). Todo auditado
+  (`business.trial_set`, `business.payment_registered`); solo SUPER_ADMIN.
+- **Bloqueo**: `rbac.can/assertPermission` rechaza al personal (OWNER/MANAGER/EMPLOYEE) de un negocio ACTIVE con la
+  suscripción vencida con el código `SUBSCRIPTION_EXPIRED` (HTTP 402). Las fechas viajan en la membresía que ya
+  carga `resolveStaffActor` (sin consultas extra). El SUPER_ADMIN nunca se bloquea. Suspendido/archivado sigue
+  respondiendo FORBIDDEN. En la UI, el layout de `/panel/[slug]` muestra solo la pantalla de pago y
+  `requireBusiness` redirige las páginas y acciones a `/panel/[slug]/suscripcion`.
+- **Clientes**: `/n/[slug]`, mis-tarjetas y wallet siguen funcionando, y **el registro público queda abierto**
+  aunque el negocio esté vencido, para que no pierda clientes mientras paga.
+- **Aviso**: con ≤ 7 días de prueba, OWNER y MANAGER ven un aviso no bloqueante que enlaza a `/panel/[slug]/suscripcion`.
+- **Limitaciones**: el pago se registra a mano (no hay pasarela ni facturas). La nota del pago solo queda en
+  la auditoría. No hay aviso por correo antes del vencimiento. No hay entrada fija en la navegación hacia
+  "Suscripción" (solo el aviso y la URL). Las fechas del panel se muestran en la zona horaria del servidor.
+
 ## En progreso: Barbería (citas) y Promociones por WhatsApp
 
 Rama `feature/barberia-citas-promociones`. Producto: [docs/modules/PO-citas-promociones.md](docs/modules/PO-citas-promociones.md).
@@ -184,7 +211,7 @@ No ejecutado aquí: `docker compose up --build` (no hay Docker en este equipo) n
 
 ## Pendiente (no bloqueado; fuera del MVP actual)
 
-- **Planes y facturación**: existe el modelo `Plan`, pero no se aplica ningún límite ni cobro.
+- **Planes y facturación**: existe el modelo `Plan`, pero no se aplica ningún límite. El cobro anual se registra a mano (ver "Suscripción").
 - **Transferencia de propiedad** del negocio (no hay flujo dedicado; solo puede haber un propietario activo).
 - **Driver S3** para archivos. Hoy es disco local, lo que exige un volumen compartido si hay varias réplicas web.
 - **Borrado de clientes a nivel plataforma**. Hoy cada negocio anonimiza o exporta sus propios clientes.

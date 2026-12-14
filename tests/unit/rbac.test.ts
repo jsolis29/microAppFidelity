@@ -5,7 +5,7 @@ import { AppError } from "@/server/lib/errors";
 const BIZ = "biz-1";
 const OTHER = "biz-2";
 
-function actor(role: MembershipInfo["role"] | null, opts: { superAdmin?: boolean; status?: MembershipInfo["businessStatus"] } = {}): StaffActor {
+function actor(role: MembershipInfo["role"] | null, opts: { superAdmin?: boolean; status?: MembershipInfo["businessStatus"]; expired?: boolean } = {}): StaffActor {
   return {
     kind: "staff",
     userId: "u",
@@ -14,7 +14,7 @@ function actor(role: MembershipInfo["role"] | null, opts: { superAdmin?: boolean
     name: "U",
     platformRole: opts.superAdmin ? "SUPER_ADMIN" : "USER",
     memberships: role
-      ? [{ membershipId: "m", businessId: BIZ, businessSlug: "b", businessName: "B", businessStatus: opts.status ?? "ACTIVE", role }]
+      ? [{ membershipId: "m", businessId: BIZ, businessSlug: "b", businessName: "B", businessStatus: opts.status ?? "ACTIVE", trialEndsAt: null, paidUntil: opts.expired ? new Date(Date.now() - 1000) : new Date(Date.now() + 365 * 86_400_000), role }]
       : [],
   };
 }
@@ -96,6 +96,30 @@ describe("assertPermission", () => {
 
   it("no lanza con el permiso", () => {
     expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "stamp:create", BIZ))).toBeUndefined();
+  });
+});
+
+describe("suscripción vencida", () => {
+  it("bloquea al personal de cualquier rol con SUBSCRIPTION_EXPIRED", () => {
+    for (const role of ["OWNER", "MANAGER", "EMPLOYEE"] as const) {
+      const a = actor(role, { expired: true });
+      expect(can(a, "card:read", BIZ)).toBe(false);
+      expect(codeOf(() => assertPermission(a, "stamp:create", BIZ))).toBe("SUBSCRIPTION_EXPIRED");
+    }
+  });
+
+  it("no bloquea al SUPER_ADMIN, aunque sea miembro del negocio", () => {
+    const a = actor("OWNER", { expired: true, superAdmin: true });
+    expect(can(a, "stamp:create", BIZ)).toBe(true);
+    expect(codeOf(() => assertPermission(a, "program:manage", BIZ))).toBeUndefined();
+  });
+
+  it("un negocio suspendido sigue respondiendo FORBIDDEN (la suspensión manda)", () => {
+    expect(codeOf(() => assertPermission(actor("OWNER", { expired: true, status: "SUSPENDED" }), "stamp:create", BIZ))).toBe("FORBIDDEN");
+  });
+
+  it("sin relación con el negocio sigue siendo NOT_FOUND", () => {
+    expect(codeOf(() => assertPermission(actor(null), "stamp:create", BIZ))).toBe("NOT_FOUND");
   });
 });
 

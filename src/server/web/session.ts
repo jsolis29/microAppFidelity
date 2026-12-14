@@ -2,7 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { isSuperAdmin, type CustomerActor, type MembershipInfo, type StaffActor } from "@/server/auth/rbac";
+import { isSubscriptionBlocked, isSuperAdmin, type CustomerActor, type MembershipInfo, type StaffActor } from "@/server/auth/rbac";
 import { resolveCustomerActor, resolveStaffActor } from "@/server/auth/session-store";
 import type { RequestContext } from "@/server/lib/request-context";
 
@@ -49,22 +49,44 @@ export interface BusinessContext {
   businessName: string;
   role: MembershipInfo["role"] | "SUPER_ADMIN";
   status: MembershipInfo["businessStatus"];
+  trialEndsAt: Date | null;
+  paidUntil: Date | null;
+  /** Prueba o suscripción vencida: el personal solo ve la pantalla de pago (nunca el SUPER_ADMIN). */
+  subscriptionBlocked: boolean;
 }
+
+/** Página a la que se envía al personal de un negocio con la suscripción vencida. */
+export const subscriptionPath = (slug: string) => `/panel/${slug}/suscripcion`;
 
 /**
  * Resuelve el negocio de la URL (/panel/[slug]) contra las membresías del usuario.
  * El businessId usado en los servicios sale de aquí, nunca de un campo del formulario.
+ *
+ * Si la suscripción venció, redirige a la pantalla de pago (salvo `allowExpired`, que usan el
+ * layout y esa misma página). Los servicios además rechazan con SUBSCRIPTION_EXPIRED.
  */
-export async function requireBusiness(slug: string): Promise<BusinessContext> {
+export async function requireBusiness(slug: string, opts: { allowExpired?: boolean } = {}): Promise<BusinessContext> {
   const actor = await requireStaff();
   const m = actor.memberships.find((x) => x.businessSlug === slug);
   if (m) {
-    return { actor, businessId: m.businessId, businessSlug: m.businessSlug, businessName: m.businessName, role: m.role, status: m.businessStatus };
+    const subscriptionBlocked = isSubscriptionBlocked(actor, m);
+    if (subscriptionBlocked && !opts.allowExpired) redirect(subscriptionPath(m.businessSlug));
+    return {
+      actor,
+      businessId: m.businessId,
+      businessSlug: m.businessSlug,
+      businessName: m.businessName,
+      role: m.role,
+      status: m.businessStatus,
+      trialEndsAt: m.trialEndsAt,
+      paidUntil: m.paidUntil,
+      subscriptionBlocked,
+    };
   }
   if (isSuperAdmin(actor)) {
     const { getPublicBusinessBySlugAnyStatus } = await import("./lookup");
     const b = await getPublicBusinessBySlugAnyStatus(slug);
-    if (b) return { actor, businessId: b.id, businessSlug: b.slug, businessName: b.name, role: "SUPER_ADMIN", status: b.status };
+    if (b) return { actor, businessId: b.id, businessSlug: b.slug, businessName: b.name, role: "SUPER_ADMIN", status: b.status, trialEndsAt: b.trialEndsAt, paidUntil: b.paidUntil, subscriptionBlocked: false };
   }
   return notFound();
 }

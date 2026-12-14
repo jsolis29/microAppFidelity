@@ -5,7 +5,15 @@ export function uniqueSlug(prefix = "neg") {
   return `${prefix}-${randomUUID().slice(0, 8)}`;
 }
 
-export async function createTestBusiness(overrides: { name?: string; slug?: string; category?: BusinessCategory } = {}) {
+const YEAR_MS = 365 * 24 * 60 * 60 * 1000;
+
+/**
+ * Por defecto el negocio tiene la suscripción pagada por un año (acceso normal). Para probar el
+ * bloqueo por suscripción, pasa `trialEndsAt`/`paidUntil` en el pasado (o null).
+ */
+export async function createTestBusiness(
+  overrides: { name?: string; slug?: string; category?: BusinessCategory; trialEndsAt?: Date | null; paidUntil?: Date | null } = {},
+) {
   return withPlatform(async (tx) => {
     const business = await tx.business.create({
       data: {
@@ -15,6 +23,8 @@ export async function createTestBusiness(overrides: { name?: string; slug?: stri
         country: "CO",
         timezone: "America/Bogota",
         currency: "COP",
+        trialEndsAt: overrides.trialEndsAt ?? null,
+        paidUntil: overrides.paidUntil === undefined ? new Date(Date.now() + YEAR_MS) : overrides.paidUntil,
       },
     });
     await tx.businessSettings.create({ data: { businessId: business.id, stampCooldownSeconds: 0 } });

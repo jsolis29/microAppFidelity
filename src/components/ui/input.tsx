@@ -36,7 +36,8 @@ export function Field({
   children: React.ReactElement<{ id?: string; name?: string; "aria-invalid"?: boolean; "aria-describedby"?: string }>;
   className?: string;
 }) {
-  const id = `f-${name}`;
+  // useId: two forms on the same page can have a field with the same name (e.g. barber and service "name").
+  const id = `f-${name}-${React.useId().replace(/[^A-Za-z0-9_-]/g, "")}`;
   const describedBy = errors?.length ? `${id}-error` : hint ? `${id}-hint` : undefined;
   const control = React.cloneElement(children, {
     id,

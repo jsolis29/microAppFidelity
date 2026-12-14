@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight, DoorOpen, Plus } from "lucide-react";
+import { CalendarDays, ChartColumn, ChevronLeft, ChevronRight, DoorOpen, Plus } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -58,20 +58,27 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
         title={a.title}
         description={a.description}
         actions={
-          canManage ? (
-            <div className="flex flex-wrap gap-2">
-              <Button asChild>
-                <Link href={`${base}/nueva?fecha=${day.date < day.today ? day.today : day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
-                  <Plus className="size-4" /> {a.newAppointment}
-                </Link>
-              </Button>
-              <Button asChild variant="outline">
-                <Link href={`${base}/sin-cita${barbero ? `?barbero=${barbero}` : ""}`}>
-                  <DoorOpen className="size-4" /> {a.walkIn}
-                </Link>
-              </Button>
-            </div>
-          ) : null
+          <div className="flex flex-wrap gap-2">
+            {canManage ? (
+              <>
+                <Button asChild>
+                  <Link href={`${base}/nueva?fecha=${day.date < day.today ? day.today : day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
+                    <Plus className="size-4" /> {a.newAppointment}
+                  </Link>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link href={`${base}/sin-cita${barbero ? `?barbero=${barbero}` : ""}`}>
+                    <DoorOpen className="size-4" /> {a.walkIn}
+                  </Link>
+                </Button>
+              </>
+            ) : null}
+            <Button asChild variant="outline">
+              <Link href={`${base}/indicadores?desde=${day.date}&hasta=${day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
+                <ChartColumn className="size-4" /> {t.agendaStats.link}
+              </Link>
+            </Button>
+          </div>
         }
       />
 

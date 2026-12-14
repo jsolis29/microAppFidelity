@@ -713,3 +713,39 @@ Fecha: 2026-12-14 · Rama `feature/barberia-sello-citas` (sin commit) · Revisad
   - Cambiar "Sin sello" a "Sello pendiente" cuando el motivo se puede reintentar ese mismo día (ver B-1).
 - **N-4. Falta una prueba de `hasAppointmentStampToday`.** Debe cubrir hoy sí, ayer no, otro cliente no, y el módulo apagado.
 - **N-5. Programa elegido que luego se archiva o desactiva.** Hoy el sello queda DENIED (PROGRAM_INACTIVE). En la configuración de Barbería conviene mostrar el aviso "El programa elegido ya no está activo".
+
+---
+
+## Revisión PO: INC-06 "Dashboard de citas"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-dashboard` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra CIT-15, CIT-RN-25 a CIT-RN-31 y la exclusión de asistencias anuladas (INC-04). No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, condicionado a 1 corrección bloqueante** (B-1: el EMPLOYEE ve los ingresos). Las métricas salen de datos reales, se calculan en SQL bajo RLS con cortes por día local, y cada tarjeta explica su definición en la UI. Es justo lo que pedía el PRD.
+
+| Criterio | Estado | Fallo y comentario |
+|---|---|---|
+| CIT-15: KPIs del día o del rango, con filtro de barbero | ✔ Cumple | Página `/agenda/indicadores` (hoy por defecto, hasta 92 días) y la tarjeta "Hoy en la agenda" en el inicio. |
+| CIT-RN-25: "Citas" = todas menos CANCELLED | ✔ Cumple | |
+| CIT-RN-26 y CIT-RN-27: pendientes, confirmadas, atendidas, canceladas y no asistió | ✔ Cumple | Pendientes y confirmadas aparecen por separado. |
+| Atendidas = COMPLETED sin anular | ✔ **Aprobado** | Las anuladas se informan aparte ("N asistencias anuladas, fuera de Atendidas y Visitas"). Cumple la condición de INC-04. |
+| CIT-RN-28: tasa de no asistencia, "—" con menos de 5 | ✔ Cumple | Función pura con prueba. |
+| CIT-RN-29: Visitas | ✔ **Aprobado** | Días con visita de clientes registrados más cada visita atendida sin cliente registrado. Coherente con la deduplicación por día y con CIT-RN-18. **Con el filtro de barbero solo cuentan sus citas atendidas: aprobado** (los sellos no tienen barbero), con la nota visible en la UI. |
+| CIT-RN-30: recurrentes, sin el mínimo de 30 días | ◐ **Aprobado con condición (N-1)** | Que la definición sea "2 o más días dentro del rango" y esté explicada en la UI está bien. Pero con el rango por defecto (hoy) siempre da 0, y eso confunde. |
+| CIT-RN-31: ocupación | ◐ **Aprobado con ajustes (N-2)** | Reservados / (turno − días libres). Se acepta que pueda pasar de 100% por las llegadas sin cita, que son reales. **Las anuladas no deben contar como reservadas**: ver N-2. |
+| Ingreso estimado (precio de lista) | ✘ **Ver B-1** | La etiqueta es honesta ("No son cobros reales"), pero hoy lo ve cualquiera con `appointment:read`. |
+| Top 5 servicios | ✔ Aprobado | Ordenados por atendidas. Muestran el nombre actual del servicio (se agrupan por `service_id`), y es aceptable. |
+| Página propia en vez de una pestaña de Reportes | ✔ **Aprobado** | El EMPLOYEE necesita ver la operación de su agenda sin `report:read`. Encaja con la agenda. |
+
+**Bloqueante**
+
+- **B-1. Los ingresos los ve todo el equipo.** "Ingreso estimado" (tarjeta, tabla de servicios y columna de ingreso) aparece para el EMPLOYEE, porque la página solo exige `appointment:read`. En una barbería, ver los ingresos del negocio es información del dueño, y el resto del panel ya reserva los reportes a `report:read` (OWNER y MANAGER). **Corrección:** el servicio devuelve los campos de ingreso solo si `can(actor, "report:read")` (null para el resto), la UI oculta la tarjeta y la columna, y hay una prueba de que el EMPLOYEE no recibe `estimatedRevenueCents` ni `revenueCents`. El resto de los indicadores (operativos) sí los puede ver el EMPLOYEE.
+
+**No bloqueantes**
+- **N-1. Recurrentes en rangos cortos.** Mostrar "—" con la pista "Elige un rango de 14 días o más" cuando el rango sea menor de 14 días, en lugar de un 0 engañoso. La etiqueta "Clientes recurrentes (citas)" tampoco es exacta: sin filtro, los días con solo sello también cuentan. Usar "Clientes recurrentes (en el rango)" para no confundirla con la métrica de 90 días del inicio, que se basa en sellos.
+- **N-2. Ocupación.**
+  - Excluir de los minutos reservados las citas con asistencia anulada, para ser coherentes con "Atendidas".
+  - Las PENDING o CONFIRMED **ya pasadas** que nadie cerró inflan la ocupación. Se acepta por ahora; mejora cuando exista el cierre tardío (INC-04 N-1).
+  - Mostrar ">100%" con la pista "incluye llegadas sin cita fuera del horario".
+- **N-3. Lo que no está implementado.** Los indicadores tienen buena base, pero faltan dos cosas que el dueño va a pedir: una comparación con el periodo anterior y la exportación a CSV. Quedan en P1.
+
+**Alcance P0 del módulo 1:** con INC-01 a INC-06 aprobados, la funcionalidad P0 está completa **una vez que se corrija el B-1 de INC-06**, salvo un requisito de §1.7.9 que sigue pendiente: **la prueba E2E de barbería** (crear cita → completar → dar sello). Hoy `tests/e2e` solo tiene `full-flow.spec.ts`. El módulo 1 P0 se da por **cerrado** cuando esa prueba E2E exista y pase.

@@ -61,7 +61,8 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-03 Agenda del día | ✅ Implementado (rama `feature/barberia-agenda`, pendiente de PR y revisión del PO) |
 | INC-04 Estados, asistencias y visitas | ✅ Implementado (rama `feature/barberia-asistencias`, pendiente de PR y revisión del PO) |
 | INC-05 Sello al completar la cita + visitas por día | ✅ Implementado (rama `feature/barberia-sello-citas`, sin commit, pendiente de PR y revisión del PO) |
-| INC-06 en adelante (dashboard, consentimiento, promociones, campañas) | Pendiente |
+| INC-06 Dashboard de citas (indicadores) | ✅ Implementado (rama `feature/barberia-dashboard`, sin commit, pendiente de PR y revisión del PO) |
+| INC-07 en adelante (consentimiento, promociones, campañas) | Pendiente |
 
 **INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
 - Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
@@ -153,12 +154,27 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 - Pruebas: `tests/unit/barbershop-appointment-stamps.test.ts`, `tests/integration/barbershop-appointment-stamps.test.ts`.
 - Sin verificar a mano en el navegador.
 
+**INC-06** (sin migración):
+- `barbershop/stats.ts` (puro: rango ≤ 92 días, tasa de no asistencia con muestra mínima 5, minutos disponibles = turnos − días
+  libres por día local, ocupación) y `barbershop/stats-service.ts`: `getAppointmentStats` (`appointment:read`, módulo activo; rango de
+  días locales, hoy por defecto; barbero opcional) y `getAgendaTodaySummary` (null si no aplica). Agregados SQL bajo RLS.
+- Definiciones: citas por día local de `starts_at`; Atendidas sin asistencias anuladas; Visitas = días de `customer_visit_days` +
+  atendidas sin cliente registrado; recurrentes = clientes con visitas en ≥ 2 días del rango; ocupación = min de PENDING/CONFIRMED/
+  COMPLETED ÷ min de turno menos días libres; ingreso estimado = precio copiado en las atendidas (precio de lista).
+- UI: tarjeta "Hoy en la agenda" en el inicio (si el módulo está activo) y `/panel/[slug]/agenda/indicadores` (rango, barbero,
+  KPIs, citas atendidas por día, tabla por barbero, servicios más atendidos), enlazada desde la agenda. También para EMPLOYEE.
+- Revisión PO: B-1 los ingresos (`estimatedRevenueCents`, `revenueCents` por servicio) solo se devuelven con `report:read`
+  (OWNER, MANAGER); N-1 recurrentes = null ("—") con rangos de menos de 14 días; N-2 la ocupación no cuenta las anuladas.
+- Pruebas: `tests/unit/barbershop-stats.test.ts`, `tests/integration/barbershop-stats.test.ts`, casos en `pg-concurrency.test.ts`;
+  E2E `tests/e2e/barbershop.spec.ts`. El E2E necesita un servidor sin `SMTP_URL` (el buzón `.data/dev-mail` solo se llena así).
+- Sin verificar a mano en el navegador.
+
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **235/235** ✅ (23 archivos, 2026-12-18, pool por defecto) | ver abajo |
-| `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
+| `npm test` (Vitest, PostgreSQL real) | **255/255** ✅ (25 archivos, 2026-12-14, INC-06 + correcciones del PO, pool por defecto) | ver abajo |
+| `npm run test:e2e` (Playwright, Pixel 7) | **2/2** ✅ (~50 s, 2026-12-14) | flujo completo + barbería (`barbershop.spec.ts`: cita → completar → dar sello → +1 sello) |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |
 | `npm audit` | 0 vulnerabilidades | |

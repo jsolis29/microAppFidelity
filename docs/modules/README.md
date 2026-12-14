@@ -26,7 +26,7 @@ aprueba antes de darlo por terminado.
 | INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | ✅ Hecho (pendiente de revisión del PO) |
 | INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | ✅ Hecho (pendiente de revisión del PO) |
 | INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) + visitas por día | ✅ Hecho (pendiente de PR y revisión del PO) |
-| INC-06 | P0 | Dashboard de citas | Pendiente |
+| INC-06 | P0 | Dashboard de citas ("Hoy en la agenda" en el inicio + `/agenda/indicadores`) | ✅ Hecho (pendiente de PR y revisión del PO) |
 | INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | Pendiente; requiere D5 |
 | INC-08 | P0 | Promociones: CRUD y ciclo de vida | Pendiente |
 | INC-09 | P0 | Segmentos con conteo de contactables | Pendiente |

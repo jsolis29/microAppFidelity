@@ -618,3 +618,55 @@ Fecha: 2026-12-14 · Rama `feature/barberia-agenda` (sin commit) · Revisado con
 - **N-8. El teléfono del invitado no es consentimiento.** `guest_phone` es un dato operativo de la cita y **nunca** debe entrar en segmentos ni campañas (módulo 2). Dejarlo explícito en INC-09 con una prueba.
 - **N-9. Las notas** pueden contener datos personales. La anonimización del cliente debe limpiar `notes` de sus citas (§4). Pendiente desde el diseño.
 - **N-10. Menú lateral.** Sigue diciendo "Barbería". Se acepta para barberías. "Citas" queda para cuando el módulo se active en otras categorías.
+
+---
+
+## Revisión PO: INC-04 "Estados, asistencias y visitas"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-asistencias` (cambios en stage, sin commit) · Revisado con `git diff --cached` contra CIT-10, 11, 13, 14, CIT-RN-12, 15 a 18 y los pendientes de INC-03. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES. No hay bloqueos.** El bloqueante B-1 de INC-03 (navegación móvil) quedó resuelto con el ítem "Más" en la barra inferior.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-10: confirmar | ✔ Cumple | Al crear, "Ya confirmó" (activada por defecto) hace que la cita nazca CONFIRMED. Desde la agenda se confirma con un toque más la confirmación. |
+| CIT-11: completar | ✔ Cumple | Desde 30 min antes del inicio. Si se intenta antes, el error dice la hora exacta ("se puede completar desde las 9:30"). La agenda deshabilita el botón y explica el motivo. |
+| CIT-13: No asistió | ✔ Cumple | Desde el inicio + 15 min. Si llega tarde, pasa de NO_SHOW a COMPLETED **solo el mismo día** (CA-CIT-04 y CA-CIT-05, probados). |
+| CIT-14: visita sin cita (walk-in) | ✔ Cumple, con decisión (3) | `/agenda/sin-cita`: barbero y servicio en chips (preseleccionados si hay uno solo) y cliente opcional ("Cliente sin cita"). Crea una cita COMPLETED con `is_walk_in`. |
+| CIT-RN-12: historial | ✔ Cumple | `appointment_events` de solo inserción (protegida con trigger), con actor, hora anterior y nueva, motivo y RLS. **Se ve en la cita** (resuelve N-3 de INC-03). |
+| CIT-RN-15: anular la asistencia | ✔ Cumple | Ver el fallo (1). La cita sigue "Atendida", con la marca "Asistencia anulada" y el motivo. El texto remite al ajuste manual de sellos. |
+| CIT-RN-16: una visita por cita | ✔ Cumple | La visita se deriva de la cita. Es una vista, no una tabla (decisión aprobada en el README). |
+| CIT-RN-18: invitados fuera de las visitas del cliente | ✔ Cumple | La vista exige `profile_id`. |
+| INC-03 N-1: cita rápida en ≤ 4 toques | ✔ Cumple | Servicio y barbero en chips, "Cualquiera" y hoy por defecto, "Ya confirmó" activada y botón fijo al pie. Desde el formulario: servicio, hora, cliente y "Agendar cita" (más la búsqueda). |
+| INC-03 N-3: historial visible | ✔ Cumple | Ver arriba. |
+| INC-03 N-5: pantalla desactualizada | ✔ Cumple | Las acciones envían el estado y la hora que vio el usuario. Si no coinciden, se responde CONFLICT "La cita cambió, recarga la agenda." Probado. |
+| INC-03 N-6: un horario atendido no se vuelve a reservar | ✔ Cumple | `SLOT_BLOCKING_STATUSES` incluye COMPLETED y NO_SHOW. Lo garantiza el servicio, con el barbero bloqueado. La EXCLUDE sigue cubriendo solo PENDING y CONFIRMED. Es aceptable: todas las escrituras pasan por `lockProfessional`. |
+| Gancho de INC-05 | ✔ | `afterAttendanceRecorded` se llama en la misma transacción. La vista ya excluye los sellos con clave `appt_…`. |
+
+**Fallos sobre las decisiones del desarrollador**
+
+1. **Anular la asistencia: solo OWNER/MANAGER, dentro de 24 h, la cita sigue COMPLETED y deja de contar como visita.** ✔ **Aprobado.** Es exactamente CIT-RN-15. Una condición: **el motivo debe ser obligatorio**. Anular quita una visita (y, desde INC-05, deja un sello que hay que revisar), así que la auditoría necesita el porqué. Hoy el motivo es opcional. Es un cambio menor que puede ir en INC-05. Además, los KPIs de INC-06 deben excluir las asistencias anuladas de "Atendidas" y "Visitas".
+2. **NO_SHOW sigue bloqueando su horario, igual que COMPLETED.** ✔ **Aprobado para el MVP.** Es simple y coherente con la llegada tardía el mismo día, y la llegada sin cita cubre el uso inmediato del barbero libre. Queda en P1 liberar **el resto** del horario de un NO_SHOW para reservas nuevas, si los dueños lo piden.
+3. **Llegada sin cita siempre "ahora", sin registro retroactivo, y puede solaparse.** ✔ **Aprobado.** Que se solape es correcto: la asistencia es un hecho, no una reserva. Reemplaza mi CIT-RN-17 ("hasta 7 días atrás") para el MVP. En P1 va el **registro tardío** solo para OWNER y MANAGER (del mismo día o de hasta 7 días), con el evento correspondiente. Ver N-1.
+4. **"Ya confirmó" activado por defecto.** ✔ **Aprobado.** Era mi recomendación en F-CIT-1: quien agenda suele estar hablando con el cliente.
+5. **Vista de visitas = citas atendidas no anuladas con perfil ∪ sellos sin clave `appt_`, sin invitados.** ✔ **Aprobado como fuente de eventos**, con la regla de deduplicación de abajo.
+
+**Deduplicación de visitas (para implementar en INC-05)**
+
+**Una visita es un día de negocio con actividad del cliente**: `COUNT(DISTINCT fecha local)` por `(business_id, profile_id)`, con la fecha en `businesses.timezone`. Motivos:
+- El cliente estuvo físicamente una vez. La cita y el sello por QR del mismo día son la misma visita, y dos sellos el mismo día (si `maxStampsPerDay > 1`) también.
+- Coincide con la definición de "actividad" de los segmentos (§2.3) y con la métrica actual de "clientes recurrentes" del dashboard (días distintos con sello). Así no conviven dos definiciones de visita.
+
+Implementación sugerida:
+- Mantener `customer_visits` como **eventos** y agregar `customer_visit_days (business_id, profile_id, visit_date, has_appointment)`, con `visit_date = (visited_at AT TIME ZONE b.timezone)::date` (JOIN a `businesses`).
+- Los conteos de la ficha del cliente, de los KPIs (INC-06) y de los segmentos (INC-09) leen **días**, no eventos.
+- El desglose de la ficha pasa a "{n} días con cita · {m} días solo con sello". Un día con los dos cuenta como "con cita".
+- Para las citas, usar `starts_at` como `visited_at` (no `completed_at`), para que una cita completada 30 min antes, o una llegada tardía, caiga en el día correcto.
+
+Hasta INC-05 es **aceptable** como está: la rama no se ha liberado y el error solo aparece si coinciden cita y sello el mismo día. Es **condición de aprobación de INC-05**, con una prueba que falle sin la deduplicación (una cita atendida más un sello por QR el mismo día debe dar 1 visita).
+
+**No bloqueantes**
+- **N-1. Una cita olvidada no se puede cerrar al día siguiente.** "Solo se puede completar el mismo día de la cita" vale también para PENDING y CONFIRMED, no solo para NO_SHOW. Si el barbero olvidó marcarla ayer, hoy solo puede cancelarla o marcarla como no asistida, y eso deja datos falsos. P1, junto con el registro tardío del fallo (3): permitir al OWNER o MANAGER completar hasta 7 días después, guardando el evento como "registro tardío".
+- **N-2. Copy de la ficha del cliente.** "{a} con cita · {s} con sello" será ambiguo cuando las citas también den sello (INC-05). Cambiarlo junto con la deduplicación (ver arriba).
+- **N-3. "Última visita"** usa `formatDateTime` sin pasar la zona del negocio. Pasar `business.timezone`, como en el resto de la agenda.
+- **N-4. Anulación y sellos.** Cuando exista el sello por cita (INC-05), la pantalla de anular debe mostrar si la cita tiene un sello `appt_…` y enlazar directamente al ajuste manual, que ya existe. No se revierte solo (CIT-RN-15).

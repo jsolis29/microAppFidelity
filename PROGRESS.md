@@ -133,7 +133,7 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **177/177** ✅ (20 archivos, 2026-12-16) | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **206/206** ✅ (21 archivos, 2026-12-17) | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |

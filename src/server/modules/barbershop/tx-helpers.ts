@@ -5,7 +5,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { Tx } from "@/server/db/tenant";
 import { errors } from "@/server/lib/errors";
-import { ACTIVE_APPOINTMENT_STATUSES } from "./appointments";
+import { ACTIVE_APPOINTMENT_STATUSES, SLOT_BLOCKING_STATUSES } from "./appointments";
 import { availableSlots, localDayBounds, utcToZoned, weekdayOf, type Interval } from "./scheduling";
 
 /** Bloquea la fila del barbero: serializa ediciones concurrentes de su horario. */
@@ -20,7 +20,7 @@ export async function businessTimezone(tx: Tx, businessId: string): Promise<stri
   return b.timezone;
 }
 
-/** Citas activas (PENDING/CONFIRMED) del barbero que se cruzan con el rango, como intervalos ocupados. */
+/** Citas del barbero que ocupan horario (PENDING, CONFIRMED, COMPLETED, NO_SHOW) y se cruzan con el rango. */
 export async function busyIntervals(
   tx: Tx,
   businessId: string,
@@ -32,7 +32,7 @@ export async function busyIntervals(
     where: {
       businessId,
       professionalId,
-      status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
+      status: { in: [...SLOT_BLOCKING_STATUSES] },
       startsAt: { lt: range.end },
       endsAt: { gt: range.start },
       ...(excludeAppointmentId ? { id: { not: excludeAppointmentId } } : {}),

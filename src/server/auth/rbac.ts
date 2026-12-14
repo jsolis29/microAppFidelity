@@ -19,6 +19,8 @@ export const PERMISSIONS = [
   "schedule:manage",
   /** Barbería: crear, reprogramar, confirmar y cancelar citas (incluye a quien atiende la recepción). */
   "appointment:manage",
+  /** Barbería: anular una asistencia marcada por error (dentro de 24 h; CIT-RN-15). */
+  "attendance:void",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -38,6 +40,7 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "appointment:read",
     "schedule:manage",
     "appointment:manage",
+    "attendance:void",
   ]),
   EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem", "appointment:read", "appointment:manage"]),
 };

@@ -56,6 +56,13 @@ describe("matriz de permisos", () => {
     expect(can(actor("EMPLOYEE", { status: "SUSPENDED" }), "appointment:manage", BIZ)).toBe(false);
   });
 
+  it("anular asistencia: solo propietario y administrador (no el empleado ni el super admin)", () => {
+    expect(can(actor("OWNER"), "attendance:void", BIZ)).toBe(true);
+    expect(can(actor("MANAGER"), "attendance:void", BIZ)).toBe(true);
+    expect(can(actor("EMPLOYEE"), "attendance:void", BIZ)).toBe(false);
+    expect(can(actor(null, { superAdmin: true }), "attendance:void", OTHER)).toBe(false);
+  });
+
   it("el administrador no ve la auditoría", () => {
     expect(can(actor("MANAGER"), "audit:read", BIZ)).toBe(false);
     expect(can(actor("MANAGER"), "stamp:adjust", BIZ)).toBe(true);

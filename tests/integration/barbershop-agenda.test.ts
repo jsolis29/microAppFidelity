@@ -158,12 +158,12 @@ describe("Cambios de estado, reprogramación y edición", () => {
   it("confirmar, cancelar con motivo; la cancelada libera el horario y ya no cambia de estado", async () => {
     const startsAt = at(day(2), 15).toISOString();
     const a = await book(t, t.employee, { startsAt, guestName: "Rosa" });
-    expect((await confirmAppointment(t.employee, t.business.id, a.id, ctx)).status).toBe("CONFIRMED");
-    expect((await confirmAppointment(t.employee, t.business.id, a.id, ctx)).status).toBe("CONFIRMED"); // doble clic
+    expect((await confirmAppointment(t.employee, t.business.id, a.id, {}, ctx)).status).toBe("CONFIRMED");
+    expect((await confirmAppointment(t.employee, t.business.id, a.id, {}, ctx)).status).toBe("CONFIRMED"); // doble clic
     const c = await cancelAppointment(t.employee, t.business.id, a.id, { reason: "Se enfermó" }, ctx);
     expect(c).toMatchObject({ status: "CANCELLED", cancelReason: "Se enfermó" });
     expect(c.cancelledAt).toBeInstanceOf(Date);
-    await expect(confirmAppointment(t.owner, t.business.id, a.id, ctx)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    await expect(confirmAppointment(t.owner, t.business.id, a.id, {}, ctx)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     await expect(rescheduleAppointment(t.owner, t.business.id, a.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt }, ctx)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     // El horario quedó libre.
     await expect(book(t, t.owner, { startsAt, guestName: "Otra" })).resolves.toMatchObject({ status: "PENDING" });
@@ -173,7 +173,7 @@ describe("Cambios de estado, reprogramación y edición", () => {
 
   it("reprogramar revalida, cambia la copia del servicio y vuelve a PENDIENTE; a un horario ocupado: CONFLICT", async () => {
     const a = await book(t, t.owner, { startsAt: at(day(3), 10).toISOString(), guestName: "Mario" });
-    await confirmAppointment(t.owner, t.business.id, a.id, ctx);
+    await confirmAppointment(t.owner, t.business.id, a.id, {}, ctx);
     const taken = await createAppointment(t.owner, t.business.id, { professionalId: t.ana.id, serviceId: t.corte.id, startsAt: at(day(3), 12).toISOString(), guestName: "Ocupa" }, ctx);
     await expect(rescheduleAppointment(t.owner, t.business.id, a.id, { professionalId: t.ana.id, serviceId: t.corte.id, startsAt: taken.startsAt.toISOString() }, ctx)).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(rescheduleAppointment(t.owner, t.business.id, a.id, { professionalId: t.ana.id, serviceId: t.corte.id, startsAt: at(day(3), 7).toISOString() }, ctx)).rejects.toMatchObject({ code: "VALIDATION" });
@@ -197,7 +197,7 @@ describe("Cambios de estado, reprogramación y edición", () => {
 
   it("el empleado agenda, confirma y cancela, pero no edita el catálogo", async () => {
     const a = await book(t, t.employee, { startsAt: at(day(5), 9).toISOString(), guestName: "E" });
-    await confirmAppointment(t.employee, t.business.id, a.id, ctx);
+    await confirmAppointment(t.employee, t.business.id, a.id, {}, ctx);
     await cancelAppointment(t.employee, t.business.id, a.id, {}, ctx);
     await expect(createCatalogService(t.employee, t.business.id, { name: "X", durationMinutes: "30", price: "1" }, ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(setProfessionalActive(t.employee, t.business.id, t.carlos.id, { active: false }, ctx)).rejects.toMatchObject({ code: "FORBIDDEN" });

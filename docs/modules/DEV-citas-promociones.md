@@ -12,7 +12,8 @@
 | **INC-01 Catálogo de barbería** | ✅ Implementado el 2026-12-14, pendiente de PR | Migración `20261214000000_barbershop_catalog`; módulo `src/server/modules/barbershop/`; UI `/panel/[slug]/barberia`; anulación en `/admin/negocios/[id]`. |
 | **INC-02 Horarios, días libres y disponibilidad** | ✅ Implementado el 2026-12-15, pendiente de PR y revisión del PO | Migración `20261215000000_barbershop_schedules`; `barbershop/scheduling.ts` (puro) y `barbershop/scheduling-service.ts`; UI `/panel/[slug]/barberia/[professionalId]`. |
 | **INC-03 Agenda del día** | ✅ Implementado el 2026-12-16, pendiente de PR y revisión del PO | Migración `20261216000000_barbershop_appointments` (tabla `appointments`, EXCLUDE con `btree_gist`, índice único de nombres activos); `barbershop/appointments.ts` (puro), `barbershop/agenda-service.ts`, `barbershop/tx-helpers.ts`; UI `/panel/[slug]/agenda`, `/agenda/nueva`, `/agenda/[appointmentId]`. |
-| INC-04 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-04 Estados, asistencias y visitas** | ✅ Implementado el 2026-12-17, pendiente de PR y revisión del PO | Migración `20261217000000_barbershop_attendance` (columnas de asistencia, `appointment_events` de solo inserción, vista `customer_visits`); `barbershop/visits.ts`, `barbershop/attendance-hooks.ts`; UI `/agenda` (Completar, No asistió), `/agenda/sin-cita`, historial en `/agenda/[appointmentId]`, visitas en la ficha del cliente. |
+| INC-05 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -692,3 +693,34 @@ Orden sugerido: 0→5 entrega valor a barberías con fidelización integrada; 7�
 | D12 | Límites por defecto de marketing | 2 por 7 días y 48 h entre mensajes; tope 200 por campaña manual | Aprobar valores con el PO. |
 
 Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️ (D3-b, D3-c), que no se recomiendan para el MVP.
+
+### Diferencias de INC-04 respecto del diseño
+
+- **Visitas = vista, no tabla `Visit`** (decisión aprobada). `customer_visits` (`security_invoker = true`, así RLS `FORCE` se aplica
+  con el rol que consulta) une citas COMPLETED con perfil y sin asistencia anulada (`source = 'APPOINTMENT'`, con `appointment_id`
+  y `professional_id`) y sellos `STAMP` sin cita (`source = 'STAMP'`). Los invitados no tienen perfil y no aparecen. Gancho para
+  INC-05: los sellos con clave `appt_<id>` se excluyen para no contar dos veces la misma visita. Hasta INC-05, si se sella con el QR
+  en la misma visita de una cita atendida, cuenta como dos visitas.
+- **Estados**: matriz del PO completa. Completar desde inicio − 30 min hasta el fin del día local del inicio; "No asistió" desde
+  inicio + 15 min; NO_SHOW → COMPLETED solo el mismo día local. COMPLETED y CANCELLED son finales. CIT-RN-15 sí permite corregir
+  una asistencia: `voidAttendance` (permiso nuevo `attendance:void`, OWNER y MANAGER, dentro de 24 h) **no cambia el estado**:
+  marca `attendance_voided_at`, deja un evento y la visita deja de contar. No libera el horario.
+- **Columnas** en `appointments`: `completed_at`, `completed_by_id`, `no_show_at` (se conserva si después se completa),
+  `is_walk_in`, `attendance_voided_at`, `attendance_voided_by_id`, `attendance_void_reason`, con CHECKs de coherencia.
+- **Historial**: `appointment_events` (CREATED, UPDATED, RESCHEDULED con horario/barbero anterior y nuevo, CONFIRMED, CANCELLED con
+  motivo, COMPLETED, NO_SHOW, WALK_IN, ATTENDANCE_VOIDED), con actor copiado (id + nombre, sin FK). RLS `FORCE` y trigger que
+  rechaza UPDATE y DELETE, salvo el borrado en cascada al purgar el negocio. Sin backfill: las citas de INC-03 no tienen evento
+  "Creada" (la auditoría sí lo tiene).
+- **Horario ocupado (N-6)**: `SLOT_BLOCKING_STATUSES` = PENDING, CONFIRMED, COMPLETED y NO_SHOW. La EXCLUDE sigue cubriendo solo
+  PENDING/CONFIRMED; el resto lo garantiza el servicio, que ahora bloquea la fila del barbero (`FOR UPDATE`) al crear, reprogramar y
+  registrar llegadas. NO_SHOW no libera el horario solo (decisión del PO); para usarlo, se registra una llegada sin cita.
+- **Llegada sin cita**: cita COMPLETED con `is_walk_in` que empieza ahora (redondeado hacia abajo a 5 min). Exige barbero y
+  servicio activos, pero no horario, rejilla, ventana ni hueco: puede solaparse con otra cita. Cliente opcional; sin datos se guarda
+  como invitado "Cliente sin cita". No admite hora pasada (CIT-RN-17 permite hasta 7 días atrás: pendiente).
+- **Pantalla desactualizada (N-5)**: confirmar, cancelar, completar y "No asistió" reciben `expectedStatus` y `expectedStartsAt`. Si no
+  coinciden → CONFLICT "La cita cambió, recarga la agenda.". Repetir la misma acción sigue siendo idempotente. Omitidos (llamadas
+  internas) no se comprueban; la UI siempre los envía.
+- **Cita rápida**: servicio y barbero como fichas, "Ya confirmó" marcada por defecto (crea CONFIRMED), botón fijo al pie en el
+  celular, fecha de hoy por defecto. Con un servicio y cliente conocido: Nueva cita → hora → buscar y elegir cliente → Agendar.
+- Sello al completar: **no** se toca la fidelización. `afterAttendanceRecorded` (en `attendance-hooks.ts`) se llama dentro de la
+  transacción al completar y al registrar una llegada; hoy no hace nada.

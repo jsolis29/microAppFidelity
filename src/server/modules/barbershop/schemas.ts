@@ -154,12 +154,20 @@ function refineCustomer(v: { profileId?: string; guestName?: string; guestPhone?
   }
 }
 
+/** Casilla de formulario: "on"/"true"/true = marcada. */
+const checkbox = z
+  .union([z.boolean(), z.string()])
+  .optional()
+  .transform((v) => v === true || v === "on" || v === "true");
+
 export const createAppointmentSchema = z
   .object({
     professionalId: uuidSchema,
     serviceId: uuidSchema,
     startsAt: instantSchema,
     notes: optionalText(500, "Máximo 500 caracteres."),
+    /** "Ya confirmó": la cita nace CONFIRMED. */
+    confirmed: checkbox,
     ...customerFields,
   })
   .superRefine((v, ctx) => refineCustomer(v, ctx, true));
@@ -178,7 +186,36 @@ export const updateAppointmentSchema = z
   })
   .superRefine((v, ctx) => refineCustomer(v, ctx, false));
 
+/**
+ * Lo que la pantalla mostraba al pedir el cambio (N-5, pantalla desactualizada). Si no coincide con la
+ * cita, se responde CONFLICT. La UI siempre los envía; omitidos (llamadas internas) no se comprueban.
+ */
+const staleGuard = {
+  expectedStatus: z.enum(["PENDING", "CONFIRMED", "COMPLETED", "CANCELLED", "NO_SHOW"]).optional(),
+  expectedStartsAt: z
+    .union([z.coerce.date(), z.literal("")])
+    .optional()
+    .transform((v) => (v instanceof Date && !Number.isNaN(v.getTime()) ? v : undefined)),
+};
+
+export const appointmentTransitionSchema = z.object(staleGuard);
+
 export const cancelAppointmentSchema = z.object({
+  reason: optionalText(200, "Máximo 200 caracteres."),
+  ...staleGuard,
+});
+
+/** Llegada sin cita (CIT-14): barbero, servicio y cliente opcional (registrado o invitado). */
+export const walkInSchema = z
+  .object({
+    professionalId: uuidSchema,
+    serviceId: uuidSchema,
+    notes: optionalText(500, "Máximo 500 caracteres."),
+    ...customerFields,
+  })
+  .superRefine((v, ctx) => refineCustomer(v, ctx, false));
+
+export const voidAttendanceSchema = z.object({
   reason: optionalText(200, "Máximo 200 caracteres."),
 });
 

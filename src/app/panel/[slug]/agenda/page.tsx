@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { CalendarDays, ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, DoorOpen, Plus } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,7 @@ import { getAgendaDay } from "@/server/modules/barbershop/agenda-service";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
-import { cancelAppointmentAction, confirmAppointmentAction } from "./actions";
+import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction } from "./actions";
 
 export const metadata = { title: "Agenda" };
 
@@ -57,15 +57,23 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
         description={a.description}
         actions={
           canManage ? (
-            <Button asChild>
-              <Link href={`${base}/nueva?fecha=${day.date < day.today ? day.today : day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
-                <Plus className="size-4" /> {a.newAppointment}
-              </Link>
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button asChild>
+                <Link href={`${base}/nueva?fecha=${day.date < day.today ? day.today : day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
+                  <Plus className="size-4" /> {a.newAppointment}
+                </Link>
+              </Button>
+              <Button asChild variant="outline">
+                <Link href={`${base}/sin-cita${barbero ? `?barbero=${barbero}` : ""}`}>
+                  <DoorOpen className="size-4" /> {a.walkIn}
+                </Link>
+              </Button>
+            </div>
           ) : null
         }
       />
 
+      {!canManage ? <Alert>{a.readOnly}</Alert> : null}
       <Card>
         <CardContent className="grid gap-3 pt-6">
           <div className="flex items-center justify-between gap-2">
@@ -142,8 +150,19 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                   <ul className="divide-y">
                     {list.map((x) => {
                       const active = isActiveAppointment(x.status);
+                      const expected = { expectedStatus: x.status, expectedStartsAt: x.startsAt.toISOString() };
+                      const summary = `${time(x.startsAt)} · ${x.serviceName} · ${x.customerName}`;
+                      const canComplete = x.completeProblem === null;
+                      const canNoShow = x.noShowProblem === null;
+                      const showComplete = active || x.status === "NO_SHOW";
+                      // Por qué un botón está deshabilitado (solo los motivos de tiempo; los de estado no se muestran).
+                      const hints = [
+                        showComplete && x.completeProblem === "TOO_EARLY" ? a.completeFrom.replace("{t}", time(x.completableFrom)) : null,
+                        showComplete && x.completeProblem === "TOO_LATE" ? a.completeTooLate : null,
+                        active && x.noShowProblem === "TOO_EARLY" ? a.noShowFromHint.replace("{t}", time(x.noShowFrom)) : null,
+                      ].filter(Boolean);
                       return (
-                        <li key={x.id} className={`grid gap-2 py-3 ${active ? "" : "opacity-60"}`}>
+                        <li key={x.id} className={`grid gap-2 py-3 ${x.status === "CANCELLED" || x.attendanceVoided ? "opacity-60" : ""}`}>
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
                               <p className="font-medium tabular-nums">
@@ -153,6 +172,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                                 {x.customerName}
                                 {x.customerPhone ? <span className="text-muted-foreground"> · {x.customerPhone}</span> : null}
                                 {x.isGuest ? <Badge className="ml-2">{a.guest}</Badge> : null}
+                                {x.isWalkIn ? <Badge className="ml-2">{a.walkInBadge}</Badge> : null}
                               </p>
                               <p className="text-xs text-muted-foreground">{formatMoney(x.priceCents, currency)}</p>
                               {x.notes ? <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{x.notes}</p> : null}
@@ -162,41 +182,89 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                                 </p>
                               ) : null}
                             </div>
-                            <Badge tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</Badge>
+                            <div className="flex flex-wrap gap-1">
+                              <Badge tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</Badge>
+                              {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
+                            </div>
                           </div>
-                          {canManage && active ? (
-                            <div className="flex flex-wrap gap-2">
-                              {x.status === "PENDING" ? (
-                                <ConfirmAction
-                                  action={confirmAppointmentAction.bind(null, slug, x.id)}
-                                  title={a.confirmTitle}
-                                  description={`${time(x.startsAt)} · ${x.serviceName} · ${x.customerName}`}
-                                  confirmLabel={a.confirm}
-                                  successMessage={a.confirmed}
-                                  variant="default"
-                                >
-                                  {a.confirm}
-                                </ConfirmAction>
+                          {canManage ? (
+                            <div className="grid gap-1">
+                              <div className="flex flex-wrap gap-2">
+                                {x.status === "PENDING" ? (
+                                  <ConfirmAction
+                                    action={confirmAppointmentAction.bind(null, slug, x.id, expected)}
+                                    title={a.confirmTitle}
+                                    description={summary}
+                                    confirmLabel={a.confirm}
+                                    successMessage={a.confirmed}
+                                    variant="outline"
+                                  >
+                                    {a.confirm}
+                                  </ConfirmAction>
+                                ) : null}
+                                {showComplete ? (
+                                  canComplete ? (
+                                    <ConfirmAction
+                                      action={completeAppointmentAction.bind(null, slug, x.id, expected)}
+                                      title={a.completeTitle}
+                                      description={summary}
+                                      confirmLabel={a.complete}
+                                      successMessage={a.completedToast}
+                                      variant="default"
+                                    >
+                                      {a.complete}
+                                    </ConfirmAction>
+                                  ) : (
+                                    <Button size="sm" disabled aria-describedby={`hint-${x.id}`}>
+                                      {a.complete}
+                                    </Button>
+                                  )
+                                ) : null}
+                                {active ? (
+                                  canNoShow ? (
+                                    <ConfirmAction
+                                      action={markNoShowAction.bind(null, slug, x.id, expected)}
+                                      title={a.noShowTitle}
+                                      description={`${summary}. ${a.noShowDescription}`}
+                                      confirmLabel={a.noShow}
+                                      successMessage={a.noShowMarked}
+                                    >
+                                      {a.noShow}
+                                    </ConfirmAction>
+                                  ) : (
+                                    <Button size="sm" variant="outline" disabled aria-describedby={`hint-${x.id}`}>
+                                      {a.noShow}
+                                    </Button>
+                                  )
+                                ) : null}
+                                <Button asChild variant="ghost" size="sm">
+                                  <Link href={`${base}/${x.id}`}>{active ? a.manage : a.view}</Link>
+                                </Button>
+                                {active ? (
+                                  <ConfirmAction
+                                    action={cancelAppointmentAction.bind(null, slug, x.id, expected)}
+                                    title={a.cancelTitle}
+                                    description={a.cancelDescription}
+                                    confirmLabel={a.cancel}
+                                    successMessage={a.cancelled}
+                                    variant="ghost"
+                                    danger
+                                    extra={
+                                      <div className="grid gap-1.5">
+                                        <Label htmlFor={`reason-${x.id}`}>{a.cancelReason}</Label>
+                                        <Input id={`reason-${x.id}`} name="reason" maxLength={200} />
+                                      </div>
+                                    }
+                                  >
+                                    {a.cancel}
+                                  </ConfirmAction>
+                                ) : null}
+                              </div>
+                              {hints.length ? (
+                                <p id={`hint-${x.id}`} className="text-xs text-muted-foreground">
+                                  {hints.join(" · ")}
+                                </p>
                               ) : null}
-                              <Button asChild variant="outline" size="sm">
-                                <Link href={`${base}/${x.id}`}>{a.manage}</Link>
-                              </Button>
-                              <ConfirmAction
-                                action={cancelAppointmentAction.bind(null, slug, x.id)}
-                                title={a.cancelTitle}
-                                description={a.cancelDescription}
-                                confirmLabel={a.cancel}
-                                successMessage={a.cancelled}
-                                danger
-                                extra={
-                                  <div className="grid gap-1.5">
-                                    <Label htmlFor={`reason-${x.id}`}>{a.cancelReason}</Label>
-                                    <Input id={`reason-${x.id}`} name="reason" maxLength={200} />
-                                  </div>
-                                }
-                              >
-                                {a.cancel}
-                              </ConfirmAction>
                             </div>
                           ) : null}
                         </li>
@@ -209,7 +277,6 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
           );
         })
       )}
-      {!canManage ? <Alert>{a.readOnly}</Alert> : null}
     </div>
   );
 }

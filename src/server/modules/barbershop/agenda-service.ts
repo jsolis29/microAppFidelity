@@ -1,4 +1,4 @@
-import type { Appointment, AppointmentStatus } from "@/generated/prisma/client";
+import type { Appointment, AppointmentEventType, AppointmentStatus, Prisma } from "@/generated/prisma/client";
 import { assertPermission, type StaffActor } from "@/server/auth/rbac";
 import { withTenant, type Tx } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
@@ -6,19 +6,35 @@ import { isExclusionViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
-import { bookingWindowProblem, canReschedule, canTransition, statusAfterReschedule, BOOKING_WINDOW_DAYS } from "./appointments";
+import {
+  ANONYMOUS_WALK_IN_NAME,
+  bookingWindowProblem,
+  canReschedule,
+  canVoidAttendance,
+  completableFrom,
+  noShowFrom,
+  statusAfterReschedule,
+  transitionProblem,
+  walkInStart,
+  BOOKING_WINDOW_DAYS,
+  type TransitionProblem,
+} from "./appointments";
+import { afterAttendanceRecorded } from "./attendance-hooks";
 import {
   agendaDaySchema,
+  appointmentTransitionSchema,
   cancelAppointmentSchema,
   createAppointmentSchema,
   customerSearchSchema,
   findSlotsSchema,
   rescheduleAppointmentSchema,
   updateAppointmentSchema,
+  voidAttendanceSchema,
+  walkInSchema,
 } from "./schemas";
 import { addDaysToDate, localDayBounds, todayIn, utcToZoned, weekdayOf } from "./scheduling";
 import { assertModuleEnabled } from "./service";
-import { businessTimezone, computeAvailabilityTx } from "./tx-helpers";
+import { businessTimezone, computeAvailabilityTx, lockProfessional } from "./tx-helpers";
 
 const SLOT_TAKEN = () =>
   new AppError("CONFLICT", "Ese horario se acaba de ocupar. Elige otro.", { startsAt: ["Ese horario ya está ocupado."] });
@@ -30,6 +46,33 @@ function slotError(message: string) {
 function rethrowSlotTaken(err: unknown): never {
   if (isExclusionViolation(err, "appointments_no_overlap")) throw SLOT_TAKEN();
   throw err;
+}
+
+const STALE = () => new AppError("CONFLICT", "La cita cambió, recarga la agenda.");
+
+/** Historial visible (solo inserción). Se escribe en la misma transacción que el cambio. */
+async function recordEvent(
+  tx: Tx,
+  actor: StaffActor,
+  e: { businessId: string; appointmentId: string; type: AppointmentEventType; from?: AppointmentStatus | null; to?: AppointmentStatus | null; data?: Prisma.InputJsonValue },
+) {
+  await tx.appointmentEvent.create({
+    data: {
+      businessId: e.businessId,
+      appointmentId: e.appointmentId,
+      type: e.type,
+      fromStatus: e.from ?? null,
+      toStatus: e.to ?? null,
+      actorId: actor.userId,
+      actorName: actor.name.slice(0, 120),
+      data: e.data,
+    },
+  });
+}
+
+async function professionalName(tx: Tx, businessId: string, professionalId: string) {
+  const p = await tx.professional.findFirst({ where: { id: professionalId, businessId }, select: { name: true } });
+  return p?.name ?? null;
 }
 
 /** Bloquea la cita (FOR UPDATE) para serializar cambios de estado y reprogramaciones. */
@@ -101,6 +144,8 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
     await assertModuleEnabled(tx, businessId);
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
+    // Serializa reservas del barbero: COMPLETED/NO_SHOW bloquean el horario pero no están en la EXCLUDE.
+    await lockProfessional(tx, businessId, professional.id);
     await assertSlotBookable(tx, { businessId, professional, service, startsAt: data.startsAt, now });
     const appointment = await tx.appointment.create({
       data: {
@@ -114,15 +159,23 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
         durationMinutes: service.durationMinutes,
         priceCents: service.priceCents,
         notes: data.notes ?? null,
+        status: data.confirmed ? "CONFIRMED" : "PENDING",
         createdById: actor.userId,
       },
+    });
+    await recordEvent(tx, actor, {
+      businessId,
+      appointmentId: appointment.id,
+      type: "CREATED",
+      to: appointment.status,
+      data: { startsAt: appointment.startsAt.toISOString(), professionalName: await professionalName(tx, businessId, professional.id), serviceName: service.name },
     });
     await audit(tx, actor, {
       businessId,
       action: "appointment.created",
       entityType: "appointment",
       entityId: appointment.id,
-      metadata: { professionalId: professional.id, serviceId: service.id, startsAt: appointment.startsAt.toISOString(), guest: !data.profileId },
+      metadata: { professionalId: professional.id, serviceId: service.id, startsAt: appointment.startsAt.toISOString(), guest: !data.profileId, confirmed: data.confirmed },
       ip: ctx.ip,
     });
     return appointment;
@@ -146,6 +199,7 @@ export async function rescheduleAppointment(
     const before = await lockAppointment(tx, businessId, id);
     if (!canReschedule(before.status)) throw errors.precondition("Solo se reprograman citas pendientes o confirmadas.");
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
+    await lockProfessional(tx, businessId, professional.id);
     await assertSlotBookable(tx, { businessId, professional, service, startsAt: data.startsAt, now, excludeAppointmentId: id });
     const updated = await tx.appointment.update({
       where: { id },
@@ -158,6 +212,17 @@ export async function rescheduleAppointment(
         durationMinutes: service.durationMinutes,
         priceCents: service.priceCents,
         status: statusAfterReschedule(),
+      },
+    });
+    await recordEvent(tx, actor, {
+      businessId,
+      appointmentId: id,
+      type: "RESCHEDULED",
+      from: before.status,
+      to: updated.status,
+      data: {
+        from: { startsAt: before.startsAt.toISOString(), professionalName: await professionalName(tx, businessId, before.professionalId), serviceName: before.serviceName },
+        to: { startsAt: updated.startsAt.toISOString(), professionalName: await professionalName(tx, businessId, updated.professionalId), serviceName: updated.serviceName },
       },
     });
     await audit(tx, actor, {
@@ -190,6 +255,10 @@ export async function updateAppointment(actor: StaffActor, businessId: string, a
       where: { id },
       data: { notes: data.notes ?? null, ...(changesCustomer ? customerData(data) : {}) },
     });
+    const notesChanged = (before.notes ?? null) !== (updated.notes ?? null);
+    if (changesCustomer || notesChanged) {
+      await recordEvent(tx, actor, { businessId, appointmentId: id, type: "UPDATED", data: { customerChanged: changesCustomer, notesChanged } });
+    }
     await audit(tx, actor, {
       businessId,
       action: "appointment.updated",
@@ -202,12 +271,45 @@ export async function updateAppointment(actor: StaffActor, businessId: string, a
   });
 }
 
+const TRANSITION_EVENT: Partial<Record<AppointmentStatus, AppointmentEventType>> = {
+  CONFIRMED: "CONFIRMED",
+  CANCELLED: "CANCELLED",
+  COMPLETED: "COMPLETED",
+  NO_SHOW: "NO_SHOW",
+};
+
+const AUDIT_ACTION: Partial<Record<AppointmentStatus, string>> = {
+  CONFIRMED: "appointment.confirmed",
+  CANCELLED: "appointment.cancelled",
+  COMPLETED: "appointment.completed",
+  NO_SHOW: "appointment.no_show",
+};
+
+function transitionError(problem: TransitionProblem, to: AppointmentStatus, startsAt: Date, timezone: string): AppError {
+  const hhmm = (d: Date) => {
+    const m = utcToZoned(d, timezone).minute;
+    return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  };
+  if (problem === "TOO_EARLY" && to === "COMPLETED") return errors.precondition(`Todavía no: se puede completar desde las ${hhmm(completableFrom(startsAt))} (30 min antes del inicio).`);
+  if (problem === "TOO_EARLY" && to === "NO_SHOW") return errors.precondition(`Todavía no: "No asistió" se puede marcar desde las ${hhmm(noShowFrom(startsAt))} (15 min después del inicio).`);
+  if (problem === "TOO_LATE") return errors.precondition("Solo se puede completar el mismo día de la cita.");
+  return errors.precondition("La cita no está en un estado que permita este cambio.");
+}
+
+/**
+ * Cambio de estado con la cita bloqueada (FOR UPDATE):
+ * 1. Mismo estado de destino → sin cambios (doble clic, sin auditoría repetida).
+ * 2. La pantalla mostraba otro estado u otra hora (`expectedStatus`/`expectedStartsAt`) → CONFLICT.
+ * 3. Matriz y ventanas de tiempo (`transitionProblem`) → PRECONDITION_FAILED con el motivo.
+ */
 async function transition(
   actor: StaffActor,
   businessId: string,
   appointmentId: string,
   to: AppointmentStatus,
+  guard: { expectedStatus?: AppointmentStatus; expectedStartsAt?: Date },
   ctx: RequestContext,
+  now: Date,
   extra: { cancelReason?: string } = {},
 ) {
   assertPermission(actor, "appointment:manage", businessId);
@@ -215,33 +317,144 @@ async function transition(
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const before = await lockAppointment(tx, businessId, id);
-    if (before.status === to) return before; // doble clic: sin cambios ni auditoría repetida
-    if (!canTransition(before.status, to)) throw errors.precondition("La cita no está en un estado que permita este cambio.");
-    const updated = await tx.appointment.update({
-      where: { id },
-      data: to === "CANCELLED" ? { status: to, cancelledAt: new Date(), cancelReason: extra.cancelReason ?? null } : { status: to },
+    if (before.status === to) return before;
+    if (guard.expectedStatus && guard.expectedStatus !== before.status) throw STALE();
+    if (guard.expectedStartsAt && guard.expectedStartsAt.getTime() !== before.startsAt.getTime()) throw STALE();
+    const timezone = await businessTimezone(tx, businessId);
+    const problem = transitionProblem(before.status, to, { startsAt: before.startsAt, now, timeZone: timezone });
+    if (problem) throw transitionError(problem, to, before.startsAt, timezone);
+
+    const data: Prisma.AppointmentUpdateInput =
+      to === "CANCELLED"
+        ? { status: to, cancelledAt: now, cancelReason: extra.cancelReason ?? null }
+        : to === "COMPLETED"
+          ? { status: to, completedAt: now, completedById: actor.userId }
+          : to === "NO_SHOW"
+            ? { status: to, noShowAt: now }
+            : { status: to };
+    const updated = await tx.appointment.update({ where: { id }, data });
+    await recordEvent(tx, actor, {
+      businessId,
+      appointmentId: id,
+      type: TRANSITION_EVENT[to]!,
+      from: before.status,
+      to,
+      data: to === "CANCELLED" && extra.cancelReason ? { reason: extra.cancelReason } : undefined,
     });
     await audit(tx, actor, {
       businessId,
-      action: to === "CANCELLED" ? "appointment.cancelled" : "appointment.confirmed",
+      action: AUDIT_ACTION[to]!,
       entityType: "appointment",
       entityId: id,
       metadata: { from: before.status, to, ...(to === "CANCELLED" ? { withReason: Boolean(extra.cancelReason) } : {}) },
       ip: ctx.ip,
     });
+    if (to === "COMPLETED") await afterAttendanceRecorded(tx, actor, updated);
     return updated;
   });
 }
 
-export async function confirmAppointment(actor: StaffActor, businessId: string, appointmentId: string, ctx: RequestContext) {
-  return transition(actor, businessId, appointmentId, "CONFIRMED", ctx);
+export async function confirmAppointment(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
+  const guard = parseInput(appointmentTransitionSchema, input ?? {});
+  return transition(actor, businessId, appointmentId, "CONFIRMED", guard, ctx, now);
 }
 
-/** Cancela (motivo opcional). Libera el horario: la EXCLUDE solo considera citas PENDING/CONFIRMED. */
-export async function cancelAppointment(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext) {
+/** Cancela (motivo opcional). Libera el horario. */
+export async function cancelAppointment(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
   assertPermission(actor, "appointment:manage", businessId);
-  const { reason } = parseInput(cancelAppointmentSchema, input ?? {});
-  return transition(actor, businessId, appointmentId, "CANCELLED", ctx, { cancelReason: reason });
+  const { reason, ...guard } = parseInput(cancelAppointmentSchema, input ?? {});
+  return transition(actor, businessId, appointmentId, "CANCELLED", guard, ctx, now, { cancelReason: reason });
+}
+
+/** Registra la asistencia (CIT-11). Desde 30 min antes del inicio hasta el fin de ese día; desde NO_SHOW, solo el mismo día. */
+export async function completeAppointment(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
+  const guard = parseInput(appointmentTransitionSchema, input ?? {});
+  return transition(actor, businessId, appointmentId, "COMPLETED", guard, ctx, now);
+}
+
+/** "No asistió" (CIT-13): desde el inicio + 15 min. Sin penalización (D10); el horario no se libera solo. */
+export async function markNoShow(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
+  const guard = parseInput(appointmentTransitionSchema, input ?? {});
+  return transition(actor, businessId, appointmentId, "NO_SHOW", guard, ctx, now);
+}
+
+/**
+ * Llegada sin cita (CIT-14): crea una cita COMPLETED que empieza ahora (redondeado hacia abajo a 5 min),
+ * con la copia del servicio. Barbero y servicio deben estar activos, pero **no** se exige horario,
+ * rejilla, ventana ni hueco libre: el cliente ya está en la silla. Puede solaparse con otra cita (la agenda
+ * muestra ambas). Cliente opcional: sin perfil ni nombre se guarda como "Cliente sin cita".
+ */
+export async function registerWalkIn(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
+  assertPermission(actor, "appointment:manage", businessId);
+  const data = parseInput(walkInSchema, input);
+  return withTenant(businessId, async (tx) => {
+    await assertModuleEnabled(tx, businessId);
+    const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
+    if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
+    await lockProfessional(tx, businessId, professional.id);
+    const startsAt = walkInStart(now);
+    const customer = data.profileId || data.guestName ? customerData(data) : { profileId: null, guestName: ANONYMOUS_WALK_IN_NAME, guestPhone: data.guestPhone ?? null };
+    const appointment = await tx.appointment.create({
+      data: {
+        businessId,
+        professionalId: professional.id,
+        serviceId: service.id,
+        ...customer,
+        startsAt,
+        endsAt: new Date(startsAt.getTime() + service.durationMinutes * 60_000),
+        serviceName: service.name,
+        durationMinutes: service.durationMinutes,
+        priceCents: service.priceCents,
+        notes: data.notes ?? null,
+        status: "COMPLETED",
+        completedAt: now,
+        completedById: actor.userId,
+        isWalkIn: true,
+        createdById: actor.userId,
+      },
+    });
+    await recordEvent(tx, actor, {
+      businessId,
+      appointmentId: appointment.id,
+      type: "WALK_IN",
+      to: "COMPLETED",
+      data: { startsAt: startsAt.toISOString(), professionalName: await professionalName(tx, businessId, professional.id), serviceName: service.name },
+    });
+    await audit(tx, actor, {
+      businessId,
+      action: "appointment.walk_in",
+      entityType: "appointment",
+      entityId: appointment.id,
+      metadata: { professionalId: professional.id, serviceId: service.id, guest: !data.profileId },
+      ip: ctx.ip,
+    });
+    await afterAttendanceRecorded(tx, actor, appointment);
+    return appointment;
+  });
+}
+
+/**
+ * Anula una asistencia marcada por error (CIT-RN-15): solo OWNER/MANAGER y dentro de 24 h. No borra nada:
+ * la cita sigue COMPLETED, deja de contar como visita y queda un evento. Si se dio un sello (INC-05),
+ * no se revierte solo: se corrige con el ajuste manual de sellos.
+ */
+export async function voidAttendance(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
+  assertPermission(actor, "attendance:void", businessId);
+  const id = parseInput(uuidSchema, appointmentId);
+  const { reason } = parseInput(voidAttendanceSchema, input ?? {});
+  return withTenant(businessId, async (tx) => {
+    await assertModuleEnabled(tx, businessId);
+    const before = await lockAppointment(tx, businessId, id);
+    if (before.attendanceVoidedAt) return before;
+    if (!canVoidAttendance(before, now)) throw errors.precondition("Solo se anula una asistencia registrada en las últimas 24 horas.");
+    const updated = await tx.appointment.update({
+      where: { id },
+      data: { attendanceVoidedAt: now, attendanceVoidedById: actor.userId, attendanceVoidReason: reason ?? null },
+    });
+    await recordEvent(tx, actor, { businessId, appointmentId: id, type: "ATTENDANCE_VOIDED", from: "COMPLETED", to: "COMPLETED", data: reason ? { reason } : undefined });
+    await audit(tx, actor, { businessId, action: "appointment.attendance_voided", entityType: "appointment", entityId: id, metadata: { withReason: Boolean(reason) }, ip: ctx.ip });
+    return updated;
+  });
 }
 
 // ───────────────────────── Lectura ─────────────────────────
@@ -313,6 +526,14 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
         isGuest: !a.profileId,
         guestName: a.guestName,
         guestPhone: a.guestPhone,
+        isWalkIn: a.isWalkIn,
+        attendanceVoided: Boolean(a.attendanceVoidedAt),
+        updatedAt: a.updatedAt,
+        // Qué se puede hacer ahora (null = permitido; si no, el motivo para mostrar el botón deshabilitado).
+        completeProblem: transitionProblem(a.status, "COMPLETED", { startsAt: a.startsAt, now, timeZone: timezone }),
+        noShowProblem: transitionProblem(a.status, "NO_SHOW", { startsAt: a.startsAt, now, timeZone: timezone }),
+        completableFrom: completableFrom(a.startsAt),
+        noShowFrom: noShowFrom(a.startsAt),
       })),
     };
   });
@@ -340,22 +561,31 @@ export async function getBookingSetup(actor: StaffActor, businessId: string, now
 }
 
 /** Una cita (para reprogramarla o editarla). */
-export async function getAppointment(actor: StaffActor, businessId: string, appointmentId: string) {
+export async function getAppointment(actor: StaffActor, businessId: string, appointmentId: string, now: Date = new Date()) {
   assertPermission(actor, "appointment:read", businessId);
   const id = parseInput(uuidSchema, appointmentId);
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const a = await tx.appointment.findFirst({
       where: { id, businessId },
-      include: { profile: { select: { displayName: true, anonymizedAt: true } } },
+      include: {
+        profile: { select: { displayName: true, phone: true, anonymizedAt: true } },
+        professional: { select: { name: true } },
+        events: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
+      },
     });
     if (!a) throw errors.notFound("La cita");
     const timezone = await businessTimezone(tx, businessId);
+    const { profile, professional, events, ...appointment } = a;
     return {
-      ...a,
+      ...appointment,
       timezone,
       date: utcToZoned(a.startsAt, timezone).date,
-      customerName: a.profile ? (a.profile.anonymizedAt ? "Cliente eliminado" : a.profile.displayName) : (a.guestName ?? ""),
+      professionalName: professional.name,
+      customerName: profile ? (profile.anonymizedAt ? "Cliente eliminado" : profile.displayName) : (a.guestName ?? ""),
+      customerPhone: profile ? (profile.anonymizedAt ? null : profile.phone) : a.guestPhone,
+      canVoidAttendance: canVoidAttendance(a, now),
+      events: events.map((e) => ({ id: e.id, type: e.type, fromStatus: e.fromStatus, toStatus: e.toStatus, actorName: e.actorName, data: e.data, createdAt: e.createdAt })),
     };
   });
 }

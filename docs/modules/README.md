@@ -24,7 +24,7 @@ aprueba antes de darlo por terminado.
 | INC-01 | P0 | Catálogo de barbería: activación del módulo, barberos, servicios y permisos | ✅ Hecho (PO: aprobado con observaciones) |
 | INC-02 | P0 | Horarios semanales, días libres y cálculo de disponibilidad | ✅ Hecho (PO: aprobado con observaciones; A y B corregidos) |
 | INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | ✅ Hecho (pendiente de revisión del PO) |
-| INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | Pendiente |
+| INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | ✅ Hecho (pendiente de revisión del PO) |
 | INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) | Pendiente |
 | INC-06 | P0 | Dashboard de citas | Pendiente |
 | INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | Pendiente; requiere D5 |
@@ -107,4 +107,17 @@ desactivar algo ya inactivo ya no repite la auditoría.
 B-1 corregido: en el celular la barra inferior es Inicio, Agenda, Escanear, Clientes y "Más" (con barbería) o Inicio,
 Clientes, Escanear, Programas y "Más"; "Más" abre el menú completo (todas las secciones). La agenda vacía enlaza a Barbería.
 
-Pendiente: vista semanal; completar/no asistió (INC-04); el menú sigue diciendo "Barbería".
+Pendiente: vista semanal; el menú sigue diciendo "Barbería".
+
+## INC-04: resuelto y pendiente
+
+Resuelto: completar (desde 30 min antes del inicio hasta el fin de ese día), "No asistió" (desde inicio + 15 min, sin
+penalización), llegó tarde (de "No asistió" a atendida solo el mismo día), llegada sin cita, anular una asistencia dentro de
+24 h (propietario o administrador), historial visible en la cita (N-3), pantalla desactualizada (N-5: CONFLICT "La cita
+cambió"), horario atendido o con ausencia no se vuelve a reservar (N-6, en el servicio), visitas en la ficha del cliente,
+cita rápida con fichas, "Ya confirmó" (marcada por defecto) y botón fijo al pie (N-1), teléfono del cliente registrado en la
+cita y aviso de solo lectura arriba (N-7).
+
+Pendiente: sello al completar (INC-05, el gancho `afterAttendanceRecorded` ya existe); llegada sin cita con hora pasada
+(hasta 7 días, CIT-RN-17); "último servicio usado primero" en las fichas; repartir "Cualquiera" (N-2); fuera de horario con
+confirmación (N-4).

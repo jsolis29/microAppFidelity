@@ -59,7 +59,8 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-01 Catálogo de barbería | ✅ Hecho (PO: aprobado con observaciones) |
 | INC-02 Horarios, días libres y disponibilidad | ✅ Implementado (rama `feature/barberia-horarios`, pendiente de PR y revisión del PO) |
 | INC-03 Agenda del día | ✅ Implementado (rama `feature/barberia-agenda`, pendiente de PR y revisión del PO) |
-| INC-04 en adelante (asistencia, sello por cita, consentimiento, promociones, campañas) | Pendiente |
+| INC-04 Estados, asistencias y visitas | ✅ Implementado (rama `feature/barberia-asistencias`, pendiente de PR y revisión del PO) |
+| INC-05 en adelante (sello por cita, consentimiento, promociones, campañas) | Pendiente |
 
 **INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
 - Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
@@ -109,7 +110,24 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
   que ahora tiene "Más" con el menú completo (B-1 del PO; regla pura `mobileNavItems` en `src/components/shell/nav-items.ts`).
 - Pruebas: `tests/unit/barbershop-appointments.test.ts`, `tests/integration/barbershop-agenda.test.ts` y un caso nuevo en
   `pg-concurrency.test.ts`.
-- Sin verificar a mano en el navegador. Sin vista semanal; completar y "no asistió" llegan en INC-04.
+- Sin verificar a mano en el navegador. Sin vista semanal.
+
+**INC-04** (migración aditiva `20261217000000_barbershop_attendance`):
+- Completar (desde 30 min antes del inicio hasta el fin de ese día en la zona del negocio), "No asistió" (desde inicio + 15 min,
+  sin penalización), llegó tarde (de "No asistió" a atendida solo el mismo día). Reglas puras en `barbershop/appointments.ts`.
+- Llegada sin cita: cita atendida que empieza ahora, sin exigir hueco ni horario; cliente opcional.
+- Anular una asistencia marcada por error: propietario o administrador, dentro de 24 h (permiso `attendance:void`). La cita sigue
+  atendida y deja de contar como visita.
+- Historial de la cita en `appointment_events` (solo inserción: un trigger rechaza UPDATE y DELETE), visible en el detalle.
+- Pantalla desactualizada: las acciones envían el estado y la hora que se mostraban; si cambiaron, "La cita cambió, recarga la agenda".
+- Un horario atendido o con ausencia ya no se puede reservar (el servicio bloquea al barbero y lo comprueba).
+- Visitas: vista SQL `customer_visits` (citas atendidas con perfil + sellos sin cita, con RLS); total y última visita en la ficha del
+  cliente cuando el módulo está activo. Los invitados no cuentan.
+- Cita rápida: fichas para servicio y barbero, "Ya confirmó" (marcada por defecto), botón fijo al pie en el celular.
+- Sin sellos todavía: el gancho `afterAttendanceRecorded` queda listo para INC-05.
+- Pruebas: matriz y ventanas en `tests/unit/barbershop-appointments.test.ts`; `tests/integration/barbershop-attendance.test.ts`;
+  casos nuevos en `pg-concurrency.test.ts` y `rbac.test.ts`.
+- Sin verificar a mano en el navegador.
 
 ## Pruebas ejecutadas
 

@@ -515,3 +515,45 @@ Fecha: 2026-12-14 · Revisado con `git diff main` (sin commit), contra §1.2 (CI
 7. Desactivar un elemento ya inactivo registra una auditoría repetida. Es menor y se puede ignorar.
 
 **Correcciones requeridas:** ninguna bloqueante. Las observaciones 1 y 2 conviene resolverlas en este mismo PR (son solo copy). La 3 debe quedar resuelta antes de INC-03.
+
+---
+
+## Revisión PO: INC-02 "Horarios, días libres y disponibilidad"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-horarios` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra CIT-02, CIT-03, CIT-08 y CIT-RN-06 a CIT-RN-08. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES.** No hay bloqueos para cerrar INC-02. Dos observaciones **deben resolverse antes o dentro de INC-03**, porque afectan horarios que se ofrecerán al agendar.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-02: horario semanal por barbero, con pausas | ✔ Cumple | Hasta 4 turnos por día, en múltiplos de 5 min. El horario se reemplaza completo en una transacción con el barbero bloqueado (`FOR UPDATE`), con auditoría. El editor muestra el lunes primero, "Libre" en los días sin turnos y los errores por día ("Lunes: Los turnos se solapan."). |
+| CIT-RN-06: turnos válidos y sin solapes, en la zona del negocio | ✔ Cumple | `validateWeeklySchedule` (pura y probada), CHECK en BD (día, rango, orden, múltiplos de 5) y prueba de dos reemplazos concurrentes. Sin EXCLUDE en BD es aceptable: el horario se reemplaza completo bajo bloqueo. |
+| CIT-03: días libres o vacaciones | ✔ Cumple | Días completos inclusivos, o por horas (de la hora de inicio del primer día a la de fin del último), con motivo opcional (máx. 200), hasta 1 año, y se pueden quitar con confirmación. Se calculan en la zona del negocio, con auditoría y CHECK `ends_at > starts_at`. |
+| CIT-08 y CIT-RN-07: solo horarios libres | ✔ Cumple (sin citas todavía) | `availableSlots`: el servicio debe caber entero en **un** turno, sin días libres y sin horas pasadas. `busy` queda listo para INC-03. |
+| CIT-RN-08: rejilla de 15 min y solo horas futuras | ◐ Parcial | El paso es fijo de 15 min, pero se cuenta **desde el inicio de cada turno**, no desde las horas en punto. Con un turno a las 09:05 se ofrecen 09:05, 09:20… Ver la observación B. |
+| CIT-RN-11: ventana de 60 días | ◐ Diferido a INC-03 (legítimo) | Solo aplica al crear citas. Aquí la consulta de disponibilidad es informativa. |
+| Barbero o servicio inactivo | ✔ Desviación aceptada | Devuelve una lista vacía con motivo (`PROFESSIONAL_INACTIVE` o `SERVICE_INACTIVE`) en vez de NOT_FOUND, y la pantalla lo explica. **Condición para INC-03:** *crear o reprogramar* una cita con un barbero o servicio inactivo debe rechazarse (`PRECONDITION`), no depender de que la lista esté vacía. |
+| Aislamiento y permisos | ✔ Cumple | FKs compuestas `(professional_id, business_id)`, RLS `FORCE`, NOT_FOUND para otros negocios, NOT_FOUND con el módulo apagado. El EMPLOYEE consulta pero no edita. Todo probado. |
+| Zona horaria y cambio de hora | ✔ Cumple | CR (UTC−6, sin cambio de hora) y pruebas con Nueva York en los dos cambios de hora. La regla para horas inexistentes o repetidas es razonable. |
+| Pendientes de INC-01 | ◐ | La moneda en el precio y el nombre en el título de desactivar ya están **resueltos**. Los **barberos con nombre duplicado** siguen sin resolver (comprometido antes de INC-03). |
+
+**Correcciones**
+
+*Bloqueantes para INC-02:* ninguna.
+
+*Resolver antes o dentro de INC-03 (obligatorio):*
+- **A. Turnos contiguos.** Se aceptan 09:00–12:00 y 12:00–18:00, pero un servicio de 30 min no puede empezar a las 11:45 porque debe caber en **un** turno. Para el dueño es un único bloque de trabajo y no va a entender el hueco. Hay que **fusionar los turnos contiguos** al guardar (o al calcular) y agregar una prueba.
+- **B. Rejilla alineada a las horas en punto.** Los inicios deben caer en :00, :15, :30 y :45 de la hora local (CIT-RN-08), aunque el turno empiece a las 09:05. Si no, en la agenda aparecerán horas raras. Alternativa más simple: exigir turnos en múltiplos de 15 en lugar de 5.
+- **C. Barberos con nombre duplicado** (arrastrado de INC-01).
+- **D. Avisos de impacto** (CIT-RN-03 y §1.6): al cambiar el horario, agregar un día libre o desactivar un barbero o servicio, listar las citas futuras afectadas.
+- **E.** Validar la ventana de 60 días y rechazar barberos o servicios inactivos al crear citas (ver la tabla).
+
+*No bloqueantes (pueden esperar):*
+1. **Falta "Copiar a los demás días hábiles"**, prevista en F-CIT-4. Configurar 6 días a mano en el celular es lento. Es la mejora de UX más valiosa de este incremento; recomiendo hacerla pronto (P1 o junto con INC-03).
+2. **"Agregar turno" propone de {fin del último} a 23:00.** No es una propuesta realista: mejor una hora después del fin del último turno, o copiar la duración del turno anterior.
+3. **Las filas no se reordenan hasta recargar.** Se acepta.
+4. **No se puede poner 24:00 como fin en la UI.** Se acepta: el máximo práctico es 23:55 y las barberías no cierran a medianoche.
+5. **No hay "negocio cerrado"** (feriados, por ejemplo el 25 de diciembre): hoy hay que agregar el día libre barbero por barbero. Recomiendo un cierre del negocio en P1, antes de la primera temporada de feriados con agenda en uso.
+6. **La zona horaria se muestra en crudo** ("(America/Costa_Rica)"). Mostrarla solo si difiere de la del país, o con un nombre legible.
+7. **El mensaje `TIME_OFF` es inexacto con un bloqueo parcial.** Dice "El barbero tiene el día libre" aunque solo esté bloqueado por horas. Mejor: "El barbero no está disponible el resto del día".
+8. **Una fecha imposible en la URL** (por ejemplo 2026-02-30) no muestra nada. Mejor mostrar "Fecha inválida".

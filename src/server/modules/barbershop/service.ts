@@ -21,7 +21,7 @@ async function moduleEnabled(tx: Tx, businessId: string): Promise<boolean> {
 }
 
 /** El módulo desactivado se comporta como inexistente (NOT_FOUND), igual que un recurso de otro negocio. */
-async function assertModuleEnabled(tx: Tx, businessId: string): Promise<void> {
+export async function assertModuleEnabled(tx: Tx, businessId: string): Promise<void> {
   if (!(await moduleEnabled(tx, businessId))) throw MODULE_NOT_FOUND();
 }
 

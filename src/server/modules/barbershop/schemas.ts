@@ -1,6 +1,8 @@
 import { z } from "zod";
-import { optionalText } from "@/server/lib/validation";
+import { t } from "@/i18n";
+import { optionalText, uuidSchema } from "@/server/lib/validation";
 import { isValidServiceDuration, parsePriceToCents } from "./domain";
+import { addDaysToDate, parseLocalDate, parseTimeOfDay, validateWeeklySchedule } from "./scheduling";
 
 const nameSchema = z.string({ error: "Escribe el nombre." }).trim().min(1, "Escribe el nombre.").max(80, "Máximo 80 caracteres.");
 
@@ -42,4 +44,73 @@ export const activeSchema = z.object({
 
 export const appointmentsOverrideSchema = z.object({
   mode: z.enum(["auto", "on", "off"], { error: "Opción inválida." }),
+});
+
+// ───────────────────────── Horarios (INC-02) ─────────────────────────
+
+const localDateSchema = z
+  .string({ error: "Indica la fecha." })
+  .trim()
+  .refine((v) => parseLocalDate(v) !== null, "Fecha inválida (AAAA-MM-DD).");
+
+const timeSchema = z
+  .string()
+  .trim()
+  .refine((v) => parseTimeOfDay(v) !== null, "Hora inválida (HH:MM).")
+  .transform((v) => parseTimeOfDay(v)!);
+
+const shiftInputSchema = z.object({
+  weekday: z.coerce.number().int().min(0).max(6),
+  start: timeSchema,
+  end: timeSchema,
+});
+
+/** Horario semanal completo; llega como JSON en el campo `shifts` del formulario o como arreglo. */
+export const weeklyScheduleSchema = z.object({
+  shifts: z
+    .union([z.string(), z.array(z.unknown())], { error: "Horario inválido." })
+    .transform((v, ctx) => {
+      if (Array.isArray(v)) return v;
+      try {
+        return JSON.parse(v) as unknown;
+      } catch {
+        ctx.addIssue({ code: "custom", message: "Horario inválido." });
+        return z.NEVER;
+      }
+    })
+    .pipe(z.array(shiftInputSchema, { error: "Horario inválido." }).max(28, "Demasiados turnos."))
+    .transform((list, ctx) => {
+      const shifts = list.map((s) => ({ weekday: s.weekday, startMinute: s.start, endMinute: s.end }));
+      const messages = new Set(
+        validateWeeklySchedule(shifts).map(({ index, problem }) => {
+          const day = t.barbershop.weekdays[shifts[index]!.weekday];
+          return day ? `${day}: ${t.barbershop.shiftProblems[problem]}` : t.barbershop.shiftProblems[problem];
+        }),
+      );
+      for (const message of messages) ctx.addIssue({ code: "custom", message });
+      return shifts;
+    }),
+});
+
+export const timeOffSchema = z
+  .object({
+    startDate: localDateSchema,
+    endDate: localDateSchema,
+    startTime: timeSchema.optional(),
+    endTime: timeSchema.optional(),
+    reason: optionalText(200, "Máximo 200 caracteres."),
+  })
+  .superRefine((v, ctx) => {
+    if ((v.startTime === undefined) !== (v.endTime === undefined)) {
+      ctx.addIssue({ code: "custom", path: ["endTime"], message: "Indica las dos horas o ninguna." });
+    }
+    if (!parseLocalDate(v.startDate) || !parseLocalDate(v.endDate)) return; // ya reportado por el campo
+    if (v.endDate < v.startDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "Debe ser igual o posterior al día de inicio." });
+    else if (addDaysToDate(v.startDate, 366) < v.endDate) ctx.addIssue({ code: "custom", path: ["endDate"], message: "Máximo un año." });
+  });
+
+export const availabilityQuerySchema = z.object({
+  professionalId: uuidSchema,
+  serviceId: uuidSchema,
+  date: localDateSchema,
 });

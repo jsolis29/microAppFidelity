@@ -56,8 +56,9 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 
 | Incremento | Estado |
 |---|---|
-| INC-01 Catálogo de barbería | ✅ Implementado (pendiente de PR) |
-| INC-02 en adelante (horarios, agenda, citas, sello por cita, consentimiento, promociones, campañas) | Pendiente |
+| INC-01 Catálogo de barbería | ✅ Hecho (PO: aprobado con observaciones) |
+| INC-02 Horarios, días libres y disponibilidad | ✅ Implementado (rama `feature/barberia-horarios`, pendiente de PR y revisión del PO) |
+| INC-03 en adelante (agenda, citas, sello por cita, consentimiento, promociones, campañas) | Pendiente |
 
 **INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
 - Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
@@ -72,6 +73,21 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 - Pruebas: `tests/unit/barbershop-domain.test.ts`, matriz en `tests/unit/rbac.test.ts`, `tests/integration/barbershop.test.ts`
   (CRUD, auditoría, FORBIDDEN para empleado, NOT_FOUND entre negocios y con el módulo apagado, anulación del super admin, CHECKs y RLS).
 - Sin verificar a mano en el navegador; cubierto por pruebas de servicio, typecheck y build.
+
+**INC-02** (migración aditiva `20261215000000_barbershop_schedules`):
+- Tablas `professional_schedules` (turnos semanales: `weekday` 0 = domingo … 6 = sábado, `start_minute`/`end_minute` en minutos
+  locales de la zona del negocio, fin exclusivo, múltiplos de 5; varios turnos por día) y `professional_time_off`
+  (intervalo `[starts_at, ends_at)` en UTC, motivo opcional). FK compuesta al barbero, RLS `FORCE`, CHECKs.
+- El no-solapamiento de turnos lo valida el servicio, que bloquea la fila del barbero y reemplaza el horario completo en una transacción
+  (sin `btree_gist` todavía; llega con las citas en INC-03).
+- Reglas puras en `src/server/modules/barbershop/scheduling.ts`: conversión hora local ↔ UTC solo con `Intl` (sin dependencias; hora
+  inexistente avanza, hora repetida toma la primera) y `availableSlots()` (turno completo, sin días libres ni ocupación, sin pasado, paso de 15 min).
+- Servicio `scheduling-service.ts`: `getProfessionalSchedule`, `replaceWeeklySchedule`, `addTimeOff`, `removeTimeOff`, `getAvailability`
+  (`busy` vacío hasta INC-03). Barbero o servicio inexistente u otro negocio → `NOT_FOUND`; inactivo → sin horarios con motivo.
+- UI: `/panel/[slug]/barberia/[professionalId]` (editor semanal, días libres y vista previa de disponibilidad), enlace "Horario" en Barbería.
+- Pruebas: `tests/unit/barbershop-scheduling.test.ts` (Costa Rica, Nueva York en ambos cambios de hora, turnos partidos, días libres,
+  bordes, paso, pasado, duración mayor al turno) y `tests/integration/barbershop-schedule.test.ts`.
+- Sin verificar a mano en el navegador.
 
 ## Pruebas ejecutadas
 

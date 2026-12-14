@@ -265,6 +265,8 @@ model Business {
   auditLogs         AuditLog[]
   professionals     Professional[]
   catalogServices   CatalogService[]
+  profSchedules     ProfessionalSchedule[]
+  profTimeOff       ProfessionalTimeOff[]
 
   @@index([status])
   @@index([createdAt])
@@ -563,11 +565,53 @@ model Professional {
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  schedules ProfessionalSchedule[]
+  timeOff   ProfessionalTimeOff[]
 
   @@unique([id, businessId])
   @@index([businessId, active])
   @@map("professionals")
+}
+
+/// Turno del horario semanal, en hora LOCAL del negocio (Business.timezone).
+/// weekday: 0 = domingo … 6 = sábado (igual que Date.getUTCDay() y EXTRACT(DOW) de PostgreSQL).
+/// Varias filas el mismo día = turnos partidos (no se solapan; lo valida el servicio).
+model ProfessionalSchedule {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  businessId     String   @map("business_id") @db.Uuid
+  professionalId String   @map("professional_id") @db.Uuid
+  weekday        Int
+  /// Minutos desde las 00:00 locales (0–1435); fin exclusivo (5–1440).
+  startMinute    Int      @map("start_minute")
+  endMinute      Int      @map("end_minute")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  professional Professional @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([professionalId, weekday])
+  @@index([businessId])
+  @@map("professional_schedules")
+}
+
+/// Día libre o bloqueo de un barbero: intervalo [startsAt, endsAt) en UTC.
+model ProfessionalTimeOff {
+  id             String   @id @default(uuid(7)) @db.Uuid
+  businessId     String   @map("business_id") @db.Uuid
+  professionalId String   @map("professional_id") @db.Uuid
+  startsAt       DateTime @map("starts_at") @db.Timestamptz(3)
+  endsAt         DateTime @map("ends_at") @db.Timestamptz(3)
+  reason         String?
+  createdById    String?  @map("created_by_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business     Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  professional Professional @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([professionalId, startsAt])
+  @@index([businessId])
+  @@map("professional_time_off")
 }
 
 /// Servicio del catálogo (p. ej. "Corte", "Barba"). Precio en centavos de business.currency (informativo).

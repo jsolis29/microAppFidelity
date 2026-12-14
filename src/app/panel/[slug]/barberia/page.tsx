@@ -1,5 +1,6 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Scissors, UserRound } from "lucide-react";
+import { CalendarClock, Scissors, UserRound } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,7 +74,12 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
               {catalog.professionals.map((p) => (
                 <li key={p.id} className="grid gap-2 p-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className={p.active ? "font-medium" : "font-medium text-muted-foreground line-through"}>{p.name}</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <span className={p.active ? "font-medium" : "font-medium text-muted-foreground line-through"}>{p.name}</span>
+                      <Link href={`/panel/${slug}/barberia/${p.id}`} className="inline-flex items-center gap-1 text-sm underline">
+                        <CalendarClock className="size-4" /> {s.schedule}
+                      </Link>
+                    </div>
                     <div className="flex items-center gap-2">
                       <Badge tone={p.active ? "success" : "neutral"}>{p.active ? s.active : s.inactive}</Badge>
                       {canManage ? (

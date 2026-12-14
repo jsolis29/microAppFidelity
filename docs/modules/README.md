@@ -22,7 +22,7 @@ aprueba antes de darlo por terminado.
 | # | Prio | Incremento | Estado |
 |---|---|---|---|
 | INC-01 | P0 | Catálogo de barbería: activación del módulo, barberos, servicios y permisos | ✅ Hecho (PO: aprobado con observaciones) |
-| INC-02 | P0 | Horarios semanales, días libres y cálculo de disponibilidad | Pendiente |
+| INC-02 | P0 | Horarios semanales, días libres y cálculo de disponibilidad | ✅ Hecho (PO: aprobado con observaciones; A y B corregidos) |
 | INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | Pendiente |
 | INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | Pendiente |
 | INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) | Pendiente |
@@ -83,3 +83,16 @@ Detalle de las alternativas: PO §5 y DEV §9.
 - Aviso de "N citas futuras" al desactivar un barbero o servicio.
 - Menores: el campo "Orden" es poco claro en el celular; el menú dice "Barbería" aunque el módulo se active en
   otra categoría; desactivar algo ya inactivo repite la auditoría.
+
+## Pendientes de la revisión del PO de INC-02
+
+Corregidos en INC-02: (A) turnos contiguos fusionados; (B) inicios alineados a la cuadrícula local de 15 min.
+
+Para INC-03:
+- Avisar de las citas futuras afectadas al cambiar un horario, agregar un día libre o desactivar un barbero o
+  servicio.
+- Al crear o reprogramar, rechazar barbero o servicio inactivo y aplicar la ventana de 60 días.
+- Barberos con nombre duplicado (viene de INC-01).
+
+Más adelante: "Copiar a los demás días hábiles" en el editor de horario; cierre del negocio entero (feriados,
+P1); un turno que termine a las 24:00 desde la pantalla.

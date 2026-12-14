@@ -10,7 +10,8 @@
 | Incremento (numeración del PO) | Estado | Notas |
 |---|---|---|
 | **INC-01 Catálogo de barbería** | ✅ Implementado el 2026-12-14, pendiente de PR | Migración `20261214000000_barbershop_catalog`; módulo `src/server/modules/barbershop/`; UI `/panel/[slug]/barberia`; anulación en `/admin/negocios/[id]`. |
-| INC-02 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-02 Horarios, días libres y disponibilidad** | ✅ Implementado el 2026-12-15, pendiente de PR y revisión del PO | Migración `20261215000000_barbershop_schedules`; `barbershop/scheduling.ts` (puro) y `barbershop/scheduling-service.ts`; UI `/panel/[slug]/barberia/[professionalId]`. |
+| INC-03 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -21,6 +22,19 @@ Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas co
   `CatalogService` exige duración en múltiplos de 5 (CHECK) y nombre único por negocio sin distinguir mayúsculas
   (índice `catalog_services_name_unique` sobre `lower(btrim(name))`).
 - Aún no se crea `btree_gist` ni la constraint de solapamiento (llegan con la agenda).
+
+Diferencias de INC-02 respecto del diseño de abajo:
+- `weekday` 0 = domingo … 6 = sábado (como `getUTCDay()` y `EXTRACT(DOW)`); la UI muestra lunes primero.
+- Sin EXCLUDE en `professional_schedules`: el solape lo valida el servicio con el barbero bloqueado (`FOR UPDATE`) y el horario
+  se reemplaza completo en una transacción. Así `btree_gist` entra una sola vez, en INC-03, con las citas.
+- `professional_time_off.professional_id` es obligatorio (no hay todavía "negocio cerrado" sin barbero).
+- `getAvailability` usa paso fijo de 15 min (`DEFAULT_SLOT_STEP`; `appointment_step_minutes` no existe aún) y no limita la ventana de
+  60 días (CIT-RN-11): eso se aplica al crear citas en INC-03. Barbero/servicio inactivo devuelve lista vacía con
+  `unavailableReason`, no NOT_FOUND.
+- Corrección tras la revisión del PO (INC-02): `availableSlots` (A) fusiona en UTC los turnos del día que se tocan o
+  solapan antes de encajar el servicio (09:00–12:00 + 12:00–18:00 ofrece 11:45 para 30 min), y (B) alinea los inicios a la
+  rejilla local de `stepMinutes` desde la medianoche (un turno que empieza 09:05 ofrece primero 09:15), evaluada en hora de pared
+  (en el retroceso de otoño la hora repetida ofrece sus dos ocurrencias). `stepMinutes` debe ser múltiplo de 5.
 
 ---
 

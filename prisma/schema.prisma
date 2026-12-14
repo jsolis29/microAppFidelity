@@ -263,6 +263,8 @@ model Business {
   deviceRegs        AppleDeviceRegistration[]
   syncEvents        WalletSyncEvent[]
   auditLogs         AuditLog[]
+  professionals     Professional[]
+  catalogServices   CatalogService[]
 
   @@index([status])
   @@index([createdAt])
@@ -274,6 +276,9 @@ model BusinessSettings {
   /// Tiempo mínimo entre dos sellos a la misma tarjeta (anti-abuso).
   stampCooldownSeconds Int      @default(60) @map("stamp_cooldown_seconds")
   locale               String   @default("es")
+  /// Módulo de citas: null = activo solo si la categoría es BARBERSHOP; true/false = anulación
+  /// fijada por el super admin. Regla en src/server/modules/barbershop/domain.ts.
+  appointmentsEnabled  Boolean? @map("appointments_enabled")
   updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -544,6 +549,45 @@ model WalletSyncEvent {
   @@index([status, nextAttemptAt])
   @@index([cardId])
   @@map("wallet_sync_events")
+}
+
+// ─────────────────────────── Barbería (citas) ───────────────────────────
+
+/// Profesional que atiende (barbero). No es un usuario del sistema. Se desactiva, no se borra.
+model Professional {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  businessId String   @map("business_id") @db.Uuid
+  name       String
+  active     Boolean  @default(true)
+  sortOrder  Int      @default(0) @map("sort_order")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([id, businessId])
+  @@index([businessId, active])
+  @@map("professionals")
+}
+
+/// Servicio del catálogo (p. ej. "Corte", "Barba"). Precio en centavos de business.currency (informativo).
+model CatalogService {
+  id              String   @id @default(uuid(7)) @db.Uuid
+  businessId      String   @map("business_id") @db.Uuid
+  name            String
+  description     String?
+  durationMinutes Int      @map("duration_minutes")
+  priceCents      Int      @map("price_cents")
+  active          Boolean  @default(true)
+  sortOrder       Int      @default(0) @map("sort_order")
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([id, businessId])
+  @@index([businessId, active])
+  @@map("catalog_services")
 }
 
 // ─────────────────────────── Auditoría ───────────────────────────

@@ -4,6 +4,7 @@ import type { NavItem } from "@/components/shell/nav";
 import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
+import { isBarbershopEnabledFor } from "@/server/modules/barbershop/service";
 import { requireBusiness } from "@/server/web/session";
 
 export default async function BusinessLayout({ children, params }: LayoutProps<"/panel/[slug]">) {
@@ -11,6 +12,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const ctx = await requireBusiness(slug);
   const base = `/panel/${slug}`;
   const allowed = (p: Parameters<typeof can>[1]) => can(ctx.actor, p, ctx.businessId);
+  const barbershop = await isBarbershopEnabledFor(ctx.actor, ctx.businessId);
 
   const nav: NavItem[] = [
     { href: base, label: t.nav.dashboard, icon: "home" },
@@ -18,6 +20,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     { href: `${base}/clientes`, label: t.nav.customers, icon: "customers" },
     { href: `${base}/tarjetas`, label: t.nav.cards, icon: "cards" },
     { href: `${base}/programas`, label: t.nav.programs, icon: "programs" },
+    ...(barbershop ? [{ href: `${base}/barberia`, label: t.nav.barbershop, icon: "barbershop" as const }] : []),
     ...(allowed("report:read") ? [{ href: `${base}/reportes`, label: t.nav.reports, icon: "reports" as const }] : []),
     ...(allowed("staff:manage") ? [{ href: `${base}/equipo`, label: t.nav.staff, icon: "staff" as const }] : []),
     { href: `${base}/qr`, label: t.nav.registrationQr, icon: "qr" },

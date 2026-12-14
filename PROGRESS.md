@@ -49,6 +49,30 @@ por transactional outbox con un worker con reintentos, backoff y estado `DEAD`. 
 
 **i18n**: interfaz en español con todos los textos en `src/i18n/es.ts` y formato de fechas y números por locale.
 
+## En progreso: Barbería (citas) y Promociones por WhatsApp
+
+Rama `feature/barberia-citas-promociones`. Producto: [docs/modules/PO-citas-promociones.md](docs/modules/PO-citas-promociones.md).
+Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas-promociones.md).
+
+| Incremento | Estado |
+|---|---|
+| INC-01 Catálogo de barbería | ✅ Implementado (pendiente de PR) |
+| INC-02 en adelante (horarios, agenda, citas, sello por cita, consentimiento, promociones, campañas) | Pendiente |
+
+**INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
+- Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
+  `true`/`false` = anulación que solo fija el super admin (ficha del negocio en `/admin/negocios/[id]`).
+  Regla pura `isAppointmentsEnabled` en `src/server/modules/barbershop/domain.ts`. Con el módulo apagado, los servicios responden `NOT_FOUND`
+  y el menú no muestra "Barbería".
+- Tablas `professionals` (barberos: nombre, activo, orden) y `catalog_services` (nombre, descripción, duración 5–480 min en múltiplos de 5,
+  precio en centavos ≥ 0, activo, orden), con RLS `FORCE`, CHECKs y nombre de servicio único por negocio (sin distinguir mayúsculas).
+  No se borran: se desactivan.
+- Permisos nuevos: `appointment:read` (propietario, administrador, empleado, super admin) y `schedule:manage` (propietario, administrador, super admin).
+- UI: `/panel/[slug]/barberia` (listas, alta, edición, activar/desactivar; precios con la moneda del negocio, ₡ para CRC vía `formatMoney`).
+- Pruebas: `tests/unit/barbershop-domain.test.ts`, matriz en `tests/unit/rbac.test.ts`, `tests/integration/barbershop.test.ts`
+  (CRUD, auditoría, FORBIDDEN para empleado, NOT_FOUND entre negocios y con el módulo apagado, anulación del super admin, CHECKs y RLS).
+- Sin verificar a mano en el navegador; cubierto por pruebas de servicio, typecheck y build.
+
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |

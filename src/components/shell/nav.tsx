@@ -26,6 +26,7 @@ const ICONS = {
   businesses: Icons.Store,
   users: Icons.UsersRound,
   audit: Icons.ShieldCheck,
+  barbershop: Icons.Scissors,
 };
 
 function isActive(pathname: string, href: string, exact: boolean) {

@@ -35,7 +35,19 @@ describe("matriz de permisos", () => {
 
   it("el empleado solo opera la caja", () => {
     const allowed = PERMISSIONS.filter((p) => can(actor("EMPLOYEE"), p, BIZ));
-    expect(allowed.sort()).toEqual(["card:read", "customer:read", "reward:redeem", "stamp:create"]);
+    expect(allowed.sort()).toEqual(["appointment:read", "card:read", "customer:read", "reward:redeem", "stamp:create"]);
+  });
+
+  it("barbería: todos ven el catálogo; solo propietario y administrador lo gestionan", () => {
+    for (const role of ["OWNER", "MANAGER", "EMPLOYEE"] as const) expect(can(actor(role), "appointment:read", BIZ)).toBe(true);
+    expect(can(actor("OWNER"), "schedule:manage", BIZ)).toBe(true);
+    expect(can(actor("MANAGER"), "schedule:manage", BIZ)).toBe(true);
+    expect(can(actor("EMPLOYEE"), "schedule:manage", BIZ)).toBe(false);
+    expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "schedule:manage", BIZ))).toBe("FORBIDDEN");
+    const sa = actor(null, { superAdmin: true });
+    expect(can(sa, "schedule:manage", OTHER)).toBe(true);
+    expect(can(sa, "appointment:read", OTHER)).toBe(true);
+    expect(can(actor("OWNER", { status: "SUSPENDED" }), "schedule:manage", BIZ)).toBe(false);
   });
 
   it("el administrador no ve la auditoría", () => {

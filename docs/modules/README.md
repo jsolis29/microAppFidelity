@@ -1,0 +1,85 @@
+# Módulos: Citas de barbería y Promociones por WhatsApp
+
+Plan consolidado y registro de decisiones. Análisis detallado:
+
+- Producto (Loyalty Product Owner): [PO-citas-promociones.md](PO-citas-promociones.md)
+- Técnico (Loyalty Senior Developer): [DEV-citas-promociones.md](DEV-citas-promociones.md)
+
+Rama: `feature/barberia-citas-promociones`. Cada incremento lleva sus propias pruebas. El PO lo
+aprueba antes de darlo por terminado.
+
+## Lo que ya existe y se reutiliza
+
+- Categoría `BARBERSHOP` en `BusinessCategory`.
+- Fidelización por **sellos** (no puntos): `addStamp` con bloqueo de tarjeta, clave de idempotencia,
+  cooldown, límite diario y sincronización de wallets. Las citas otorgan sellos por esta misma vía, con la
+  clave `appt_<id>`. No se crea un segundo sistema de puntos.
+- `CustomerBusinessProfile.phone` (texto libre) y `marketingOptIn` (booleano sin fecha ni origen).
+- RLS `FORCE`, `withTenant`, RBAC, auditoría y patrones de UI del panel.
+
+## Backlog priorizado
+
+| # | Prio | Incremento | Estado |
+|---|---|---|---|
+| INC-01 | P0 | Catálogo de barbería: activación del módulo, barberos, servicios y permisos | ✅ Hecho (PO: aprobado con observaciones) |
+| INC-02 | P0 | Horarios semanales, días libres y cálculo de disponibilidad | Pendiente |
+| INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | Pendiente |
+| INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | Pendiente |
+| INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) | Pendiente |
+| INC-06 | P0 | Dashboard de citas | Pendiente |
+| INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | Pendiente; requiere D5 |
+| INC-08 | P0 | Promociones: CRUD y ciclo de vida | Pendiente |
+| INC-09 | P0 | Segmentos con conteo de contactables | Pendiente |
+| INC-10 | P0 | Redacción del mensaje, variables y vista previa | Pendiente |
+| INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | Pendiente |
+| INC-12+ | P1/P2 | Vista semanal, recordatorios, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
+
+## Decisiones tomadas
+
+| Fecha | Decisión | Motivo |
+|---|---|---|
+| 2026-12-14 | Activación del módulo con `business_settings.appointments_enabled` anulable: `null` sigue la categoría (BARBERSHOP), y `true`/`false` lo fuerza. Solo el SUPER_ADMIN lo cambia. | Combina las propuestas del PO y del DEV sin migrar datos existentes |
+| 2026-12-14 | Modelo `Professional` con la etiqueta "Barbero" en la interfaz | Sirve para otras categorías en el futuro |
+| 2026-12-14 | Los barberos son un recurso de agenda, no usuarios con acceso | Las barberías pequeñas no dan cuenta a cada barbero |
+| 2026-12-14 | Los barberos y servicios se desactivan, no se borran | Conserva el historial de citas |
+
+## Decisiones aprobadas por el usuario (2026-12-14)
+
+Detalle de las alternativas: PO §5 y DEV §9.
+
+1. **Walk-ins sin correo:** nombre y teléfono del invitado en la cita, sin perfil. El sello llega cuando el
+   cliente se registra. `Customer.email` sigue siendo obligatorio.
+2. **Visitas:** vista derivada (citas COMPLETED ∪ sellos no ligados a una cita), sin tabla nueva, para no
+   duplicar el libro mayor. Los walk-ins cuentan como citas con datos de invitado.
+3. **Sello al completar:** configurable (OFF / OFFER / AUTO), con OFFER (un toque) por defecto. Clave
+   `appt_<id>`. El negocio elige el programa que recibe los sellos de citas.
+4. **`marketingOptIn` existente:** no cuenta como consentimiento para WhatsApp. Se migra como consentimiento
+   general y se pide un consentimiento WhatsApp nuevo. Revisión legal (Ley 8968) antes de lanzar el módulo 2.
+5. **Límites de envío:** se adoptan los conservadores del PO: 2 mensajes de marketing cada 30 días por
+   número, al menos 7 días entre ellos, y un tope de 100 destinatarios por campaña manual. Son configurables
+   más adelante.
+6. **WhatsApp Cloud API:** si se hace, cada negocio conecta su propia cuenta y paga a Meta, con tokens
+   cifrados con una clave de entorno. Es P2: no se implementa hasta haber demanda, verificar los costos
+   vigentes para Costa Rica y registrar SelloClub como Tech Provider ante Meta.
+7. **Otros:** OWNER y MANAGER envían campañas; EMPLOYEE ve toda la agenda; "No asistió" se puede marcar desde
+   15 minutos después del inicio, sin penalización; citas en otras categorías solo si el SUPER_ADMIN lo activa.
+
+## Riesgos principales
+
+- La extensión `btree_gist` está verificada en el Postgres embebido; falta confirmarla en el proveedor de
+  producción. Plan B: bloqueo por barbero.
+- Zona horaria del negocio en la agenda y en los cortes diarios de los indicadores.
+- Doble sello (en caja y por la cita): lo evita la clave idempotente por cita, pero la caja puede sellar por
+  su cuenta.
+- Bloqueo de la cuenta de WhatsApp del negocio por envíos manuales masivos: límites de frecuencia y tope por
+  campaña.
+- Base legal del consentimiento en Costa Rica: revisión legal antes de lanzar el módulo 2.
+
+## Pendientes de la revisión del PO para INC-03
+
+- Permiso `appointment:manage` que incluya al EMPLOYEE: el recepcionista agenda sin gestionar el catálogo.
+- Nombres de barbero repetidos entre los activos: exigir que sean únicos o al menos avisar, para distinguirlos
+  en la agenda.
+- Aviso de "N citas futuras" al desactivar un barbero o servicio.
+- Menores: el campo "Orden" es poco claro en el celular; el menú dice "Barbería" aunque el módulo se active en
+  otra categoría; desactivar algo ya inactivo repite la auditoría.

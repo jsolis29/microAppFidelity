@@ -4,6 +4,7 @@ import type { ActionResult } from "@/server/lib/errors";
 import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { createBusiness, purgeBusiness, setBusinessStatus, updateBusiness, uploadBusinessImage } from "@/server/modules/businesses/service";
+import { setAppointmentsOverride } from "@/server/modules/barbershop/service";
 import { resetUserAccess, setPlatformRole, setUserStatus, updatePlatformSettings } from "@/server/modules/platform/service";
 import { inviteStaff } from "@/server/modules/staff/service";
 import { runAction } from "@/server/web/action";
@@ -40,6 +41,13 @@ export async function setBusinessStatusAction(id: string, status: "ACTIVE" | "SU
   return runAction("admin_business_status", async () => {
     const { actor, ctx } = await admin();
     await setBusinessStatus(actor, id, status, formToObject(form), ctx);
+  });
+}
+
+export async function setAppointmentsOverrideAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_appointments_override", async () => {
+    const { actor, ctx } = await admin();
+    await setAppointmentsOverride(actor, id, formToObject(form), ctx);
   });
 }
 

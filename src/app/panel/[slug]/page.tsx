@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { CreditCard, Gift, Repeat, Stamp, Users } from "lucide-react";
+import { CalendarDays, CreditCard, Gift, Repeat, Stamp, Users } from "lucide-react";
 import { BarSeries, shortDay } from "@/components/charts/bar-series";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,14 +7,81 @@ import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { formatDateTime, formatNumber, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { getDashboardStats } from "@/server/modules/reports/service";
+import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
+import { getAgendaTodaySummary } from "@/server/modules/barbershop/stats-service";
 import { requireBusiness } from "@/server/web/session";
 
 export const metadata = { title: "Inicio" };
+
+type AgendaToday = NonNullable<Awaited<ReturnType<typeof getAgendaTodaySummary>>>;
+
+/** "Hoy en la agenda": solo si el módulo de citas está activo y el usuario puede ver la agenda. */
+function AgendaTodayCard({ slug, summary }: { slug: string; summary: AgendaToday }) {
+  const k = t.agendaStats;
+  const c = summary.counts;
+  const items = [
+    { label: k.total, value: c.total },
+    { label: k.pendingAll, value: c.pending + c.confirmed },
+    { label: k.completed, value: c.completed },
+    { label: k.cancelled, value: c.cancelled },
+    { label: k.noShow, value: c.noShow },
+  ];
+  return (
+    <Card className="mb-6">
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <CardTitle className="flex items-center gap-2">
+          <CalendarDays className="size-4" /> {k.todayCard}
+        </CardTitle>
+        <div className="flex flex-wrap gap-2">
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/panel/${slug}/agenda/indicadores`}>{k.seeStats}</Link>
+          </Button>
+          <Button asChild size="sm">
+            <Link href={`/panel/${slug}/agenda`}>{k.openAgenda}</Link>
+          </Button>
+        </div>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <dl className="grid grid-cols-5 gap-2 text-center">
+          {items.map((i) => (
+            <div key={i.label} className="rounded-md bg-muted/50 p-2">
+              <dt className="truncate text-[11px] text-muted-foreground sm:text-xs">{i.label}</dt>
+              <dd className="text-xl font-semibold tabular-nums">{formatNumber(i.value)}</dd>
+            </div>
+          ))}
+        </dl>
+        <div>
+          <p className="mb-2 text-sm font-medium">{k.nextAppointments}</p>
+          {summary.next.length === 0 ? (
+            <p className="text-sm text-muted-foreground">{k.noNext}</p>
+          ) : (
+            <ul className="divide-y text-sm">
+              {summary.next.map((a) => (
+                <li key={a.id}>
+                  <Link href={`/panel/${slug}/agenda/${a.id}`} className="flex items-center justify-between gap-3 py-2 hover:underline">
+                    <span className="w-12 shrink-0 font-medium tabular-nums">{formatTimeOfDay(utcToZoned(a.startsAt, summary.timezone).minute)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {a.customerName} · {a.serviceName}
+                    </span>
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      {a.professionalName} · {t.enums.appointmentStatus[a.status]}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
 
 export default async function BusinessDashboard({ params }: PageProps<"/panel/[slug]">) {
   const { slug } = await params;
   const b = await requireBusiness(slug);
   const s = await getDashboardStats(b.actor, b.businessId);
+  const agenda = await getAgendaTodaySummary(b.actor, b.businessId);
 
   return (
     <>
@@ -29,6 +96,7 @@ export default async function BusinessDashboard({ params }: PageProps<"/panel/[s
           ) : null
         }
       />
+      {agenda ? <AgendaTodayCard slug={slug} summary={agenda} /> : null}
       <StatGrid className="lg:grid-cols-6">
         <StatCard label="Clientes" value={formatNumber(s.customers)} icon={<Users />} />
         <StatCard label="Tarjetas activas" value={formatNumber(s.activeCards)} icon={<CreditCard />} />

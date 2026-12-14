@@ -11,6 +11,7 @@ import { getDashboardStats, getReports } from "@/server/modules/reports/service"
 import { listStaff } from "@/server/modules/staff/service";
 import { createAppointment, findSlots, getAgendaDay, getAppointment, searchAgendaCustomers } from "@/server/modules/barbershop/agenda-service";
 import { getCustomerVisits } from "@/server/modules/barbershop/visits";
+import { getAgendaTodaySummary, getAppointmentStats } from "@/server/modules/barbershop/stats-service";
 import { createCatalogService, createProfessional, getBarbershopCatalog } from "@/server/modules/barbershop/service";
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
@@ -93,6 +94,9 @@ describe("Consultas en serie dentro de transacciones (pg)", () => {
     // Detalle de la cita: perfil, barbero e historial (INC-04); visitas del cliente desde la vista.
     expect(await overlapsDuring(() => getAppointment(t.owner, t.business.id, appt.id))).toBe(0);
     expect(await overlapsDuring(() => getCustomerVisits(t.owner, t.business.id, profiles.items[0]!.id))).toBe(0);
+    // Indicadores (INC-06): agregados en serie y el resumen del inicio (select anidado).
+    expect(await overlapsDuring(() => getAppointmentStats(t.owner, t.business.id, { from: date, to: addDaysToDate(date, 6) }))).toBe(0);
+    expect(await overlapsDuring(() => getAgendaTodaySummary(t.owner, t.business.id, zonedTimeToUtc(date, 0, timezone)))).toBe(0);
   });
 
   it("administración: negocios, usuarios, estadísticas y auditoría", async () => {

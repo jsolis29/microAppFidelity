@@ -238,6 +238,18 @@ export const agendaDaySchema = z.object({
   professionalId: optionalUuid,
 });
 
+const optionalLocalDate = z
+  .union([localDateSchema, z.literal("")])
+  .optional()
+  .transform((v) => v || undefined);
+
+/** Indicadores de citas (INC-06): rango de días locales (por defecto hoy) y barbero opcional. */
+export const appointmentStatsSchema = z.object({
+  from: optionalLocalDate,
+  to: optionalLocalDate,
+  professionalId: optionalUuid,
+});
+
 export const findSlotsSchema = z.object({
   serviceId: uuidSchema,
   date: localDateSchema,

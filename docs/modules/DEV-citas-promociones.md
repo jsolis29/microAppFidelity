@@ -14,7 +14,8 @@
 | **INC-03 Agenda del día** | ✅ Implementado el 2026-12-16, pendiente de PR y revisión del PO | Migración `20261216000000_barbershop_appointments` (tabla `appointments`, EXCLUDE con `btree_gist`, índice único de nombres activos); `barbershop/appointments.ts` (puro), `barbershop/agenda-service.ts`, `barbershop/tx-helpers.ts`; UI `/panel/[slug]/agenda`, `/agenda/nueva`, `/agenda/[appointmentId]`. |
 | **INC-04 Estados, asistencias y visitas** | ✅ Implementado el 2026-12-17, pendiente de PR y revisión del PO | Migración `20261217000000_barbershop_attendance` (columnas de asistencia, `appointment_events` de solo inserción, vista `customer_visits`); `barbershop/visits.ts`, `barbershop/attendance-hooks.ts`; UI `/agenda` (Completar, No asistió), `/agenda/sin-cita`, historial en `/agenda/[appointmentId]`, visitas en la ficha del cliente. |
 | **INC-05 Sello al completar la cita** | ✅ Implementado el 2026-12-18, pendiente de PR y revisión del PO | Migración `20261218000000_appointment_stamps`; `loyalty/service.ts` (`addStampTx`), `barbershop/appointment-stamps.ts` (puro), `barbershop/appointment-stamp-service.ts`; UI "Dar sello" en `/agenda` y `/agenda/[appointmentId]`, "Sello por cita" en `/barberia`. Ver "Diferencias de INC-05". |
-| INC-06 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-06 Dashboard de citas** | ✅ Implementado el 2026-12-14, pendiente de PR y revisión del PO | Sin migración. `barbershop/stats.ts` (puro), `barbershop/stats-service.ts` (`getAppointmentStats`, `getAgendaTodaySummary`); UI "Hoy en la agenda" en `/panel/[slug]` y `/panel/[slug]/agenda/indicadores`. Ver "Notas de INC-06". |
+| INC-07 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -746,3 +747,23 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   "Dar sello" o un reintento otro día → PRECONDITION_FAILED; AUTO fuera del día → NOT_APPLICABLE con `OUT_OF_DAY`.
 - **Visitas**: `customer_visits` usa `starts_at` para las citas; `customer_visit_days` agrupa por fecha local del negocio. Las
   asistencias anuladas no cuentan, aunque su sello `appt_` siga en la tarjeta (se corrige con el ajuste manual).
+
+### Notas de INC-06 (indicadores de citas)
+
+- **Página propia, no pestaña de Reportes**: Reportes exige `report:read` (sin EMPLOYEE) y los KPIs de citas usan `appointment:read`.
+  Ruta `/panel/[slug]/agenda/indicadores` (`?desde&hasta&barbero`), enlazada desde la agenda y desde "Hoy en la agenda".
+- **Rango**: días locales del negocio, ambos incluidos, hoy por defecto, máximo 92 (`VALIDATION` si se pasa o si está invertido). Las
+  citas cuentan en el día local de `starts_at`. Barbero de otro negocio → NOT_FOUND.
+- **Definiciones**: Citas = no canceladas (CIT-RN-25). Atendidas = COMPLETED sin asistencia anulada (las anuladas se informan aparte).
+  Tasa de no asistencia = NO_SHOW ÷ (Atendidas + NO_SHOW), "—" si el denominador < 5. Llegadas sin cita = atendidas con `is_walk_in`.
+  Visitas = días de `customer_visit_days` en el rango + atendidas sin cliente registrado (una por cita, CIT-RN-18); con barbero, solo
+  los días con citas atendidas de ese barbero (los sellos no tienen barbero). Recurrentes = clientes con visitas en ≥ 2 días distintos
+  del rango (sin el mínimo de 30 días de CIT-RN-30: la UI dice la definición). Ocupación = minutos de PENDING/CONFIRMED/COMPLETED
+  (sin las anuladas, revisión PO N-2) ÷ minutos de turno menos días libres (tiempo real, también en cambio de hora).
+  Ingreso estimado = suma de `price_cents` copiado en las atendidas ("precio de lista", no cobros).
+- **Revisión PO**: B-1 los campos de ingreso se omiten del resultado sin `report:read` (EMPLOYEE no los recibe; la UI oculta la
+  tarjeta y la columna). N-1 recurrentes = null ("—", "Elige un rango de 14 días o más") con menos de 14 días; etiqueta "(en el
+  rango)". N-2 las asistencias anuladas no cuentan como minutos reservados; más de 100 % se muestra "> 100 %" con la pista de las
+  llegadas sin cita. E2E de barbería en `tests/e2e/barbershop.spec.ts`.
+- **Límites**: las llegadas sin cita pueden caer fuera de turno, así que la ocupación puede pasar de 100 %. Los barberos listados son
+  los activos más los que tuvieron citas en el rango. Sin serie de no asistencia a 30 días ni KPIs de campañas (INC-12).

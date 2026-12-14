@@ -1,6 +1,9 @@
 "use server";
 
-import type { ActionResult } from "@/server/lib/errors";
+import type { Appointment } from "@/generated/prisma/client";
+import type { ActionNotice } from "@/components/ui/action-form";
+import { t } from "@/i18n";
+import { AppError, type ActionResult } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import {
   cancelAppointment,
@@ -16,6 +19,8 @@ import {
   updateAppointment,
   voidAttendance,
 } from "@/server/modules/barbershop/agenda-service";
+import { stampAppointment, stampOutcomeMessage } from "@/server/modules/barbershop/appointment-stamp-service";
+import { appointmentStampProblemMessage } from "@/server/modules/barbershop/appointment-stamps";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
 
@@ -29,6 +34,12 @@ async function scope(slug: string) {
 async function agendaTarget(actor: Awaited<ReturnType<typeof scope>>["actor"], businessId: string, appointmentId: string) {
   const a = await getAppointment(actor, businessId, appointmentId);
   return { date: a.date, professionalId: a.professionalId };
+}
+
+/** Aviso (no bloqueante) si el sello automático de la asistencia se negó: la visita sí quedó registrada. */
+function stampNotice(a: Appointment): ActionNotice {
+  if (a.stampStatus !== "DENIED") return {};
+  return { notice: t.agenda.stampNotice.replace("{r}", appointmentStampProblemMessage(a.stampDenialReason)) };
 }
 
 export async function findSlotsAction(slug: string, input: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string }) {
@@ -89,7 +100,7 @@ export async function cancelAppointmentAction(slug: string, appointmentId: strin
 export async function completeAppointmentAction(slug: string, appointmentId: string, expected: ExpectedAppointment) {
   return runAction("complete_appointment", async () => {
     const { actor, businessId, ctx } = await scope(slug);
-    await completeAppointment(actor, businessId, appointmentId, expected, ctx);
+    return stampNotice(await completeAppointment(actor, businessId, appointmentId, expected, ctx));
   });
 }
 
@@ -104,7 +115,7 @@ export async function registerWalkInAction(slug: string, _: ActionResult<unknown
   return runAction("register_walk_in", async () => {
     const { actor, businessId, ctx } = await scope(slug);
     const a = await registerWalkIn(actor, businessId, formToObject(form), ctx);
-    return agendaTarget(actor, businessId, a.id);
+    return { ...(await agendaTarget(actor, businessId, a.id)), ...stampNotice(a) };
   });
 }
 
@@ -112,5 +123,18 @@ export async function voidAttendanceAction(slug: string, appointmentId: string, 
   return runAction("void_attendance", async () => {
     const { actor, businessId, ctx } = await scope(slug);
     await voidAttendance(actor, businessId, appointmentId, formToObject(form), ctx);
+  });
+}
+
+/**
+ * "Dar sello" (un toque). El resultado se guarda en la cita aunque se niegue; la negación se muestra como
+ * error para que el toast explique el motivo (el reintento usa la misma clave y no duplica).
+ */
+export async function stampAppointmentAction(slug: string, appointmentId: string, _?: ActionResult<unknown> | null, __?: FormData) {
+  return runAction("stamp_appointment", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const outcome = await stampAppointment(actor, businessId, appointmentId, ctx);
+    if (outcome.status !== "GRANTED") throw new AppError("PRECONDITION_FAILED", stampOutcomeMessage(outcome));
+    return { replayed: outcome.replayed, rewardUnlocked: outcome.rewardUnlocked };
   });
 }

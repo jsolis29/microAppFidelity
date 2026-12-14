@@ -131,6 +131,22 @@ enum AppointmentStatus {
   NO_SHOW
 }
 
+/// Sello al completar una cita (INC-05): OFF = nunca; OFFER = botón "Dar sello" de un toque; AUTO = al registrar la asistencia.
+enum AppointmentStampMode {
+  OFF
+  OFFER
+  AUTO
+}
+
+/// Resultado del sello de una cita: NONE = sin intento (o pendiente de un toque), GRANTED = sello dado (clave appt_<id>),
+/// DENIED = negado por una regla del programa (se puede reintentar), NOT_APPLICABLE = no corresponde (invitado, cliente eliminado).
+enum AppointmentStampStatus {
+  NONE
+  GRANTED
+  DENIED
+  NOT_APPLICABLE
+}
+
 enum ActorType {
   USER
   CUSTOMER
@@ -300,16 +316,23 @@ model Business {
 }
 
 model BusinessSettings {
-  businessId           String   @id @map("business_id") @db.Uuid
+  businessId               String               @id @map("business_id") @db.Uuid
   /// Tiempo mínimo entre dos sellos a la misma tarjeta (anti-abuso).
-  stampCooldownSeconds Int      @default(60) @map("stamp_cooldown_seconds")
-  locale               String   @default("es")
+  stampCooldownSeconds     Int                  @default(60) @map("stamp_cooldown_seconds")
+  locale                   String               @default("es")
   /// Módulo de citas: null = activo solo si la categoría es BARBERSHOP; true/false = anulación
   /// fijada por el super admin. Regla en src/server/modules/barbershop/domain.ts.
-  appointmentsEnabled  Boolean? @map("appointments_enabled")
-  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  appointmentsEnabled      Boolean?             @map("appointments_enabled")
+  /// Sello al completar una cita (INC-05). Por defecto OFFER (un toque).
+  appointmentStampMode     AppointmentStampMode @default(OFFER) @map("appointment_stamp_mode")
+  /// Programa que recibe los sellos de citas (null = el único programa ACTIVO, si hay solo uno).
+  appointmentProgramId     String?              @map("appointment_program_id") @db.Uuid
+  /// Emitir una tarjeta al cliente que no tiene en ese programa (por defecto no).
+  appointmentAutoIssueCard Boolean              @default(false) @map("appointment_auto_issue_card")
+  updatedAt                DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business           Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointmentProgram LoyaltyProgram? @relation(fields: [appointmentProgramId, businessId], references: [id, businessId], onDelete: NoAction)
 
   @@map("business_settings")
 }
@@ -378,10 +401,11 @@ model LoyaltyProgram {
   createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business          Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  cards             LoyaltyCard[]
-  stampTransactions StampTransaction[]
-  rewards           Reward[]
+  business                 Business           @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  cards                    LoyaltyCard[]
+  stampTransactions        StampTransaction[]
+  rewards                  Reward[]
+  appointmentStampSettings BusinessSettings[]
 
   @@unique([id, businessId])
   @@index([businessId, status])
@@ -667,34 +691,41 @@ model CatalogService {
 /// Copia nombre, duración y precio del servicio al reservar: editar el catálogo no cambia citas existentes.
 /// Sin doble reserva por barbero: EXCLUDE con btree_gist sobre las citas PENDING/CONFIRMED (migración SQL).
 model Appointment {
-  id                   String            @id @default(uuid(7)) @db.Uuid
-  businessId           String            @map("business_id") @db.Uuid
-  professionalId       String            @map("professional_id") @db.Uuid
-  serviceId            String            @map("service_id") @db.Uuid
-  profileId            String?           @map("profile_id") @db.Uuid
-  guestName            String?           @map("guest_name")
-  guestPhone           String?           @map("guest_phone")
-  startsAt             DateTime          @map("starts_at") @db.Timestamptz(3)
-  endsAt               DateTime          @map("ends_at") @db.Timestamptz(3)
-  serviceName          String            @map("service_name")
-  durationMinutes      Int               @map("duration_minutes")
-  priceCents           Int               @map("price_cents")
-  status               AppointmentStatus @default(PENDING)
+  id                   String                 @id @default(uuid(7)) @db.Uuid
+  businessId           String                 @map("business_id") @db.Uuid
+  professionalId       String                 @map("professional_id") @db.Uuid
+  serviceId            String                 @map("service_id") @db.Uuid
+  profileId            String?                @map("profile_id") @db.Uuid
+  guestName            String?                @map("guest_name")
+  guestPhone           String?                @map("guest_phone")
+  startsAt             DateTime               @map("starts_at") @db.Timestamptz(3)
+  endsAt               DateTime               @map("ends_at") @db.Timestamptz(3)
+  serviceName          String                 @map("service_name")
+  durationMinutes      Int                    @map("duration_minutes")
+  priceCents           Int                    @map("price_cents")
+  status               AppointmentStatus      @default(PENDING)
   notes                String?
-  cancelledAt          DateTime?         @map("cancelled_at") @db.Timestamptz(3)
-  cancelReason         String?           @map("cancel_reason")
+  cancelledAt          DateTime?              @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason         String?                @map("cancel_reason")
   /// Asistencia (INC-04): se llena al completar; una llegada sin cita nace COMPLETED con isWalkIn.
-  completedAt          DateTime?         @map("completed_at") @db.Timestamptz(3)
-  completedById        String?           @map("completed_by_id") @db.Uuid
-  noShowAt             DateTime?         @map("no_show_at") @db.Timestamptz(3)
-  isWalkIn             Boolean           @default(false) @map("is_walk_in")
+  completedAt          DateTime?              @map("completed_at") @db.Timestamptz(3)
+  completedById        String?                @map("completed_by_id") @db.Uuid
+  noShowAt             DateTime?              @map("no_show_at") @db.Timestamptz(3)
+  isWalkIn             Boolean                @default(false) @map("is_walk_in")
   /// Asistencia anulada por error (CIT-RN-15): la cita sigue COMPLETED pero deja de contar como visita.
-  attendanceVoidedAt   DateTime?         @map("attendance_voided_at") @db.Timestamptz(3)
-  attendanceVoidedById String?           @map("attendance_voided_by_id") @db.Uuid
-  attendanceVoidReason String?           @map("attendance_void_reason")
-  createdById          String?           @map("created_by_id") @db.Uuid
-  createdAt            DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+  attendanceVoidedAt   DateTime?              @map("attendance_voided_at") @db.Timestamptz(3)
+  attendanceVoidedById String?                @map("attendance_voided_by_id") @db.Uuid
+  attendanceVoidReason String?                @map("attendance_void_reason")
+  /// Sello por la cita (INC-05). Clave de idempotencia fija `appt_<id sin guiones>`: un sello por cita, siempre.
+  stampStatus          AppointmentStampStatus @default(NONE) @map("stamp_status")
+  /// Código del motivo cuando no se dio (DENIED/NOT_APPLICABLE): una negación del programa o NO_CARD, NO_PROGRAM…
+  stampDenialReason    String?                @map("stamp_denial_reason")
+  /// stamp_transactions.id del sello dado (sin FK: el libro mayor manda; se busca también por la clave).
+  stampTransactionId   String?                @map("stamp_transaction_id") @db.Uuid
+  stampAttemptedAt     DateTime?              @map("stamp_attempted_at") @db.Timestamptz(3)
+  createdById          String?                @map("created_by_id") @db.Uuid
+  createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business     Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
   professional Professional             @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: NoAction)

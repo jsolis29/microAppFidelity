@@ -50,7 +50,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
             <CardDescription>
               {visits.total === 0
                 ? t.visits.none
-                : t.visits.breakdown.replace("{a}", String(visits.fromAppointments)).replace("{s}", String(visits.fromStamps))}
+                : t.visits.breakdown.replace("{n}", String(visits.fromAppointments)).replace("{m}", String(visits.fromStamps))}
             </CardDescription>
           </CardHeader>
           {visits.total > 0 ? (
@@ -59,7 +59,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
                 {t.visits.total}: <span className="font-semibold">{visits.total}</span>
               </p>
               <p>
-                {t.visits.last}: <span className="font-semibold">{formatDateTime(visits.lastVisitAt)}</span>
+                {t.visits.last}: <span className="font-semibold">{formatDateTime(visits.lastVisitAt, visits.timezone)}</span>
               </p>
             </CardContent>
           ) : null}

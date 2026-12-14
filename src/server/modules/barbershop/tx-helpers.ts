@@ -2,7 +2,7 @@
  * Piezas compartidas por los servicios de horarios y de citas. Todas reciben la transacción del
  * llamador (ya dentro de withTenant): no autorizan ni abren transacciones.
  */
-import type { Prisma } from "@/generated/prisma/client";
+import type { Appointment, Prisma } from "@/generated/prisma/client";
 import type { Tx } from "@/server/db/tenant";
 import { errors } from "@/server/lib/errors";
 import { ACTIVE_APPOINTMENT_STATUSES, SLOT_BLOCKING_STATUSES } from "./appointments";
@@ -13,6 +13,18 @@ export async function lockProfessional(tx: Tx, businessId: string, professionalI
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM professionals WHERE id = ${professionalId}::uuid AND business_id = ${businessId}::uuid FOR UPDATE`;
   if (rows.length === 0) throw errors.notFound("El barbero");
+}
+
+/**
+ * Bloquea la cita (FOR UPDATE) para serializar cambios de estado, reprogramaciones y su sello.
+ * Orden de bloqueo fijo: cita → (programa, solo al emitir tarjeta) → tarjeta. Los caminos de caja
+ * (sellar, canjear, ajustar) solo bloquean la tarjeta, así que no hay ciclos.
+ */
+export async function lockAppointment(tx: Tx, businessId: string, appointmentId: string): Promise<Appointment> {
+  const rows = await tx.$queryRaw<{ id: string }[]>`
+    SELECT id FROM appointments WHERE id = ${appointmentId}::uuid AND business_id = ${businessId}::uuid FOR UPDATE`;
+  if (rows.length === 0) throw errors.notFound("La cita");
+  return tx.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
 }
 
 export async function businessTimezone(tx: Tx, businessId: string): Promise<string> {

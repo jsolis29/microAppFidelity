@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, ChevronLeft, ChevronRight, DoorOpen, Plus } from "lucide-react";
+import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +16,7 @@ import { getAgendaDay } from "@/server/modules/barbershop/agenda-service";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import type { AppointmentStatus } from "@/generated/prisma/enums";
-import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction } from "./actions";
+import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
 
 export const metadata = { title: "Agenda" };
 
@@ -43,6 +44,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   const day = await getAgendaDay(b.actor, b.businessId, { date: fecha, professionalId: barbero }).catch(asNotFound);
   const all = barbero ? await getAgendaDay(b.actor, b.businessId, { date: day.date }).catch(asNotFound) : day;
   const canManage = can(b.actor, "appointment:manage", b.businessId);
+  const canStamp = can(b.actor, "stamp:create", b.businessId);
   const currency = day.currency;
 
   const base = `/panel/${slug}/agenda`;
@@ -160,6 +162,8 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                         showComplete && x.completeProblem === "TOO_EARLY" ? a.completeFrom.replace("{t}", time(x.completableFrom)) : null,
                         showComplete && x.completeProblem === "TOO_LATE" ? a.completeTooLate : null,
                         active && x.noShowProblem === "TOO_EARLY" ? a.noShowFromHint.replace("{t}", time(x.noShowFrom)) : null,
+                        x.stampStatus === "DENIED" && x.stampProblem ? x.stampProblem : null,
+                        x.stampWindowClosed ? a.stampWindowClosed : null,
                       ].filter(Boolean);
                       return (
                         <li key={x.id} className={`grid gap-2 py-3 ${x.status === "CANCELLED" || x.attendanceVoided ? "opacity-60" : ""}`}>
@@ -185,6 +189,12 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                             <div className="flex flex-wrap gap-1">
                               <Badge tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</Badge>
                               {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
+                              {x.stampStatus === "GRANTED" ? <Badge tone="success">{a.stampGrantedBadge}</Badge> : null}
+                              {x.stampStatus === "DENIED" ? (
+                                <Badge tone="warning" title={x.stampProblem ?? undefined}>
+                                  {a.stampDeniedBadge}
+                                </Badge>
+                              ) : null}
                             </div>
                           </div>
                           {canManage ? (
@@ -236,6 +246,13 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                                       {a.noShow}
                                     </Button>
                                   )
+                                ) : null}
+                                {x.canOfferStamp && canStamp ? (
+                                  <ActionForm action={stampAppointmentAction.bind(null, slug, x.id)} successMessage={a.stampGranted}>
+                                    <SubmitButton size="sm" pendingText={a.giveStamp}>
+                                      {a.giveStamp}
+                                    </SubmitButton>
+                                  </ActionForm>
                                 ) : null}
                                 <Button asChild variant="ghost" size="sm">
                                   <Link href={`${base}/${x.id}`}>{active ? a.manage : a.view}</Link>

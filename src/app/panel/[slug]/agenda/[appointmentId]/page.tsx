@@ -15,7 +15,14 @@ import { canReschedule } from "@/server/modules/barbershop/appointments";
 import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/agenda-service";
 import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
-import { findSlotsAction, rescheduleAppointmentAction, searchAgendaCustomersAction, updateAppointmentAction, voidAttendanceAction } from "../actions";
+import {
+  findSlotsAction,
+  rescheduleAppointmentAction,
+  searchAgendaCustomersAction,
+  stampAppointmentAction,
+  updateAppointmentAction,
+  voidAttendanceAction,
+} from "../actions";
 import { BookingForm, CustomerPicker } from "../booking-form";
 
 export const metadata = { title: "Cita" };
@@ -43,6 +50,9 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
     const z = utcToZoned(d, appt.timezone);
     return `${formatDate(`${z.date}T12:00:00Z`, { day: "numeric", month: "short" }, "UTC")} ${formatTimeOfDay(z.minute)}`;
   };
+  const canStamp = appt.canOfferStamp && can(b.actor, "stamp:create", b.businessId);
+  // Ajuste manual de sellos (ficha del cliente): para corregir el sello de una asistencia anulada.
+  const adjustHref = appt.profileId && can(b.actor, "stamp:adjust", b.businessId) ? `/panel/${slug}/clientes/${appt.profileId}` : null;
   const searchCustomers = can(b.actor, "customer:read", b.businessId) ? searchAgendaCustomersAction.bind(null, slug) : null;
 
   return (
@@ -77,19 +87,53 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
           {appt.attendanceVoidReason ? `: ${appt.attendanceVoidReason}` : ""}
         </Alert>
       ) : null}
+      {appt.stampStatus === "GRANTED" ? <Alert tone="success">{a.stampGrantedBadge}</Alert> : null}
+      {appt.stampProblem && appt.stampStatus === "DENIED" ? (
+        <Alert tone="warning">
+          {appt.stampProblem} {canStamp ? a.stampRetryHint : ""}
+        </Alert>
+      ) : null}
+      {appt.attendanceVoidedAt && appt.appointmentStamp ? (
+        <Alert tone="warning">
+          {a.voidStampWarning}{" "}
+          {adjustHref ? (
+            <Link href={adjustHref} className="underline">
+              {a.voidStampLink}
+            </Link>
+          ) : null}
+        </Alert>
+      ) : null}
+      {appt.stampWindowClosed ? <Alert tone="info">{a.stampWindowClosed}</Alert> : null}
+      {canStamp ? (
+        <ActionForm action={stampAppointmentAction.bind(null, slug, appt.id)} successMessage={a.stampGranted}>
+          <div>
+            <SubmitButton pendingText={a.giveStamp}>{a.giveStamp}</SubmitButton>
+          </div>
+        </ActionForm>
+      ) : null}
       {canVoid ? (
         <div>
           <ConfirmAction
             action={voidAttendanceAction.bind(null, slug, appt.id)}
             title={a.voidTitle}
-            description={a.voidDescription}
+            description={
+              <>
+                {a.voidDescription}
+                <span className="mt-2 block font-medium">{appt.appointmentStamp ? a.voidStampWarning : a.noVoidStamp}</span>
+                {appt.appointmentStamp && adjustHref ? (
+                  <Link href={adjustHref} className="mt-1 block underline">
+                    {a.voidStampLink}
+                  </Link>
+                ) : null}
+              </>
+            }
             confirmLabel={a.voidAttendance}
             successMessage={a.voided}
             danger
             extra={
               <div className="grid gap-1.5">
                 <Label htmlFor="void-reason">{a.voidReason}</Label>
-                <Input id="void-reason" name="reason" maxLength={200} />
+                <Input id="void-reason" name="reason" minLength={3} maxLength={200} required />
               </div>
             }
           >

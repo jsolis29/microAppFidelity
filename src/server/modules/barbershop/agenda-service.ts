@@ -1,4 +1,4 @@
-import type { Appointment, AppointmentEventType, AppointmentStatus, Prisma } from "@/generated/prisma/client";
+import type { AppointmentEventType, AppointmentStatus, Prisma } from "@/generated/prisma/client";
 import { assertPermission, type StaffActor } from "@/server/auth/rbac";
 import { withTenant, type Tx } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
@@ -19,6 +19,8 @@ import {
   BOOKING_WINDOW_DAYS,
   type TransitionProblem,
 } from "./appointments";
+import { appointmentStampSettingsTx } from "./appointment-stamp-service";
+import { appointmentStampKey, appointmentStampProblemMessage, canOfferStamp, isAppointmentStampDay, stampWindowClosed } from "./appointment-stamps";
 import { afterAttendanceRecorded } from "./attendance-hooks";
 import {
   agendaDaySchema,
@@ -34,7 +36,7 @@ import {
 } from "./schemas";
 import { addDaysToDate, localDayBounds, todayIn, utcToZoned, weekdayOf } from "./scheduling";
 import { assertModuleEnabled } from "./service";
-import { businessTimezone, computeAvailabilityTx, lockProfessional } from "./tx-helpers";
+import { businessTimezone, computeAvailabilityTx, lockAppointment, lockProfessional } from "./tx-helpers";
 
 const SLOT_TAKEN = () =>
   new AppError("CONFLICT", "Ese horario se acaba de ocupar. Elige otro.", { startsAt: ["Ese horario ya está ocupado."] });
@@ -73,14 +75,6 @@ async function recordEvent(
 async function professionalName(tx: Tx, businessId: string, professionalId: string) {
   const p = await tx.professional.findFirst({ where: { id: professionalId, businessId }, select: { name: true } });
   return p?.name ?? null;
-}
-
-/** Bloquea la cita (FOR UPDATE) para serializar cambios de estado y reprogramaciones. */
-async function lockAppointment(tx: Tx, businessId: string, appointmentId: string): Promise<Appointment> {
-  const rows = await tx.$queryRaw<{ id: string }[]>`
-    SELECT id FROM appointments WHERE id = ${appointmentId}::uuid AND business_id = ${businessId}::uuid FOR UPDATE`;
-  if (rows.length === 0) throw errors.notFound("La cita");
-  return tx.appointment.findUniqueOrThrow({ where: { id: appointmentId } });
 }
 
 /** Barbero y servicio del negocio y activos; el servicio se devuelve completo para la copia en la cita. */
@@ -349,7 +343,7 @@ async function transition(
       metadata: { from: before.status, to, ...(to === "CANCELLED" ? { withReason: Boolean(extra.cancelReason) } : {}) },
       ip: ctx.ip,
     });
-    if (to === "COMPLETED") await afterAttendanceRecorded(tx, actor, updated);
+    if (to === "COMPLETED") return afterAttendanceRecorded(tx, actor, updated, ctx, now);
     return updated;
   });
 }
@@ -428,13 +422,12 @@ export async function registerWalkIn(actor: StaffActor, businessId: string, inpu
       metadata: { professionalId: professional.id, serviceId: service.id, guest: !data.profileId },
       ip: ctx.ip,
     });
-    await afterAttendanceRecorded(tx, actor, appointment);
-    return appointment;
+    return afterAttendanceRecorded(tx, actor, appointment, ctx, now);
   });
 }
 
 /**
- * Anula una asistencia marcada por error (CIT-RN-15): solo OWNER/MANAGER y dentro de 24 h. No borra nada:
+ * Anula una asistencia marcada por error (CIT-RN-15): solo OWNER/MANAGER, dentro de 24 h y con motivo. No borra nada:
  * la cita sigue COMPLETED, deja de contar como visita y queda un evento. Si se dio un sello (INC-05),
  * no se revierte solo: se corrige con el ajuste manual de sellos.
  */
@@ -449,10 +442,11 @@ export async function voidAttendance(actor: StaffActor, businessId: string, appo
     if (!canVoidAttendance(before, now)) throw errors.precondition("Solo se anula una asistencia registrada en las últimas 24 horas.");
     const updated = await tx.appointment.update({
       where: { id },
-      data: { attendanceVoidedAt: now, attendanceVoidedById: actor.userId, attendanceVoidReason: reason ?? null },
+      data: { attendanceVoidedAt: now, attendanceVoidedById: actor.userId, attendanceVoidReason: reason },
     });
-    await recordEvent(tx, actor, { businessId, appointmentId: id, type: "ATTENDANCE_VOIDED", from: "COMPLETED", to: "COMPLETED", data: reason ? { reason } : undefined });
-    await audit(tx, actor, { businessId, action: "appointment.attendance_voided", entityType: "appointment", entityId: id, metadata: { withReason: Boolean(reason) }, ip: ctx.ip });
+    await recordEvent(tx, actor, { businessId, appointmentId: id, type: "ATTENDANCE_VOIDED", from: "COMPLETED", to: "COMPLETED", data: { reason } });
+    // El sello de la cita (si lo hubo) no se revierte solo: la pantalla enlaza al ajuste manual (CIT-RN-15).
+    await audit(tx, actor, { businessId, action: "appointment.attendance_voided", entityType: "appointment", entityId: id, metadata: { stampStatus: before.stampStatus }, ip: ctx.ip });
     return updated;
   });
 }
@@ -466,6 +460,7 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const { timezone, currency } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { timezone: true, currency: true } });
+    const stampMode = (await appointmentStampSettingsTx(tx, businessId)).mode;
     const today = todayIn(timezone, now);
     const date = q.date ?? today;
     const day = localDayBounds(date, timezone);
@@ -501,6 +496,7 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
       today,
       timezone,
       currency,
+      stampMode,
       dayStart: day.start,
       dayEnd: day.end,
       professionals: professionals.map((p) => ({
@@ -529,6 +525,11 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
         isWalkIn: a.isWalkIn,
         attendanceVoided: Boolean(a.attendanceVoidedAt),
         updatedAt: a.updatedAt,
+        // Sello por la cita (INC-05): "Dar sello" si corresponde; el motivo si se negó.
+        stampStatus: a.stampStatus,
+        stampProblem: a.stampStatus === "DENIED" || a.stampStatus === "NOT_APPLICABLE" ? appointmentStampProblemMessage(a.stampDenialReason) : null,
+        canOfferStamp: canOfferStamp(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),
+        stampWindowClosed: stampWindowClosed(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),
         // Qué se puede hacer ahora (null = permitido; si no, el motivo para mostrar el botón deshabilitado).
         completeProblem: transitionProblem(a.status, "COMPLETED", { startsAt: a.startsAt, now, timeZone: timezone }),
         noShowProblem: transitionProblem(a.status, "NO_SHOW", { startsAt: a.startsAt, now, timeZone: timezone }),
@@ -576,6 +577,12 @@ export async function getAppointment(actor: StaffActor, businessId: string, appo
     });
     if (!a) throw errors.notFound("La cita");
     const timezone = await businessTimezone(tx, businessId);
+    const stampMode = (await appointmentStampSettingsTx(tx, businessId)).mode;
+    // Sello por la cita (INC-05): se busca en el libro mayor por la clave fija, para enlazar al ajuste manual.
+    const stamp = await tx.stampTransaction.findUnique({
+      where: { businessId_idempotencyKey: { businessId, idempotencyKey: appointmentStampKey(a.id) } },
+      select: { id: true, cardId: true, createdAt: true },
+    });
     const { profile, professional, events, ...appointment } = a;
     return {
       ...appointment,
@@ -585,6 +592,11 @@ export async function getAppointment(actor: StaffActor, businessId: string, appo
       customerName: profile ? (profile.anonymizedAt ? "Cliente eliminado" : profile.displayName) : (a.guestName ?? ""),
       customerPhone: profile ? (profile.anonymizedAt ? null : profile.phone) : a.guestPhone,
       canVoidAttendance: canVoidAttendance(a, now),
+      stampMode,
+      canOfferStamp: canOfferStamp(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),
+      stampWindowClosed: stampWindowClosed(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),
+      stampProblem: a.stampStatus === "DENIED" || a.stampStatus === "NOT_APPLICABLE" ? appointmentStampProblemMessage(a.stampDenialReason) : null,
+      appointmentStamp: stamp,
       events: events.map((e) => ({ id: e.id, type: e.type, fromStatus: e.fromStatus, toStatus: e.toStatus, actorName: e.actorName, data: e.data, createdAt: e.createdAt })),
     };
   });

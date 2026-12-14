@@ -13,7 +13,8 @@
 | **INC-02 Horarios, días libres y disponibilidad** | ✅ Implementado el 2026-12-15, pendiente de PR y revisión del PO | Migración `20261215000000_barbershop_schedules`; `barbershop/scheduling.ts` (puro) y `barbershop/scheduling-service.ts`; UI `/panel/[slug]/barberia/[professionalId]`. |
 | **INC-03 Agenda del día** | ✅ Implementado el 2026-12-16, pendiente de PR y revisión del PO | Migración `20261216000000_barbershop_appointments` (tabla `appointments`, EXCLUDE con `btree_gist`, índice único de nombres activos); `barbershop/appointments.ts` (puro), `barbershop/agenda-service.ts`, `barbershop/tx-helpers.ts`; UI `/panel/[slug]/agenda`, `/agenda/nueva`, `/agenda/[appointmentId]`. |
 | **INC-04 Estados, asistencias y visitas** | ✅ Implementado el 2026-12-17, pendiente de PR y revisión del PO | Migración `20261217000000_barbershop_attendance` (columnas de asistencia, `appointment_events` de solo inserción, vista `customer_visits`); `barbershop/visits.ts`, `barbershop/attendance-hooks.ts`; UI `/agenda` (Completar, No asistió), `/agenda/sin-cita`, historial en `/agenda/[appointmentId]`, visitas en la ficha del cliente. |
-| INC-05 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-05 Sello al completar la cita** | ✅ Implementado el 2026-12-18, pendiente de PR y revisión del PO | Migración `20261218000000_appointment_stamps`; `loyalty/service.ts` (`addStampTx`), `barbershop/appointment-stamps.ts` (puro), `barbershop/appointment-stamp-service.ts`; UI "Dar sello" en `/agenda` y `/agenda/[appointmentId]`, "Sello por cita" en `/barberia`. Ver "Diferencias de INC-05". |
+| INC-06 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -724,3 +725,24 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   celular, fecha de hoy por defecto. Con un servicio y cliente conocido: Nueva cita → hora → buscar y elegir cliente → Agendar.
 - Sello al completar: **no** se toca la fidelización. `afterAttendanceRecorded` (en `attendance-hooks.ts`) se llama dentro de la
   transacción al completar y al registrar una llegada; hoy no hace nada.
+
+### Diferencias de INC-05 respecto del diseño (§5)
+
+- **Gancho, no `completeAppointment` propio**: el sello corre en `afterAttendanceRecorded(tx, actor, appointment, ctx)` dentro de la
+  transacción de completar y de la llegada sin cita (la cita ya está bloqueada). Un segundo "Completar" concurrente ve la cita
+  COMPLETED y devuelve su estado (sin segundo intento); "Dar sello" concurrente devuelve `replayed: true`.
+- **Resultado en la cita**: `stamp_status` NONE / GRANTED / DENIED / NOT_APPLICABLE (en vez de `stampOutcome` con REPLAYED),
+  `stamp_denial_reason` (código: negación del programa o NO_PROGRAM, PROGRAM_AMBIGUOUS, NO_CARD, MAX_CARDS, GUEST, CUSTOMER_DELETED),
+  `stamp_transaction_id` (sin FK) y `stamp_attempted_at`. "Dar sello" (`stampAppointment`) busca primero la clave en el libro mayor:
+  si existe, no vuelve a sellar aunque la tarjeta haya cambiado (NEW_CARD tras canjear).
+- **Permisos**: AUTO sella solo si el actor tiene `stamp:create` (si no, queda como oferta). `stampAppointment` exige `stamp:create`
+  y `appointment:read`. La configuración exige `business:update` (OWNER, MANAGER; también el super admin, como el resto de la
+  configuración del negocio).
+- **Orden de bloqueo**: cita → programa (solo al emitir tarjeta, igual que el alta pública para `maxCards`) → tarjeta. La caja
+  solo bloquea la tarjeta, así que no hay ciclos.
+- **Doble sello caja + cita**: no se bloquea. La pantalla de escaneo muestra un aviso si el cliente ya recibió hoy el sello de una
+  cita (`hasAppointmentStampToday`). El enfriamiento y el máximo diario siguen aplicando a ambos caminos.
+- **B-1 (revisión PO)**: el sello solo se da el día local del negocio en que empezó la cita (`isAppointmentStampDay`, puro).
+  "Dar sello" o un reintento otro día → PRECONDITION_FAILED; AUTO fuera del día → NOT_APPLICABLE con `OUT_OF_DAY`.
+- **Visitas**: `customer_visits` usa `starts_at` para las citas; `customer_visit_days` agrupa por fecha local del negocio. Las
+  asistencias anuladas no cuentan, aunque su sello `appt_` siga en la tarjeta (se corrige con el ajuste manual).

@@ -2,17 +2,23 @@ import { assertPermission, type StaffActor } from "@/server/auth/rbac";
 import { withTenant } from "@/server/db/tenant";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
 import { moduleEnabled } from "./service";
+import { businessTimezone } from "./tx-helpers";
 
 export interface CustomerVisitsSummary {
+  /** Días con visita (una visita = un día local del negocio con actividad del cliente). */
   total: number;
+  /** Días con al menos una cita atendida (un día con cita y sello por QR cuenta aquí). */
   fromAppointments: number;
+  /** Días solo con sello (sin cita atendida). */
   fromStamps: number;
   lastVisitAt: Date | null;
+  timezone: string;
 }
 
 /**
- * Visitas de un cliente en el negocio, leídas de la vista `customer_visits` (citas atendidas con perfil +
- * sellos sin cita). La vista es `security_invoker`, así que RLS limita las filas al negocio del contexto.
+ * Visitas de un cliente en el negocio, contadas por DÍAS (vista `customer_visit_days`, que agrupa los eventos
+ * de `customer_visits` por fecha local del negocio): una cita atendida y un sello por QR el mismo día son
+ * una sola visita. Las vistas son `security_invoker`, así que RLS limita las filas al negocio del contexto.
  * Devuelve null si el módulo de citas no está activo (la ficha del cliente no muestra el bloque).
  */
 export async function getCustomerVisits(actor: StaffActor, businessId: string, profileId: string): Promise<CustomerVisitsSummary | null> {
@@ -22,16 +28,17 @@ export async function getCustomerVisits(actor: StaffActor, businessId: string, p
     if (!(await moduleEnabled(tx, businessId))) return null;
     const [row] = await tx.$queryRaw<{ total: bigint; appointments: bigint; stamps: bigint; last: Date | null }[]>`
       SELECT count(*) AS total,
-             count(*) FILTER (WHERE source = 'APPOINTMENT') AS appointments,
-             count(*) FILTER (WHERE source = 'STAMP') AS stamps,
-             max(visited_at) AS last
-        FROM customer_visits
+             count(*) FILTER (WHERE has_appointment) AS appointments,
+             count(*) FILTER (WHERE NOT has_appointment) AS stamps,
+             max(last_visited_at) AS last
+        FROM customer_visit_days
        WHERE business_id = ${businessId}::uuid AND profile_id = ${id}::uuid`;
     return {
       total: Number(row?.total ?? 0),
       fromAppointments: Number(row?.appointments ?? 0),
       fromStamps: Number(row?.stamps ?? 0),
       lastVisitAt: row?.last ?? null,
+      timezone: await businessTimezone(tx, businessId),
     };
   });
 }

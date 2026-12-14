@@ -25,7 +25,7 @@ aprueba antes de darlo por terminado.
 | INC-02 | P0 | Horarios semanales, días libres y cálculo de disponibilidad | ✅ Hecho (PO: aprobado con observaciones; A y B corregidos) |
 | INC-03 | P0 | Agenda del día: crear, editar, reprogramar y cancelar, sin doble reserva (EXCLUDE + btree_gist) | ✅ Hecho (pendiente de revisión del PO) |
 | INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | ✅ Hecho (pendiente de revisión del PO) |
-| INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) | Pendiente |
+| INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) + visitas por día | ✅ Hecho (pendiente de PR y revisión del PO) |
 | INC-06 | P0 | Dashboard de citas | Pendiente |
 | INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | Pendiente; requiere D5 |
 | INC-08 | P0 | Promociones: CRUD y ciclo de vida | Pendiente |
@@ -121,3 +121,14 @@ cita y aviso de solo lectura arriba (N-7).
 Pendiente: sello al completar (INC-05, el gancho `afterAttendanceRecorded` ya existe); llegada sin cita con hora pasada
 (hasta 7 días, CIT-RN-17); "último servicio usado primero" en las fichas; repartir "Cualquiera" (N-2); fuera de horario con
 confirmación (N-4).
+
+## INC-05: resuelto y pendiente
+
+Resuelto: sello al completar (OFF / OFFER / AUTO, OFFER por defecto) con la clave `appt_<id>` sobre el mismo `addStamp`
+(refactor `addStampTx`), programa de citas elegible y emisión automática de tarjeta opcional, negaciones guardadas en la cita y
+reintento con "Dar sello", outbox de wallets en la misma transacción; condiciones del PO de INC-04: visitas por día
+(`customer_visit_days`, citas por `starts_at`), motivo obligatorio al anular, aviso de sello `appt_` y enlace al ajuste manual en la
+anulación, "Última visita" en la zona del negocio; aviso suave en la caja si el cliente ya recibió hoy el sello de una cita.
+
+Pendiente: el sello del invitado cuando se registra (decisión 1); KPIs y segmentos que lean días (INC-06, INC-09); verificación
+manual en el navegador.

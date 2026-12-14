@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InkStamp } from "@/components/cards/ink-stamp";
 import { Alert } from "@/components/ui/misc";
+import { t } from "@/i18n";
 import { addStampAction, lookupCardAction, redeemRewardAction, type StaffCardView } from "../actions";
 import { QrScanner } from "./qr-scanner";
 
@@ -147,6 +148,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
         </div>
 
         {error ? <Alert tone="danger">{error}</Alert> : null}
+        {card.appointmentStampedToday && !blocked ? <Alert tone="info">{t.agenda.scanAppointmentStamped}</Alert> : null}
         {blocked ? <Alert tone="warning">Tarjeta {card.status === "EXPIRED" ? "vencida" : card.status === "COMPLETED" ? "completada" : "revocada"}: no admite operaciones.</Alert> : null}
 
         {reward && !blocked ? (

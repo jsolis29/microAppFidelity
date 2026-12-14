@@ -259,7 +259,7 @@ describe("Anular asistencia (CIT-RN-15)", () => {
     const a = await book(t, at(day(2), 10), { guestName: undefined, profileId: t.profileId });
     const done = await completeAppointment(t.employee, t.business.id, a.id, {}, ctx, at(day(2), 10));
     await expect(voidAttendance(t.employee, t.business.id, a.id, {}, ctx, at(day(2), 11))).rejects.toMatchObject({ code: "FORBIDDEN" });
-    await expect(voidAttendance(t.owner, t.business.id, a.id, {}, ctx, minutes(done.completedAt!, 24 * 60 + 1))).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    await expect(voidAttendance(t.owner, t.business.id, a.id, { reason: "Por error" }, ctx, minutes(done.completedAt!, 24 * 60 + 1))).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     const managerUser = await createTestUser();
     await addMember(t.business.id, managerUser.id, "MANAGER");
     const manager = await actorFor(managerUser.id);

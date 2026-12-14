@@ -215,8 +215,22 @@ export const walkInSchema = z
   })
   .superRefine((v, ctx) => refineCustomer(v, ctx, false));
 
+/** Anular quita una visita (y puede dejar un sello que revisar): el motivo es obligatorio (revisión PO INC-04). */
 export const voidAttendanceSchema = z.object({
-  reason: optionalText(200, "Máximo 200 caracteres."),
+  reason: z
+    .string({ error: "Indica el motivo de la anulación." })
+    .trim()
+    .min(3, "Indica el motivo de la anulación.")
+    .max(200, "Máximo 200 caracteres."),
+});
+
+// ───────────────────────── Sello por cita (INC-05) ─────────────────────────
+
+export const appointmentStampSettingsSchema = z.object({
+  mode: z.enum(["OFF", "OFFER", "AUTO"], { error: "Opción inválida." }),
+  /** Vacío = el único programa activo. */
+  programId: optionalUuid,
+  autoIssueCard: checkbox,
 });
 
 export const agendaDaySchema = z.object({

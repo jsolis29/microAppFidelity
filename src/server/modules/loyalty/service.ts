@@ -11,10 +11,10 @@ import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
 import { issueCardTx } from "@/server/modules/cards/service";
 import { enqueueWalletSync } from "@/server/wallet/outbox";
-import { addDays, applyStamp, evaluateStamp, isCardExpired, programAvailability, STAMP_DENIAL_MESSAGE, validateAdjustment } from "./domain";
+import { addDays, applyStamp, evaluateStamp, isCardExpired, programAvailability, STAMP_DENIAL_MESSAGE, validateAdjustment, type StampDenial } from "./domain";
 
 /** Clave de idempotencia generada por la pantalla de confirmación (una por intento lógico). */
-const idempotencyKeySchema = z.string().trim().regex(/^[A-Za-z0-9_-]{16,80}$/, "Clave de idempotencia inválida.");
+export const idempotencyKeySchema = z.string().trim().regex(/^[A-Za-z0-9_-]{16,80}$/, "Clave de idempotencia inválida.");
 
 const stampInputSchema = z.object({ cardId: uuidSchema, idempotencyKey: idempotencyKeySchema });
 const adjustInputSchema = z.object({
@@ -150,6 +150,8 @@ export interface StampResult {
   replayed: boolean;
 }
 
+export type StampAttempt = { ok: true; result: StampResult } | { ok: false; denial: StampDenial };
+
 /**
  * Registra un sello. Garantías:
  *  - autorización (stamp:create en ESTE negocio) y RLS,
@@ -163,93 +165,132 @@ export async function addStamp(actor: StaffActor, businessId: string, input: unk
   await enforceRateLimit(`stamp:${actor.userId}`, 60, 60);
 
   return withTenant(businessId, async (tx) => {
-    let card = await lockCard(tx, businessId, cardId);
-    const program = await tx.loyaltyProgram.findUniqueOrThrow({ where: { id: card.programId } });
+    const attempt = await addStampTx(tx, actor, businessId, { cardId, idempotencyKey }, ctx, { onDenial: "throw" });
+    // Con onDenial "throw" una negación ya lanzó PRECONDITION_FAILED; esto solo satisface al tipo.
+    if (!attempt.ok) throw new AppError("PRECONDITION_FAILED", STAMP_DENIAL_MESSAGE[attempt.denial]);
+    return attempt.result;
+  });
+}
 
-    // Idempotencia (con la tarjeta ya bloqueada, un reintento concurrente ve la transacción confirmada).
-    const previous = await tx.stampTransaction.findUnique({
-      where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
-    });
-    if (previous) {
-      if (previous.cardId !== cardId || previous.type !== "STAMP") throw errors.conflict("Clave de operación reutilizada.");
-      return {
+/**
+ * Núcleo de addStamp sobre una transacción ya abierta con `withTenant(businessId)`. NO valida permisos,
+ * no limita la frecuencia ni abre transacción: lo hace quien llama. Bloquea la tarjeta (FOR UPDATE).
+ * Si quien llama ya tiene otras filas bloqueadas, debe hacerlo siempre en el mismo orden (p. ej. cita → tarjeta).
+ *
+ * `onDenial: "throw"` (por defecto, comportamiento de addStamp) lanza PRECONDITION_FAILED;
+ * `"return"` devuelve la negación sin abortar la transacción (el sello al completar una cita no debe
+ * deshacer la asistencia). Los vencimientos aplicados antes de evaluar quedan guardados en ese caso.
+ * `appointmentId` solo se anota en la auditoría.
+ */
+export async function addStampTx(
+  tx: Tx,
+  actor: StaffActor,
+  businessId: string,
+  input: { cardId: string; idempotencyKey: string; appointmentId?: string },
+  ctx: RequestContext,
+  opts: { onDenial: "throw" | "return" } = { onDenial: "throw" },
+): Promise<StampAttempt> {
+  const { cardId, idempotencyKey } = input;
+  let card = await lockCard(tx, businessId, cardId);
+  const program = await tx.loyaltyProgram.findUniqueOrThrow({ where: { id: card.programId } });
+
+  // Idempotencia (con la tarjeta ya bloqueada, un reintento concurrente ve la transacción confirmada).
+  const previous = await tx.stampTransaction.findUnique({
+    where: { businessId_idempotencyKey: { businessId, idempotencyKey } },
+  });
+  if (previous) {
+    if (previous.cardId !== cardId || previous.type !== "STAMP") throw errors.conflict("Clave de operación reutilizada.");
+    return {
+      ok: true,
+      result: {
         transactionId: previous.id,
         cardId,
         stampCount: card.stampCount,
         stampsRequired: program.stampsRequired,
         rewardUnlocked: false,
         replayed: true,
-      };
-    }
+      },
+    };
+  }
 
-    card = await expireCardIfDue(tx, card);
-    const business = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { timezone: true, settings: true } });
-    let available = await tx.reward.findFirst({ where: { cardId, status: "AVAILABLE" } });
-    ({ card, reward: available } = await expireRewardIfDue(tx, card, program, available));
+  card = await expireCardIfDue(tx, card);
+  const business = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { timezone: true, settings: true } });
+  let available = await tx.reward.findFirst({ where: { cardId, status: "AVAILABLE" } });
+  ({ card, reward: available } = await expireRewardIfDue(tx, card, program, available));
 
-    const denial = evaluateStamp(card, program, {
-      now: new Date(),
-      cooldownSeconds: business.settings?.stampCooldownSeconds ?? 60,
-      stampsToday: program.maxStampsPerDay !== null ? await stampsTodayFor(tx, cardId, business.timezone) : 0,
-      hasAvailableReward: available !== null,
-    });
-    if (denial) throw new AppError("PRECONDITION_FAILED", STAMP_DENIAL_MESSAGE[denial]);
+  const denial = evaluateStamp(card, program, {
+    now: new Date(),
+    cooldownSeconds: business.settings?.stampCooldownSeconds ?? 60,
+    stampsToday: program.maxStampsPerDay !== null ? await stampsTodayFor(tx, cardId, business.timezone) : 0,
+    hasAvailableReward: available !== null,
+  });
+  if (denial) {
+    if (opts.onDenial === "return") return { ok: false, denial };
+    throw new AppError("PRECONDITION_FAILED", STAMP_DENIAL_MESSAGE[denial]);
+  }
 
-    const next = applyStamp(card.stampCount, program.stampsRequired);
-    const now = new Date();
-    const txRow = await tx.stampTransaction.create({
+  const next = applyStamp(card.stampCount, program.stampsRequired);
+  const now = new Date();
+  const txRow = await tx.stampTransaction.create({
+    data: {
+      businessId,
+      cardId,
+      programId: card.programId,
+      type: "STAMP",
+      delta: 1,
+      cycle: card.cycle,
+      performedById: actor.userId,
+      idempotencyKey,
+    },
+  });
+  await tx.loyaltyCard.update({
+    where: { id: cardId },
+    data: {
+      stampCount: next.stampCount,
+      version: { increment: 1 },
+      lastStampAt: now,
+      // Vencimiento por inactividad: se renueva con cada visita.
+      expiresAt: addDays(now, program.cardExpiryDays),
+    },
+  });
+  if (next.completes) {
+    await tx.reward.create({
       data: {
         businessId,
         cardId,
         programId: card.programId,
-        type: "STAMP",
-        delta: 1,
         cycle: card.cycle,
-        performedById: actor.userId,
-        idempotencyKey,
+        description: program.rewardDescription,
+        expiresAt: addDays(now, program.rewardExpiryDays),
       },
     });
-    await tx.loyaltyCard.update({
-      where: { id: cardId },
-      data: {
-        stampCount: next.stampCount,
-        version: { increment: 1 },
-        lastStampAt: now,
-        // Vencimiento por inactividad: se renueva con cada visita.
-        expiresAt: addDays(now, program.cardExpiryDays),
-      },
-    });
-    if (next.completes) {
-      await tx.reward.create({
-        data: {
-          businessId,
-          cardId,
-          programId: card.programId,
-          cycle: card.cycle,
-          description: program.rewardDescription,
-          expiresAt: addDays(now, program.rewardExpiryDays),
-        },
-      });
-    }
-    await enqueueWalletSync(tx, businessId, cardId, next.completes ? "reward_unlocked" : "stamp_added");
-    await audit(tx, actor, {
-      businessId,
-      action: "stamp.added",
-      entityType: "card",
-      entityId: cardId,
-      metadata: { transactionId: txRow.id, stampCount: next.stampCount, rewardUnlocked: next.completes },
-      ip: ctx.ip,
-    });
-    logger.info({ businessId, cardId, stampCount: next.stampCount }, "stamp.added");
-    return {
+  }
+  await enqueueWalletSync(tx, businessId, cardId, next.completes ? "reward_unlocked" : "stamp_added");
+  await audit(tx, actor, {
+    businessId,
+    action: "stamp.added",
+    entityType: "card",
+    entityId: cardId,
+    metadata: {
+      transactionId: txRow.id,
+      stampCount: next.stampCount,
+      rewardUnlocked: next.completes,
+      ...(input.appointmentId ? { appointmentId: input.appointmentId } : {}),
+    },
+    ip: ctx.ip,
+  });
+  logger.info({ businessId, cardId, stampCount: next.stampCount }, "stamp.added");
+  return {
+    ok: true,
+    result: {
       transactionId: txRow.id,
       cardId,
       stampCount: next.stampCount,
       stampsRequired: program.stampsRequired,
       rewardUnlocked: next.completes,
       replayed: false,
-    };
-  });
+    },
+  };
 }
 
 /** Corrección manual (propietario/administrador), con motivo obligatorio y auditada. */

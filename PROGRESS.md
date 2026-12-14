@@ -60,7 +60,8 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-02 Horarios, días libres y disponibilidad | ✅ Implementado (rama `feature/barberia-horarios`, pendiente de PR y revisión del PO) |
 | INC-03 Agenda del día | ✅ Implementado (rama `feature/barberia-agenda`, pendiente de PR y revisión del PO) |
 | INC-04 Estados, asistencias y visitas | ✅ Implementado (rama `feature/barberia-asistencias`, pendiente de PR y revisión del PO) |
-| INC-05 en adelante (sello por cita, consentimiento, promociones, campañas) | Pendiente |
+| INC-05 Sello al completar la cita + visitas por día | ✅ Implementado (rama `feature/barberia-sello-citas`, sin commit, pendiente de PR y revisión del PO) |
+| INC-06 en adelante (dashboard, consentimiento, promociones, campañas) | Pendiente |
 
 **INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
 - Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
@@ -129,11 +130,34 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
   casos nuevos en `pg-concurrency.test.ts` y `rbac.test.ts`.
 - Sin verificar a mano en el navegador.
 
+**INC-05** (migración aditiva `20261218000000_appointment_stamps`):
+- Un solo sistema de puntos: `addStamp` se partió en `addStampTx(tx, actor, businessId, {cardId, idempotencyKey}, ctx, {onDenial})`
+  sin cambiar su comportamiento (`loyalty.test.ts` sin cambios y en verde). El sello de una cita usa la clave fija
+  `appt_<uuid sin guiones>`: un sello por cita, siempre, aun con dos clics o dos dispositivos.
+- `business_settings`: `appointment_stamp_mode` (OFF / OFFER / AUTO, por defecto OFFER), `appointment_program_id` (FK compuesta al
+  programa del mismo negocio; vacío = el único programa activo) y `appointment_auto_issue_card` (por defecto no). Se configura en
+  Barbería ("Sello por cita"), solo propietario o administrador (`business:update`).
+- `appointments`: `stamp_status` (NONE / GRANTED / DENIED / NOT_APPLICABLE), `stamp_denial_reason`, `stamp_transaction_id` (sin FK),
+  `stamp_attempted_at`, con CHECK de coherencia. Una negación (enfriamiento, máximo diario, recompensa pendiente, programa o tarjeta
+  inactivos, sin tarjeta, varios programas sin elegir) no deshace la asistencia: queda DENIED y se reintenta con "Dar sello".
+- AUTO sella dentro de la transacción de completar o de la llegada sin cita (gancho `afterAttendanceRecorded`). OFFER muestra
+  "Dar sello" en la agenda y en el detalle. Orden de bloqueo: cita → programa (solo al emitir tarjeta) → tarjeta. El outbox de
+  wallets se escribe en la misma transacción (lo hace `addStampTx`).
+- Visitas por día (condición del PO): vista `customer_visit_days` (fecha local del negocio, `has_appointment`); las citas cuentan
+  por `starts_at`. Ficha del cliente: "{n} días con cita · {m} días solo con sello", y "Última visita" en la zona del negocio.
+- Anular asistencia: motivo obligatorio; el diálogo y el detalle dicen si la cita sumó un sello `appt_` y enlazan a la ficha del
+  cliente (ajuste manual). No se revierte solo.
+- Caja (escanear): aviso suave si el cliente ya recibió hoy el sello de una cita. No bloquea.
+- B-1 (revisión PO INC-05): el sello de una cita (AUTO, "Dar sello" o reintento) solo se da el día local de la cita
+  (`isAppointmentStampDay`); fuera de ese día, PRECONDITION_FAILED y la agenda muestra el motivo en lugar del botón.
+- Pruebas: `tests/unit/barbershop-appointment-stamps.test.ts`, `tests/integration/barbershop-appointment-stamps.test.ts`.
+- Sin verificar a mano en el navegador.
+
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **206/206** ✅ (21 archivos, 2026-12-17) | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **235/235** ✅ (23 archivos, 2026-12-18, pool por defecto) | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **1/1** ✅ (~30 s) | flujo completo |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |

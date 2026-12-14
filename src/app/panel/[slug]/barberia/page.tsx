@@ -5,12 +5,13 @@ import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
-import { TextAreaField, TextField } from "@/components/ui/form-fields";
+import { CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Alert, EmptyState, PageHeader } from "@/components/ui/misc";
 import { currencySymbol, formatMoney, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { centsToPriceInput } from "@/server/modules/barbershop/domain";
+import { getAppointmentStampSettings } from "@/server/modules/barbershop/appointment-stamp-service";
 import { getBarbershopCatalog } from "@/server/modules/barbershop/service";
 import { requireBusiness } from "@/server/web/session";
 import {
@@ -18,6 +19,7 @@ import {
   createProfessionalAction,
   setCatalogServiceActiveAction,
   setProfessionalActiveAction,
+  updateAppointmentStampSettingsAction,
   updateCatalogServiceAction,
   updateProfessionalAction,
 } from "./actions";
@@ -60,6 +62,8 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
     throw e;
   });
   const canManage = can(b.actor, "schedule:manage", b.businessId);
+  // Sello por cita: solo propietario o administrador (business:update) lo configuran.
+  const stampSettings = can(b.actor, "business:update", b.businessId) ? await getAppointmentStampSettings(b.actor, b.businessId) : null;
 
   return (
     <div className="grid max-w-3xl gap-6">
@@ -217,6 +221,39 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
           ) : null}
         </CardContent>
       </Card>
+
+      {stampSettings ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{s.stampSettingsTitle}</CardTitle>
+            <CardDescription>{s.stampSettingsHint}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ActionForm action={updateAppointmentStampSettingsAction.bind(null, slug)} successMessage={s.stampSettingsSaved}>
+              <SelectField
+                label={s.stampMode}
+                name="mode"
+                defaultValue={stampSettings.mode}
+                options={(["OFFER", "AUTO", "OFF"] as const).map((m) => ({ value: m, label: s.stampModes[m] }))}
+              />
+              <SelectField
+                label={s.stampProgram}
+                name="programId"
+                defaultValue={stampSettings.programId ?? ""}
+                hint={s.stampProgramHint}
+                options={[
+                  { value: "", label: s.stampProgramAuto },
+                  ...stampSettings.programs.map((p) => ({ value: p.id, label: p.status === "ACTIVE" ? p.name : `${p.name} (${t.enums.programStatus[p.status]})` })),
+                ]}
+              />
+              <CheckboxField label={s.stampAutoIssue} name="autoIssueCard" defaultChecked={stampSettings.autoIssueCard} hint={s.stampAutoIssueHint} />
+              <div>
+                <SubmitButton>{t.common.save}</SubmitButton>
+              </div>
+            </ActionForm>
+          </CardContent>
+        </Card>
+      ) : null}
     </div>
   );
 }

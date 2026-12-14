@@ -12,6 +12,7 @@ import {
   updateCatalogService,
   updateProfessional,
 } from "@/server/modules/barbershop/service";
+import { updateAppointmentStampSettings } from "@/server/modules/barbershop/appointment-stamp-service";
 import { addTimeOff, removeTimeOff, replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import type { AffectedAppointments } from "@/server/modules/barbershop/tx-helpers";
 import { runAction } from "@/server/web/action";
@@ -101,5 +102,14 @@ export async function removeTimeOffAction(slug: string, timeOffId: string) {
   return runAction("remove_time_off", async () => {
     const { actor, businessId, ctx } = await scope(slug);
     await removeTimeOff(actor, businessId, timeOffId, ctx);
+  });
+}
+
+// ── Sello por cita (INC-05) ──
+
+export async function updateAppointmentStampSettingsAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("update_appointment_stamp_settings", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await updateAppointmentStampSettings(actor, businessId, formToObject(form), ctx);
   });
 }

@@ -4,6 +4,7 @@ import type { ActionResult } from "@/server/lib/errors";
 import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/server/modules/businesses/service";
+import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointment-stamp-service";
 import { anonymizeCustomer } from "@/server/modules/cards/service";
 import { addStamp, adjustStamps, lookupCard, redeemReward } from "@/server/modules/loyalty/service";
 import { archiveProgram, createProgram, updateProgram, uploadProgramImage } from "@/server/modules/programs/service";
@@ -29,7 +30,7 @@ export async function lookupCardAction(slug: string, code: string) {
   return runAction("lookup_card", async () => {
     const { actor, businessId } = await scope(slug);
     const card = await lookupCard(actor, businessId, code);
-    return serializeCard(card);
+    return serializeCard(card, await hasAppointmentStampToday(actor, businessId, card.profile.id));
   });
 }
 
@@ -37,12 +38,15 @@ export async function refreshCardAction(slug: string, cardId: string) {
   return runAction("refresh_card", async () => {
     const { actor, businessId } = await scope(slug);
     const { getCardForStaff } = await import("@/server/modules/loyalty/service");
-    return serializeCard(await getCardForStaff(actor, businessId, cardId));
+    const card = await getCardForStaff(actor, businessId, cardId);
+    return serializeCard(card, await hasAppointmentStampToday(actor, businessId, card.profile.id));
   });
 }
 
-function serializeCard(card: Awaited<ReturnType<typeof lookupCard>>) {
+/** `appointmentStampedToday`: el cliente ya recibió hoy el sello de una cita (aviso suave contra el doble sello). */
+function serializeCard(card: Awaited<ReturnType<typeof lookupCard>>, appointmentStampedToday: boolean) {
   return {
+    appointmentStampedToday,
     id: card.id,
     publicCode: card.publicCode,
     status: card.status,

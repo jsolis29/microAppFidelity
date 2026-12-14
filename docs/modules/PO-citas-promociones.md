@@ -670,3 +670,46 @@ Hasta INC-05 es **aceptable** como está: la rama no se ha liberado y el error s
 - **N-2. Copy de la ficha del cliente.** "{a} con cita · {s} con sello" será ambiguo cuando las citas también den sello (INC-05). Cambiarlo junto con la deduplicación (ver arriba).
 - **N-3. "Última visita"** usa `formatDateTime` sin pasar la zona del negocio. Pasar `business.timezone`, como en el resto de la agenda.
 - **N-4. Anulación y sellos.** Cuando exista el sello por cita (INC-05), la pantalla de anular debe mostrar si la cita tiene un sello `appt_…` y enlazar directamente al ajuste manual, que ya existe. No se revierte solo (CIT-RN-15).
+
+---
+
+## Revisión PO: INC-05 "Sello al completar la cita"
+
+Fecha: 2026-12-14 · Rama `feature/barberia-sello-citas` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra CIT-12, CIT-RN-19 a CIT-RN-24 y las condiciones que puse al aprobar INC-04. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, condicionado a 1 corrección bloqueante** (B-1: el sello de una cita solo puede darse el día de esa cita). El diseño es el correcto: un solo sistema de sellos, a través de `addStampTx` (el mismo núcleo que la caja, con tarjeta bloqueada, reglas del programa, libro mayor y outbox de wallets en la misma transacción), con la clave fija `appt_<id>`. Hay un sello por cita, siempre.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-12: sello con un toque al completar | ✔ Cumple | "Dar sello" en la agenda y en el detalle de la cita. Dos toques o dos dispositivos dan 1 solo sello (el segundo queda como `replayed`). Probado con concurrencia. |
+| CIT-RN-19: modo OFF/OFFER/AUTO, con OFFER por defecto | ✔ Cumple | Lo configuran el OWNER o MANAGER en Barbería (`business:update`), con auditoría. **Nota 3 aprobada:** si quien completa no puede sellar, AUTO pasa a OFFER. |
+| CIT-RN-20: clave determinística e idempotente | ✔ Cumple | `appt_` + UUID sin guiones. Si el sello ya existe, nunca se suma otro, aunque la tarjeta haya cambiado después (NEW_CARD). |
+| CIT-RN-21: elegir la tarjeta | ✔ Cumple, mejor que lo especificado | Se usa el programa configurado o, si no hay, el único programa activo. **Nota 2 aprobada:** con varios programas activos y ninguno elegido se responde PROGRAM_AMBIGUOUS, con un mensaje que manda a configurarlo. No adivinar es correcto. |
+| Emisión automática de tarjeta (`autoIssueCard`) | ✔ Aceptado (opt-in, apagado por defecto) | Se desvía de CIT-RN-21 ("no se crea tarjeta automáticamente"), pero es aceptable: el cliente ya tiene perfil y aceptó los términos, respeta `maxCards` y la disponibilidad del programa, y queda auditado. |
+| CIT-RN-22: una negación no deshace la asistencia | ✔ Cumple | **Nota 4 aprobada:** la cita queda COMPLETED con DENIED y el motivo, y se puede reintentar. Ver B-1 para el límite del reintento. |
+| CIT-RN-23: aviso en Escanear | ✔ Cumple | "Este cliente ya recibió hoy el sello de su cita. Revisa antes de sumar otro." **Nota 7 aprobada:** avisa pero no bloquea. La barrera dura sigue siendo `maxStampsPerDay = 1`. Falta una prueba de `hasAppointmentStampToday` (N-4). |
+| CIT-RN-24: completar no canjea | ✔ Cumple | |
+| Invitados | ✔ Cumple | **Nota 6 aprobada:** quedan como NOT_APPLICABLE y nunca se sellan. Sellar la visita cuando el invitado se registre queda para P1, junto con la vinculación del invitado a un perfil (INC-14). |
+| Condición INC-04: visitas por día de negocio | ✔ Cumple | `customer_visit_days` agrupa por la fecha local (zona de `businesses`). Una cita cuenta por `starts_at`. La ficha dice "{n} días con cita · {m} días solo con sello". Probado: cita más QR el mismo día = 1 visita. |
+| Condición INC-04: motivo obligatorio al anular | ✔ Cumple | Mínimo 3 y máximo 200 caracteres. Probado. |
+| Condición INC-04: la anulación muestra el sello `appt_` y enlaza al ajuste manual | ✔ Cumple | El aviso dice "Esta cita sumó un sello…" o "Esta cita no sumó sello.", con el enlace "Ir al ajuste manual de sellos" si el usuario tiene `stamp:adjust`. |
+| Nota 5: el resultado del sello no aparece en el historial visible | ◐ Aceptado con mejora (N-2) | Está en la auditoría y como estado ("Sello dado" o "Sin sello") en la cita. |
+
+**Bloqueante**
+
+- **B-1. Un sello de cita puede darse días después de la visita y saltarse el límite diario.** El botón "Dar sello" (OFFER) y el reintento tras una negación no tienen límite de tiempo. Caso concreto:
+  1. Con `maxStampsPerDay = 1`, el cliente recibe un sello por QR y luego se completa su cita. El sello de la cita se niega con DAILY_LIMIT, que es lo correcto.
+  2. **Al día siguiente**, "Reintentar" da el sello, porque el límite diario se evalúa sobre el día del reintento, no sobre el de la visita.
+
+  Resultado: 2 sellos por una visita, justo lo que este módulo debe impedir. Lo mismo pasa con un "Dar sello" sobre una cita de la semana pasada que nunca se selló.
+
+  **Corrección:** permitir "Dar sello" y "Reintentar" (y AUTO) **solo durante el día local del negocio en que empezó la cita** (`starts_at`). Fuera de ese día se responde PRECONDITION "El sello de una cita solo se da el día de la visita; usa el ajuste manual si corresponde" y se oculta el botón. Debe ir con una prueba de integración: DAILY_LIMIT el día D, reintento el día D+1, rechazado. La regla va en `appointment-stamps.ts` (pura) y se aplica en `stampAppointment` y `canOfferStamp`.
+
+**No bloqueantes**
+- **N-1. La respuesta al dar el sello no muestra el progreso.** Hoy solo dice "Sello registrado". F-CIT-2 pide el avance ("Sello registrado · 4/10") y, si `rewardUnlocked`, "¡Recompensa disponible!" con un enlace al canje. El servicio ya devuelve `stampCount`, `stampsRequired` y `rewardUnlocked`. Es lo que más valor percibe el barbero; recomiendo hacerlo pronto.
+- **N-2. El resultado del sello no está en el historial de la cita.** Agregar eventos `STAMP_GRANTED` y `STAMP_DENIED` (con el motivo) a `appointment_events`, para que el historial cuente la historia completa sin ir a la auditoría.
+- **N-3. Copy.**
+  - Unificar "Dar sello" (botón) y "Sello registrado" (toast) con el vocabulario de la caja ("Sellar", "Sello agregado"), si la caja usa otro.
+  - Cambiar "Sin sello" a "Sello pendiente" cuando el motivo se puede reintentar ese mismo día (ver B-1).
+- **N-4. Falta una prueba de `hasAppointmentStampToday`.** Debe cubrir hoy sí, ayer no, otro cliente no, y el módulo apagado.
+- **N-5. Programa elegido que luego se archiva o desactiva.** Hoy el sello queda DENIED (PROGRAM_INACTIVE). En la configuración de Barbería conviene mostrar el aviso "El programa elegido ya no está activo".

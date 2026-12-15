@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Input, Label } from "@/components/ui/input";
+import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import type { ActionResult } from "@/server/lib/errors";
 import { cn } from "@/lib/utils";
@@ -103,8 +104,23 @@ function timeLabel(iso: string, timeZone: string) {
 }
 
 /** Buscador de clientes del negocio o cliente sin registro (nombre + teléfono). Escribe profileId o guestName/guestPhone. */
-export function CustomerPicker({ searchCustomers, optional = false }: { searchCustomers: SearchCustomers | null; optional?: boolean }) {
-  const [guest, setGuest] = React.useState(searchCustomers === null);
+export function CustomerPicker({
+  searchCustomers,
+  optional = false,
+  registeredOnly = false,
+  linkSubmit,
+}: {
+  searchCustomers: SearchCustomers | null;
+  optional?: boolean;
+  /** Solo clientes registrados, sin la opción de invitado (vincular una visita, INC-14). */
+  registeredOnly?: boolean;
+  /**
+   * Vincular una visita (INC-14, N-1 del PO): aviso visible justo encima del botón, que lleva el nombre elegido
+   * ("{nombre}" en `label`). Sin cliente elegido el botón queda deshabilitado.
+   */
+  linkSubmit?: { label: string; warning: string; pickFirst: string };
+}) {
+  const [guest, setGuest] = React.useState(searchCustomers === null && !registeredOnly);
   const [q, setQ] = React.useState("");
   const [found, setFound] = React.useState<{ q: string; hits: CustomerHit[] } | null>(null);
   const [picked, setPicked] = React.useState<CustomerHit | null>(null);
@@ -130,7 +146,7 @@ export function CustomerPicker({ searchCustomers, optional = false }: { searchCu
   return (
     <fieldset className="grid gap-3">
       <legend className="mb-2 text-sm font-medium">{a.step.customer}</legend>
-      {searchCustomers ? (
+      {searchCustomers && !registeredOnly ? (
         <div className="flex gap-2" role="group">
           <Button type="button" size="sm" variant={guest ? "outline" : "default"} onClick={() => setGuest(false)} aria-pressed={!guest}>
             {a.registeredToggle}
@@ -168,7 +184,7 @@ export function CustomerPicker({ searchCustomers, optional = false }: { searchCu
               <ul className="divide-y rounded-md border">
                 {hits.map((h) => (
                   <li key={h.id}>
-                    <button type="button" className="w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => setPicked(h)}>
+                    <button type="button" className="min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => setPicked(h)}>
                       <span className="font-medium">{h.displayName}</span>
                       <span className="block truncate text-muted-foreground">
                         {h.phone ? `${h.phone} · ` : ""}
@@ -187,6 +203,16 @@ export function CustomerPicker({ searchCustomers, optional = false }: { searchCu
       )}
       <FieldError name="guestName" />
       <FieldError name="profileId" />
+      {linkSubmit ? (
+        <>
+          <Alert tone="warning">{linkSubmit.warning}</Alert>
+          <div>
+            <SubmitButton className="min-h-11" disabled={!picked}>
+              {picked ? linkSubmit.label.replace("{nombre}", picked.displayName) : linkSubmit.pickFirst}
+            </SubmitButton>
+          </div>
+        </>
+      ) : null}
     </fieldset>
   );
 }

@@ -14,6 +14,7 @@ import { AppError } from "@/server/lib/errors";
 import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { getAgendaDay, getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
 import { agendaHref, readProfessionalFilter } from "@/server/modules/barbershop/agenda-week";
+import { agendaFilterParam, wantsAllProfessionals } from "@/server/modules/barbershop/links";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
@@ -40,13 +41,15 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   const b = await requireBusiness(slug);
   const fecha = typeof sp.fecha === "string" && parseLocalDate(sp.fecha) ? sp.fecha : undefined;
   const requested = readProfessionalFilter(sp.barbero);
+  // INC-14: `barbero=todos` pide "Todos" a quien abre por defecto en "Mis citas" (EMPLOYEE con barbero vinculado).
+  const explicitAll = wantsAllProfessionals(sp.barbero);
   const canManage = can(b.actor, "appointment:manage", b.businessId);
   const base = `/panel/${slug}/agenda`;
 
   if (sp.vista === "semana") {
-    const week = await getAgendaWeek(b.actor, b.businessId, { date: fecha, professionalIds: requested }).catch(asNotFound);
-    const barberos = week.selectedIds;
-    const one = barberos.length === 1 ? barberos[0] : undefined;
+    const week = await getAgendaWeek(b.actor, b.businessId, { date: fecha, professionalIds: requested, explicitAll }).catch(asNotFound);
+    const barberos = agendaFilterParam(week.selectedIds, week.defaultMine);
+    const one = week.selectedIds.length === 1 ? week.selectedIds[0] : undefined;
     const selectedDate = fecha ?? week.today;
     return (
       <div className="grid gap-6">
@@ -59,7 +62,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
         <Card>
           <CardContent className="grid gap-4 pt-6">
             <AgendaViewSwitch base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
-            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={barberos} />
+            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} />
           </CardContent>
         </Card>
         {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} />}
@@ -67,9 +70,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
     );
   }
 
-  const day = await getAgendaDay(b.actor, b.businessId, { date: fecha, professionalIds: requested }).catch(asNotFound);
-  const barberos = day.selectedIds;
-  const one = barberos.length === 1 ? barberos[0] : undefined;
+  const day = await getAgendaDay(b.actor, b.businessId, { date: fecha, professionalIds: requested, explicitAll }).catch(asNotFound);
+  const barberos = agendaFilterParam(day.selectedIds, day.defaultMine);
+  const one = day.selectedIds.length === 1 ? day.selectedIds[0] : undefined;
   const canStamp = can(b.actor, "stamp:create", b.businessId);
   const currency = day.currency;
 
@@ -109,7 +112,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </Link>
             </Button>
           </div>
-          <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={barberos} />
+          <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} />
         </CardContent>
       </Card>
 

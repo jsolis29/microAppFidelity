@@ -94,6 +94,7 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-10 Compositor de mensajes, variables y vista previa (borradores de campaña) | ✅ Aprobado por el PO |
 | INC-11 Envío manual asistido (wa.me): preparar, abrir, "Lo envié", saltar, deshacer, límite de frecuencia real y deduplicación | ✅ Implementado (rama `feature/envio-whatsapp`, sin commit, en revisión del PO) |
 | INC-13 Recordatorio de cita por wa.me (CIT-18): texto fijo de servicio, sin consentimiento de marketing, bloquea "no contactar", evento `REMINDER_OPENED` | ✅ Implementado (rama `feature/recordatorio-cita`, sin commit, en revisión del PO) |
+| INC-14 "Mis citas" (barbero ↔ membresía, EMPLOYEE abre en lo suyo) y vincular una visita sin registro a un cliente (30 días, sin sello automático) | ✅ Implementado (rama `feature/mis-citas`, sin commit, en revisión del PO; migración `20261226000000_professional_membership`) |
 | INC-08 (promociones) | ✅ Aprobado; INC-12 en adelante pendiente |
 
 > **Pendiente: revisión legal del texto de consentimiento (Ley 8968).** El texto de la casilla de WhatsApp

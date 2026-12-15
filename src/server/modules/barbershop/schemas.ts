@@ -20,6 +20,17 @@ export const professionalSchema = z.object({
   sortOrder: sortOrderSchema,
 });
 
+/**
+ * Editar un barbero (INC-14): además del nombre y el orden, el vínculo opcional a una membresía del equipo.
+ * Ausente = no se toca; "" = quitar el vínculo; UUID = vincular.
+ */
+export const professionalUpdateSchema = professionalSchema.extend({
+  membershipId: z
+    .union([uuidSchema, z.literal("")], { error: "Miembro inválido." })
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === "" ? null : v.toLowerCase())),
+});
+
 export const catalogServiceSchema = z.object({
   name: nameSchema,
   description: optionalText(300, "Máximo 300 caracteres."),
@@ -247,12 +258,20 @@ export const agendaDaySchema = z.object({
   /** Un solo barbero (enlaces anteriores a INC-12); se suma a `professionalIds`. */
   professionalId: optionalUuid,
   professionalIds: professionalIdsSchema,
+  /** "Todos" pedido explícitamente (INC-14): evita abrir en "Mis citas" a un barbero vinculado. */
+  explicitAll: checkbox,
 });
 
 /** Vista semanal (INC-12): cualquier fecha de la semana (por defecto hoy) y barberos opcionales. */
 export const agendaWeekSchema = z.object({
   date: localDateSchema.optional(),
   professionalIds: professionalIdsSchema,
+  explicitAll: checkbox,
+});
+
+/** Vincular una visita sin perfil a un cliente registrado del negocio (INC-14, CIT-17). */
+export const linkCustomerSchema = z.object({
+  profileId: z.string({ error: "Elige un cliente." }).uuid("Elige un cliente.").transform((v) => v.toLowerCase()),
 });
 
 const optionalLocalDate = z

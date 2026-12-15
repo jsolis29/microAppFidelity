@@ -456,10 +456,13 @@ model BusinessMembership {
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   revokedAt  DateTime?        @map("revoked_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professionals Professional[]
 
   @@unique([businessId, userId])
+  /// Destino de FK compuestas (INC-14: professionals.membership_id).
+  @@unique([id, businessId])
   @@index([userId])
   @@map("business_memberships")
 }
@@ -722,16 +725,22 @@ model WalletSyncEvent {
 // ─────────────────────────── Barbería (citas) ───────────────────────────
 
 /// Profesional que atiende (barbero). No es un usuario del sistema. Se desactiva, no se borra.
+/// INC-14 (CIT-16): vínculo opcional a una membresía del MISMO negocio (FK compuesta) para "Mis citas".
 model Professional {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  businessId String   @map("business_id") @db.Uuid
-  name       String
-  active     Boolean  @default(true)
-  sortOrder  Int      @default(0) @map("sort_order")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String   @id @default(uuid(7)) @db.Uuid
+  businessId   String   @map("business_id") @db.Uuid
+  name         String
+  /// Membresía vinculada (como mucho un barbero por membresía: índice único parcial en SQL). Se anula sola al
+  /// revocar la membresía (trigger) o al borrarla (FK `ON DELETE SET NULL ("membership_id")`, escrita a mano).
+  membershipId String?  @map("membership_id") @db.Uuid
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business     Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// onDelete real en SQL: SET NULL solo de membership_id (Prisma no lo expresa en FK compuestas).
+  membership   BusinessMembership?    @relation(fields: [membershipId, businessId], references: [id, businessId], onDelete: NoAction)
   schedules    ProfessionalSchedule[]
   timeOff      ProfessionalTimeOff[]
   appointments Appointment[]

@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
 import { t } from "@/i18n";
 import { agendaHref, type AgendaView } from "@/server/modules/barbershop/agenda-week";
+import { agendaFilterParam, ALL_PROFESSIONALS_TOKEN, isMyAppointmentsFilter } from "@/server/modules/barbershop/links";
 
 const a = t.agenda;
 
@@ -33,6 +34,8 @@ export function AgendaViewSwitch({ base, vista, fecha, barberos }: { base: strin
 /**
  * Filtro por fecha y por varios barberos (formulario GET: la URL queda compartible, sin JS).
  * Cada barbero marcado va como `barbero=<id>` repetido. "Todos" quita el filtro y conserva vista y fecha.
+ * INC-14: "Mis citas" (solo si el usuario tiene un barbero vinculado) filtra por su barbero. Para quien abre por
+ * defecto en "Mis citas", "Todos" y el formulario sin marcas llevan `barbero=todos`.
  */
 export function AgendaFilter({
   base,
@@ -40,20 +43,32 @@ export function AgendaFilter({
   fecha,
   options,
   selectedIds,
+  myProfessionalId = null,
+  defaultMine = false,
 }: {
   base: string;
   vista: AgendaView;
   fecha: string;
   options: { id: string; name: string; active: boolean }[];
   selectedIds: string[];
+  myProfessionalId?: string | null;
+  defaultMine?: boolean;
 }) {
   const selected = new Set(selectedIds);
-  const summary = selectedIds.length
-    ? a.filterShowing.replace("{n}", String(selectedIds.length)).replace("{total}", String(options.length))
-    : a.filterAll;
+  const mine = isMyAppointmentsFilter(selectedIds, myProfessionalId);
+  const summary = mine
+    ? a.filterMine
+    : selectedIds.length
+      ? a.filterShowing.replace("{n}", String(selectedIds.length)).replace("{total}", String(options.length))
+      : a.filterAll;
+  const chip = (current: boolean) =>
+    `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
+      current ? "border-primary bg-ink-soft text-primary" : "bg-surface hover:bg-muted"
+    }`;
   return (
     <form method="get" action={base} className="grid gap-3">
       {vista === "semana" ? <input type="hidden" name="vista" value="semana" /> : null}
+      {defaultMine ? <input type="hidden" name="barbero" value={ALL_PROFESSIONALS_TOKEN} /> : null}
       <div className="grid gap-1.5 sm:max-w-xs">
         <Label htmlFor="agenda-fecha">{t.barbershop.date}</Label>
         <Input id="agenda-fecha" type="date" name="fecha" defaultValue={fecha} className="min-h-11" />
@@ -64,12 +79,15 @@ export function AgendaFilter({
             {a.professionalsFilter} <span className="font-normal text-muted-foreground">· {summary}</span>
           </legend>
           <div className="flex flex-wrap gap-2">
+            {myProfessionalId ? (
+              <Link href={agendaHref(base, { vista, fecha, barberos: [myProfessionalId] })} aria-current={mine ? "true" : undefined} className={chip(mine)}>
+                {a.myAppointments}
+              </Link>
+            ) : null}
             <Link
-              href={agendaHref(base, { vista, fecha })}
+              href={agendaHref(base, { vista, fecha, barberos: agendaFilterParam([], defaultMine) })}
               aria-current={selectedIds.length === 0 ? "true" : undefined}
-              className={`inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
-                selectedIds.length === 0 ? "border-primary bg-ink-soft text-primary" : "bg-surface hover:bg-muted"
-              }`}
+              className={chip(selectedIds.length === 0)}
             >
               {a.allShort}
             </Link>

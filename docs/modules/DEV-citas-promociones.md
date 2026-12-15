@@ -1134,3 +1134,64 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   inactivos mostrados no se marca nada (prueba de integración que falla sin la corrección). N-1 un día "Nadie atiende" con citas no
   canceladas muestra la insignia de aviso "Nadie atiende · revisa {n} citas". N-2 la rejilla de 7 columnas empieza en `lg`.
   N-3 `aria-current="date"` va en el enlace del día y su `aria-label` incluye "Hoy". N-4 (prueba manual en un celular) pendiente.
+
+### Notas de INC-14 ("Mis citas" y vincular una visita sin registro a un cliente; CIT-16, CIT-17)
+
+**Parte A: CIT-16 "Mis citas"**
+- **Modelo**: `professionals.membership_id` (anulable) con **FK compuesta** `(membership_id, business_id)` →
+  `business_memberships(id, business_id)` (nuevo `@@unique([id, businessId])`): la BD impide apuntar a la membresía de otro negocio.
+  Se vincula la **membresía** y no el `userId`: es lo que es "del mismo negocio" y lo que se revoca. Como mucho un barbero por
+  membresía (= por usuario y negocio): índice único parcial `professionals_membership_unique`. Migración
+  `20261226000000_professional_membership`, aditiva (columna anulable, índices, FK y trigger; nadie queda vinculado). La RLS de
+  ambas tablas ya estaba forzada.
+- **Revocar rompe el vínculo** (caso borde del PO: el barbero sigue existiendo): trigger `business_memberships_unlink_professional`
+  (status deja de ser ACTIVE, por cualquier camino) y FK `ON DELETE SET NULL ("membership_id")` (PG15+) si se borra la membresía,
+  p. ej. al borrar el usuario. Prisma declara `NoAction` porque no expresa SET NULL de una sola columna en una FK compuesta (nota
+  de §2.2). `revokeMember` anota `unlinkedProfessionalId` en la auditoría. Reactivar la membresía **no** restaura el vínculo.
+- **Editar el barbero** (`updateProfessional`, `schedule:manage` = OWNER/MANAGER/super admin): select "Usuario del equipo" con los
+  miembros activos ("Sin vincular" = quitar). Campo ausente = no se toca. Valida membresía activa del negocio bloqueándola
+  `FOR SHARE` (una revocación concurrente espera y su trigger limpia después); otro negocio → NOT_FOUND; ya usada → CONFLICT.
+  Auditoría `professional.linked` / `professional.unlinked` con ids (sin nombres ni correos).
+- **Agenda** (día y semana): atajo "Mis citas" en el filtro de INC-12 para quien tiene un barbero **activo** vinculado.
+  **Decisión: un EMPLOYEE vinculado abre en "Mis citas" por defecto; OWNER y MANAGER abren en "Todos"** (organizan el negocio),
+  con el atajo a un toque. Es un filtro, no un permiso: "Todos" o cualquier barbero siguen disponibles. Para no reabrir en
+  "Mis citas", "Todos" lleva `barbero=todos` (y el formulario sin casillas también, con un campo oculto); la navegación lo
+  conserva. **Persistencia: solo la URL** (sin cookie ni preferencia): el valor por defecto ya cubre al barbero, y en el equipo
+  compartido de recepción (sin vínculo) se sigue viendo a todos. Reglas puras en `barbershop/links.ts`.
+- **Inicio del panel**: botón "Mis citas de hoy (n)" en la tarjeta "Hoy en la agenda" (una consulta `count` extra) que abre la agenda
+  filtrada.
+
+**Parte B: CIT-17 vincular una visita a un cliente**
+- **Dónde**: detalle de la cita, tarjeta "Vincular a un cliente" con el buscador existente (`searchAgendaCustomers`: nombre,
+  teléfono o correo; solo del negocio; sin anonimizados), en modo "solo registrados". Elegir + "Vincular visita" (dos pasos
+  deliberados). Permisos: `appointment:manage` + `customer:read` (EMPLOYEE, MANAGER, OWNER; no el super admin).
+- **Elegible** (`linkCustomerProblem`, pura): COMPLETED, sin asistencia anulada, sin perfil (invitado o llegada sin cita) y con
+  inicio hace **como mucho 30 días** (borde incluido; aprobado por el PO). Vincular **sí cambia** los segmentos e indicadores del
+  día de la visita, aunque sea de un mes ya cerrado (pasa de anónima a cliente; el total no cambia): la ventana solo acota cuánto
+  hacia atrás. Fuera de ventana el detalle lo explica.
+- **Servicio** `linkAppointmentCustomer`: cita bloqueada `FOR UPDATE`; perfil anonimizado o de otro negocio → NOT_FOUND; cita de
+  otro negocio → NOT_FOUND; mismo cliente dos veces = sin cambios; otro cliente → PRECONDITION_FAILED.
+- **Datos del invitado: se borran** (`guest_name`, `guest_phone` → NULL). Minimización: la identidad está en el perfil y el
+  teléfono era operativo. Además lo exige el CHECK de identidad única de la cita. No se puede deshacer (la UI lo avisa).
+- **Historial**: `UPDATED` con `{ customerChanged: true, notesChanged: false, linked: true }` (se muestra "Vinculada a un cliente").
+  Se reusa `UPDATED` a propósito: la regla de INC-13 (`lastReminderState`) marca un recordatorio abierto antes como
+  `CUSTOMER_CHANGED`, que es correcto (el destinatario cambió). Probado. Auditoría `appointment.customer_linked` con
+  `{ profileId, isWalkIn, guestPhoneCleared }` (N-2: solo ids; sin nombres, teléfonos ni correos).
+- **Visitas**: `customer_visits` y `customer_visit_days` leen el perfil de la cita, así que la visita pasa a contar en la ficha,
+  en los segmentos y en los indicadores (`customerDays` +1, `anonymous` −1, total igual). Probado.
+- **Sellos: vincular nunca sella**, tampoco en AUTO. El estado `NOT_APPLICABLE/GUEST` del invitado vuelve a `NONE`. Si la visita es
+  **de hoy** (día local del negocio) y el modo no es OFF, el detalle ofrece el "Dar sello" existente (`stampAppointment` →
+  `addStampTx` con la clave `appt_<id>`: como mucho un sello, idempotente, límite diario y wallets como siempre). Si es de otro día,
+  sin sello y la UI lo explica antes y después de vincular (regla B-1 de INC-05).
+- **"Decisión 1" (README: el sello del invitado cuando se registra)**: **aprobada por el PO en la revisión de INC-14 y cerrada**: **el sello de la visita del invitado se da solo
+  si se vincula el mismo día de la visita, y con un toque explícito ("Dar sello")**; después de ese día no hay sello automático
+  ni ofrecido. Si el negocio quiere compensarlo, el OWNER/MANAGER usa el ajuste manual de sellos (auditado).
+- **Revisión PO** (aprobado sin bloqueantes; 30 días, "Todos" para OWNER/MANAGER, sin deshacer el vínculo y sin restaurarlo al
+  reactivar la membresía: aprobados). N-1: el aviso "No se puede deshacer" es un `Alert` de advertencia justo encima del botón, que
+  dice "Vincular visita a {nombre}" (deshabilitado hasta elegir) y menciona editar las notas si tienen datos del invitado (N-3).
+  N-2: `profileId` en la auditoría. N-5: corregidos el comentario de la ventana y esta nota. N-4 (lista de visitas sin cliente)
+  queda para P2.
+- **Pruebas**: `tests/unit/barbershop-links.test.ts` (filtro por defecto, `todos`, ventana, elegibilidad, estado del sello) y
+  `tests/integration/barbershop-links.test.ts` (FK compuesta, único, revocar y borrar la membresía, permisos, "Mis citas" en día y
+  semana, inicio del panel, vincular: datos del invitado, ningún sello, "Dar sello" idempotente, otro día sin sello, AUTO, ventana,
+  anulada, anonimizado, otro negocio, auditoría sin datos personales, visitas, segmentos, indicadores y el recordatorio de INC-13).

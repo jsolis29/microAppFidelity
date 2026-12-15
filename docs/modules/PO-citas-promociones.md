@@ -1184,3 +1184,60 @@ Fecha: 2026-12-15 · Rama `feature/agenda-semanal` (sin commit) · Revisado con 
 - **N-2. Rejilla de 7 columnas desde `md` (768 px).** En una tableta vertical cada columna queda en unos 95 px y las tarjetas se parten en muchas líneas. Sugerencia: pasar la rejilla a `lg` y dejar la lista vertical hasta entonces. Validarlo en un navegador antes del merge si es posible.
 - **N-3. Accesibilidad de la cabecera del día.** El `aria-label` del enlace ("Ver el día: lunes 14 de diciembre, 2 citas") reemplaza el texto visible y deja fuera la insignia "Hoy"; y `aria-current="date"` está en el `<li>`, no en el enlace. Agregar "Hoy" al `aria-label` cuando corresponda o mover `aria-current` al enlace.
 - **N-4. Navegador.** Como en INC-03, nadie abrió la vista en un celular real. Antes de dar por cerrada CIT-05 P1, una prueba manual de 5 minutos: celular de 360 px, semana con 8 barberos en el filtro y un día con 10 citas.
+
+---
+
+## Revisión PO de INC-14 "Mis citas" (CIT-16) y vincular una visita sin registro a un cliente (CIT-17)
+
+Fecha: 2026-12-15 · Rama `feature/mis-citas` (sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`links.ts`, la migración `20261226000000_professional_membership`, `tests/unit/barbershop-links.test.ts`, `tests/integration/barbershop-links.test.ts`), contra 1.1 y el modelo de datos (`Barber.userId?`), CIT-16, CIT-17, CIT-RN-17, el caso borde "barbero vinculado a un usuario revocado", D1, D2, el B-1 de INC-05 (un sello por cita y solo el día local de la cita) y mis revisiones de INC-12 e INC-13. No ejecuté las pruebas ni abrí la página en un navegador: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES. No hay bloqueos.** El vínculo está bien resuelto en la BD (FK compuesta al mismo negocio, único parcial, trigger al revocar y `SET NULL` al borrar), "Mis citas" es solo un filtro, y vincular una visita nunca da un sello: el único camino al sello sigue siendo "Dar sello" con la clave `appt_<id>`, el día local de la visita. La decisión 1 queda cerrada (ver fallo 1).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| D2 y modelo: barbero como recurso con vínculo opcional | ✔ Cumple | `professionals.membership_id` anulable en lugar de `userId?`. **Desviación aprobada:** la membresía es lo que pertenece al negocio y lo que se revoca; el usuario es global. Actualizo la lectura de 1.1 y del modelo: "`userId?`" = "membresía del mismo negocio". |
+| Sin vínculo entre negocios | ✔ Cumple | FK compuesta `(membership_id, business_id)` → `business_memberships(id, business_id)`; RLS forzada en ambas tablas; el servicio responde NOT_FOUND para la membresía de otro negocio. Probado también saltándose el servicio (la BD lo rechaza). |
+| Como mucho un barbero por persona y negocio | ✔ Cumple | Índice único parcial `professionals_membership_unique` y CONFLICT en el servicio, con mensaje en el campo. |
+| Revocar rompe el vínculo (caso borde de 1.6) | ✔ Cumple | Trigger `AFTER UPDATE OF status` (cualquier camino: equipo, plataforma o SQL) y `ON DELETE SET NULL ("membership_id")` al borrar la membresía o el usuario. El barbero sigue existiendo. `FOR SHARE` al vincular evita la carrera con una revocación. Auditoría `staff.revoked` con `unlinkedProfessionalId`. Probado. |
+| Solo se vincula a una membresía activa | ✔ Cumple | `professionalLinkProblem` → INACTIVE; el selector lista solo miembros activos y solo a quien tiene `schedule:manage`. |
+| "Mis citas" es un filtro, no un permiso | ✔ Cumple | `myAgendaFilterTx` solo cambia los barberos pedidos; "Todos" (`barbero=todos`) y cualquier barbero siguen disponibles; los permisos (`appointment:read`) no cambian. Probado en día y semana. El texto de ayuda lo dice ("No cambia sus permisos"). |
+| Persistencia del filtro | ✔ Cumple | Solo la URL, como fallé en INC-12 (pregunta 2). El valor por defecto cubre al barbero; el equipo compartido de recepción sin vínculo sigue viendo a todos. |
+| Barbero inactivo | ✔ Cumple | Sin atajo ni apertura por defecto (coherente con el B-1 de INC-12). |
+| "Mis citas de hoy" en el inicio | ✔ Cumple | Botón con el conteo (sin canceladas, CIT-RN-25) que abre la agenda filtrada. Probado. |
+| CIT-17: vincular una visita sin registro | ✔ Cumple | Solo COMPLETED, sin asistencia anulada, sin perfil y dentro de 30 días; cita bloqueada `FOR UPDATE`; perfil anonimizado u otro negocio → NOT_FOUND; doble toque al mismo cliente = sin cambios; otro cliente → PRECONDITION_FAILED. Permisos `appointment:manage` + `customer:read` (la recepción, como pide CIT-17). |
+| Vincular nunca sella | ✔ Cumple | Ni en OFFER ni en AUTO. GUEST → NONE, y "Dar sello" aparece solo si es el día local de la visita y el modo no es OFF (`canOfferStamp` con `isStampDay`). Otro día: ni se ofrece ni se acepta (PRECONDITION_FAILED). Probado. |
+| "Dar sello" el mismo día: como mucho un sello | ✔ Cumple | Mismo `stampAppointment` → `addStampTx` con la clave `appt_<id>`: idempotente, límite diario, libro mayor y outbox de wallets en la misma transacción, como en INC-05. |
+| Minimización de datos del invitado | ✔ Cumple | `guest_name` y `guest_phone` → NULL al vincular. Los eventos y la auditoría de la cita no guardaban esos datos (revisé `recordEvent` y `audit` del módulo). Ver N-3 sobre las notas. |
+| La UI avisa que no se puede deshacer | ⚠ Cumple a medias | El aviso existe ("… No se puede deshacer."), pero es texto gris pequeño bajo el buscador. Ver N-1. |
+| La visita cuenta en ficha, segmentos e indicadores | ✔ Cumple | `customer_visits` y `customer_visit_days` leen el perfil de la cita: `customerDays` +1, `anonymous` −1, total igual. Probado. |
+| Historial de la cita | ✔ Cumple | `UPDATED` con `linked: true` → "Vinculada a un cliente". Reusar `UPDATED` es correcto: el recordatorio abierto antes (INC-13) pasa a CUSTOMER_CHANGED. Probado. |
+| Auditoría sin datos personales | ✔ Cumple | `professional.linked/unlinked` con ids; `appointment.customer_linked` con `{ isWalkIn, guestPhoneCleared }`. Etiquetas en `audit-table.tsx`. Probado. Ver N-2. |
+| Celular primero y 44 px | ✔ Cumple | Chip "Mis citas" `min-h-11`, resultados del buscador pasan a `min-h-11` (mejora), "Vincular visita" `min-h-11`, botones del inicio `min-h-11` en el celular (`sm:min-h-8` en escritorio). |
+| Copy en "tú" | ✔ Cumple | "vincúlalo", "anotaste", "puedes darlo ahora", "Viendo solo tus citas". Sin voseo. |
+| Pruebas | ✔ Cumple | Unitarias de las reglas puras y de integración de BD, permisos, aislamiento, sellos, ventana, métricas y recordatorio. No las ejecuté: el DEV debe adjuntar el resultado de `npm test`, `lint` y `typecheck` en el PR. |
+
+**Fallos sobre las preguntas del desarrollador**
+1. **Decisión 1 (el sello del invitado cuando se registra): ✔ Aprobada como la propone el DEV, y queda cerrada.** Regla final:
+   - Vincular una visita a un cliente **nunca** da un sello, en ningún modo (tampoco AUTO).
+   - El sello de esa visita se da **solo el mismo día local del negocio en que empezó la visita** y **solo con un toque explícito en "Dar sello"** (clave `appt_<id>`, límite diario y reglas del programa como siempre). Es el B-1 de INC-05 aplicado al invitado: un sello por visita y nunca fuera de su día.
+   - Después de ese día no hay sello automático ni ofrecido. Si el negocio quiere compensar, el OWNER o MANAGER usa el **ajuste manual de sellos** (`stamp:adjust`, con motivo y auditado) desde la ficha del cliente.
+   - Es el flujo de D1 (B): "muéstrale el QR en la silla", se registra, se vincula y se sella antes de que se vaya.
+2. **Ventana de 30 días: ✔ Aprobada.** En una barbería el cliente vuelve cada 3 a 5 semanas, y lo más común es que el invitado se registre en su **segunda** visita: 30 días cubre ese caso; 7 días (mi CIT-RN-17 para el registro tardío) no. No choca con CIT-RN-17, que limita cuándo se **registra** una visita, no cuándo se le asigna el cliente. Corrección de texto (no bloquea): el comentario de `LINK_CUSTOMER_WINDOW_DAYS` y las notas del DEV dicen que "las métricas de meses cerrados no cambian", y no es cierto: vincular el 10 de enero una visita del 20 de diciembre cambia los indicadores y segmentos de diciembre (pasa de anónima a cliente; el total no cambia). Es aceptable, pero el comentario debe decirlo.
+3. **OWNER o MANAGER que también cortan: ✔ abren en "Todos", como está.** Organizan el negocio, y abrir filtrado los haría pensar que "no hay citas". El atajo "Mis citas" está a un toque y "Mis citas de hoy" está en el inicio. Si en el uso real lo piden, se evalúa una preferencia por usuario en P2.
+4. **¿Deshacer el vínculo? ✘ No, como está.** Deshacer exigiría guardar los datos del invitado que justamente borramos por minimización. Un vínculo equivocado se corrige así: anular la asistencia si sigue en su ventana (la visita deja de contar) y, si se dio el sello, el ajuste manual de sellos. Por eso el aviso de "no se puede deshacer" tiene que verse (N-1).
+5. **Reactivar la membresía no restaura el vínculo: ✔ Aceptable y es lo correcto.** Una revocación es un corte deliberado; al volver, el OWNER o MANAGER vuelve a vincular en Barbería (un paso, auditado). Aplica igual a la reactivación por invitación (`auth/service.ts`), que tampoco lo restaura.
+
+**Bloqueantes**
+- Ninguno.
+
+**No bloqueantes**
+- **N-1. El aviso de "no se puede deshacer" debe verse.** Pasar `lk.hint` a un `Alert tone="warning"` (o al menos texto normal, no `text-muted-foreground`) justo encima de "Vincular visita", y que el botón muestre el nombre elegido: "Vincular visita a {nombre}". Es la única defensa contra vincular al cliente equivocado. Recomiendo hacerlo antes del merge (es un cambio de copy y estilo).
+- **N-2. Trazabilidad del vínculo en la auditoría.** Agregar `profileId` (es un id, no un dato personal) a la metadata de `appointment.customer_linked`. Hoy se recupera del registro de la cita, pero la auditoría debe bastar sola para revisar un posible abuso (vincular invitados del día a un perfil amigo para darle sellos). El límite de "solo el mismo día" y el límite diario ya acotan ese abuso.
+- **N-3. Notas libres de la cita.** `notes` no se borra al vincular y puede contener el nombre o el teléfono del invitado escritos a mano. No hay que borrarlas (son operativas), pero conviene que el aviso de N-1 lo mencione: "Si anotaste datos del invitado en las notas, edítalas".
+- **N-4. Encontrar la visita del invitado.** Para vincular, la recepción tiene que ir al día de la visita en la agenda y abrir la cita. Con la ventana de 30 días eso es incómodo. Para P2: una lista "Visitas sin cliente (últimos 30 días)" con buscador por nombre del invitado, o una sugerencia en el detalle cuando el teléfono del invitado coincide con el de un cliente registrado.
+- **N-5. Comentario de la ventana.** Corregir el texto de `LINK_CUSTOMER_WINDOW_DAYS` y de las notas del DEV (fallo 2).
+- **N-6. Navegador.** Como en INC-03 e INC-12: una prueba manual de 5 minutos en un celular de 360 px antes de cerrar CIT-16 y CIT-17 (agenda de un EMPLOYEE vinculado, "Todos" y vuelta; vincular una llegada sin cita de hoy y "Dar sello").
+
+**Seguimiento de documentos**
+- README: marcar la decisión 1 como resuelta (regla del fallo 1) y quitarla de "Pendiente".
+- Este documento: el `userId?` de 1.1 y del modelo de `Barber` se lee como "membresía del mismo negocio" (aprobado arriba).

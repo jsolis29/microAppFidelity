@@ -34,7 +34,8 @@ aprueba antes de darlo por terminado.
 | INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | Aprobado (B-1 a B-3 corregidos; E2E en `tests/e2e/promociones.spec.ts`; falta prueba en teléfonos reales) |
 | INC-12 | P1 | Agenda: vista de semana y filtro de varios barberos (extensión de CIT-05) | Aprobado (B-1 corregido) |
 | INC-13 | P1 | Recordatorio de cita por wa.me (CIT-18; mensaje de servicio, texto fijo) | Aprobado (B-1 y B-2 corregidos) |
-| INC-14+ | P1/P2 | "Mis citas", sello automático, uso de promociones, ocupación, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
+| INC-14 | P1 | "Mis citas" (barbero ↔ membresía, CIT-16) y vincular una visita sin registro a un cliente (CIT-17) | En revisión PO |
+| INC-15+ | P1/P2 | Sello automático, uso de promociones, ocupación, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
 
 ## Decisiones tomadas
 
@@ -132,5 +133,8 @@ reintento con "Dar sello", outbox de wallets en la misma transacción; condicion
 (`customer_visit_days`, citas por `starts_at`), motivo obligatorio al anular, aviso de sello `appt_` y enlace al ajuste manual en la
 anulación, "Última visita" en la zona del negocio; aviso suave en la caja si el cliente ya recibió hoy el sello de una cita.
 
-Pendiente: el sello del invitado cuando se registra (decisión 1); KPIs y segmentos que lean días (INC-06, INC-09); verificación
+Resuelto en INC-14 (revisión PO de INC-14, aprobada): el sello del invitado cuando se registra (decisión 1): solo con "Dar sello"
+si la visita se vincula el mismo día local; después, sin sello (ajuste manual si corresponde).
+
+Pendiente: KPIs y segmentos que lean días (INC-06, INC-09); verificación
 manual en el navegador.

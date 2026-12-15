@@ -68,6 +68,11 @@ export const es = {
     priceHint: "Solo números, sin separador de miles (ej.: 7500).",
     sortOrder: "Orden",
     sortOrderHint: "Los números menores aparecen primero.",
+    // INC-14 (CIT-16): vínculo barbero ↔ miembro del equipo para "Mis citas"
+    linkedMember: "Usuario del equipo",
+    linkedMemberNone: "Sin vincular",
+    linkedMemberHint: "Si este barbero entra al panel, vincúlalo a su usuario: su agenda abrirá en \"Mis citas\". No cambia sus permisos.",
+    linkedTo: "Usuario: {nombre}",
     active: "Activo",
     inactive: "Inactivo",
     activate: "Activar",
@@ -180,6 +185,9 @@ export const es = {
     allShort: "Todos",
     filterShowing: "Viendo {n} de {total} barberos",
     filterAll: "Viendo a todos los barberos",
+    // INC-14 (CIT-16)
+    myAppointments: "Mis citas",
+    filterMine: "Viendo solo tus citas",
     countOne: "1 cita",
     countMany: "{n} citas",
     openDay: "Ver el día",
@@ -285,9 +293,23 @@ export const es = {
     voided: "Asistencia anulada",
     customerPhone: "Teléfono",
     saveSticky: "Guardar",
+    // INC-14 (CIT-17): vincular una visita sin registro a un cliente
+    link: {
+      title: "Vincular a un cliente",
+      description: "¿Este cliente se registró después? Vincula la visita a su perfil para que cuente en su historial.",
+      hint: "No se puede deshacer. Revisa que sea el cliente correcto: se borran el nombre y el teléfono que anotaste para el invitado (los datos quedan en su perfil). Si anotaste datos del invitado en las notas, edítalas.",
+      submit: "Vincular visita a {nombre}",
+      pickFirst: "Elige un cliente para vincular",
+      done: "Visita vinculada al cliente",
+      noStampToday: "No se da sello por vincular. Como la visita es de hoy, puedes darlo ahora con \"Dar sello\".",
+      noStampOtherDay: "Sin sello: el sello de una visita solo se da el mismo día de la visita, y vincular no suma sellos.",
+      noStampOff: "No se da sello: el sello por cita está desactivado en este negocio.",
+      tooOld: "Solo se vinculan visitas de los últimos {n} días.",
+    },
     events: {
       CREATED: "Creada",
       UPDATED: "Editada (notas o cliente)",
+      LINKED: "Vinculada a un cliente",
       RESCHEDULED: "Reprogramada",
       CONFIRMED: "Confirmada",
       CANCELLED: "Cancelada",
@@ -397,6 +419,7 @@ export const es = {
     noNext: "No quedan citas por atender hoy.",
     openAgenda: "Abrir agenda",
     seeStats: "Ver indicadores",
+    myToday: "Mis citas de hoy ({n})",
   },
   visits: {
     title: "Visitas",

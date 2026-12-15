@@ -18,7 +18,7 @@ import { AppError, errors } from "@/server/lib/errors";
 import { parseInput } from "@/server/lib/validation";
 import { appointmentStatsSchema } from "./schemas";
 import { localDayBounds, todayIn } from "./scheduling";
-import { moduleEnabled, assertModuleEnabled } from "./service";
+import { moduleEnabled, assertModuleEnabled, myProfessionalTx } from "./service";
 import { availableMinutes, noShowRate, occupancyRate, recurringInRange, RECURRING_MIN_VISIT_DAYS, statsRangeProblem, MAX_STATS_RANGE_DAYS } from "./stats";
 
 const TOP_SERVICES = 5;
@@ -261,10 +261,22 @@ export async function getAgendaTodaySummary(actor: StaffActor, businessId: strin
         professional: { select: { name: true } },
       },
     });
+    // "Mis citas de hoy" (INC-14): solo si el usuario tiene un barbero activo vinculado. Una consulta más, sin bloquear.
+    const mine = await myProfessionalTx(tx, actor, businessId);
+    const myToday =
+      mine?.active
+        ? {
+            professionalId: mine.id,
+            count: await tx.appointment.count({
+              where: { businessId, professionalId: mine.id, startsAt: { gte: day.start, lt: day.end }, status: { not: "CANCELLED" } },
+            }),
+          }
+        : null;
     return {
       today,
       timezone,
       counts,
+      myToday,
       next: next.map((a) => ({
         id: a.id,
         startsAt: a.startsAt,

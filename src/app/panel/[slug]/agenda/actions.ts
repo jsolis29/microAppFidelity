@@ -12,6 +12,7 @@ import {
   createAppointment,
   findSlots,
   getAppointment,
+  linkAppointmentCustomer,
   markNoShow,
   registerWalkIn,
   rescheduleAppointment,
@@ -78,6 +79,14 @@ export async function updateAppointmentAction(slug: string, appointmentId: strin
   return runAction("update_appointment", async () => {
     const { actor, businessId, ctx } = await scope(slug);
     await updateAppointment(actor, businessId, appointmentId, formToObject(form), ctx);
+  });
+}
+
+/** INC-14 (CIT-17): vincular una visita sin registro a un cliente. Nunca da sello (luego, "Dar sello" si es hoy). */
+export async function linkAppointmentCustomerAction(slug: string, appointmentId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("link_appointment_customer", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await linkAppointmentCustomer(actor, businessId, appointmentId, formToObject(form), ctx);
   });
 }
 

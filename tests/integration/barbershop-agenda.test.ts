@@ -10,6 +10,7 @@ import {
   createAppointment,
   findSlots,
   getAgendaDay,
+  getAgendaWeek,
   rescheduleAppointment,
   searchAgendaCustomers,
   updateAppointment,
@@ -25,6 +26,7 @@ import {
 } from "@/server/modules/barbershop/service";
 import { addTimeOff, getAvailability, replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, utcToZoned, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
+import { weekStartOf } from "@/server/modules/barbershop/agenda-week";
 import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
@@ -394,5 +396,134 @@ describe("Base de datos: CHECKs, EXCLUDE y RLS de appointments", () => {
         }),
       ),
     ).rejects.toThrow();
+  });
+});
+
+describe("Vista semanal y filtro de varios barberos (INC-12)", () => {
+  let t: Setup;
+  let nocturno: { id: string };
+  let monday: string;
+  const ids: Record<string, string> = {};
+  beforeAll(async () => {
+    t = await setup();
+    // Turno de casi 24 h para reservar a las 23:30 y a las 00:00 locales.
+    nocturno = await createProfessional(t.owner, t.business.id, { name: "Nocturno" }, ctx);
+    await replaceWeeklySchedule(t.owner, t.business.id, nocturno.id, { shifts: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "00:00", end: "23:55" })) }, ctx);
+    monday = weekStartOf(day(14)); // semana completa en el futuro y dentro de la ventana de 60 días
+    const sunday = addDaysToDate(monday, 6);
+    const bookAs = async (key: string, professionalId: string, date: string, h: number, m = 0) => {
+      const a = await createAppointment(t.owner, t.business.id, { professionalId, serviceId: t.barba.id, startsAt: at(date, h, m).toISOString(), guestName: `${key} Apellido` }, ctx);
+      ids[key] = a.id;
+      return a;
+    };
+    await bookAs("antes", nocturno.id, addDaysToDate(monday, -1), 23, 30); // domingo anterior: fuera
+    await bookAs("lunes", t.carlos.id, monday, 10);
+    await bookAs("miercoles", t.ana.id, addDaysToDate(monday, 2), 12);
+    await bookAs("domingoTarde", nocturno.id, sunday, 23, 30); // en UTC ya es el lunes siguiente
+    await bookAs("despues", nocturno.id, addDaysToDate(monday, 7), 0); // lunes siguiente 00:00: fuera
+    await cancelAppointment(t.owner, t.business.id, ids.miercoles!, {}, ctx);
+  });
+
+  it("devuelve exactamente las citas de la semana local (lunes 00:00 → lunes siguiente 00:00) agrupadas por día local", async () => {
+    const w = await getAgendaWeek(t.employee, t.business.id, { date: addDaysToDate(monday, 3) });
+    expect(w.weekStart).toBe(monday);
+    expect(w.weekEnd).toBe(addDaysToDate(monday, 6));
+    expect(w.days.map((d) => d.date)).toEqual(Array.from({ length: 7 }, (_, i) => addDaysToDate(monday, i)));
+    expect(w.rangeStart.toISOString()).toBe(at(monday, 0).toISOString());
+    const all = w.days.flatMap((d) => d.appointments.map((a) => a.id));
+    expect(all.sort()).toEqual([ids.lunes, ids.miercoles, ids.domingoTarde].sort());
+    expect(w.days[0]!.appointments.map((a) => a.id)).toEqual([ids.lunes]);
+    expect(w.days[6]!.appointments.map((a) => a.id)).toEqual([ids.domingoTarde]);
+    expect(w.days[0]!.appointments[0]).toMatchObject({ customerFirstName: "lunes", professionalName: "Carlos", serviceName: "Barba", status: "PENDING", isGuest: true });
+    // La cancelada se lista pero no cuenta.
+    expect(w.days[2]!).toMatchObject({ count: 0 });
+    expect(w.days[2]!.appointments.map((a) => a.status)).toEqual(["CANCELLED"]);
+    expect(w.days[0]!.count).toBe(1);
+  });
+
+  it("filtra por varios barberos; un barbero de otro negocio se ignora; solo ajenos = todos", async () => {
+    const w = await getAgendaWeek(t.owner, t.business.id, { date: monday, professionalIds: [t.carlos.id, nocturno.id] });
+    expect(w.selectedIds.sort()).toEqual([t.carlos.id, nocturno.id].sort());
+    expect(w.professionals.map((p) => p.id).sort()).toEqual([t.carlos.id, nocturno.id].sort());
+    expect(w.days.flatMap((d) => d.appointments.map((a) => a.id)).sort()).toEqual([ids.lunes, ids.domingoTarde].sort());
+    expect(w.options.map((p) => p.id)).toEqual(expect.arrayContaining([t.carlos.id, t.ana.id, nocturno.id]));
+
+    const other = await setup();
+    const mixed = await getAgendaWeek(t.owner, t.business.id, { date: monday, professionalIds: [other.carlos.id, t.ana.id] });
+    expect(mixed.selectedIds).toEqual([t.ana.id]);
+    expect(mixed.options.map((p) => p.id)).not.toContain(other.carlos.id);
+    expect(mixed.days.flatMap((d) => d.appointments.map((a) => a.id))).toEqual([ids.miercoles]);
+    const onlyForeign = await getAgendaWeek(t.owner, t.business.id, { date: monday, professionalIds: [other.carlos.id] });
+    expect(onlyForeign.selectedIds).toEqual([]);
+    expect(onlyForeign.days.flatMap((d) => d.appointments)).toHaveLength(3);
+    await expect(getAgendaWeek(t.owner, t.business.id, { professionalIds: ["no-es-uuid"] })).rejects.toMatchObject({ code: "VALIDATION" });
+  });
+
+  it("la vista de día también acepta varios barberos (y el parámetro único de antes)", async () => {
+    const d = await getAgendaDay(t.owner, t.business.id, { date: monday, professionalIds: [t.carlos.id, t.ana.id] });
+    expect(d.selectedIds.sort()).toEqual([t.carlos.id, t.ana.id].sort());
+    expect(d.professionals.map((p) => p.id).sort()).toEqual([t.carlos.id, t.ana.id].sort());
+    expect(d.appointments.map((a) => a.id)).toEqual([ids.lunes]);
+    const single = await getAgendaDay(t.owner, t.business.id, { date: monday, professionalId: nocturno.id });
+    expect(single.professionals.map((p) => p.id)).toEqual([nocturno.id]);
+    expect(single.appointments).toEqual([]);
+    expect(single.options.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("días libres y barberos inactivos: el inactivo aparece solo si tiene citas en la semana", async () => {
+    await addTimeOff(t.owner, t.business.id, t.ana.id, { startDate: addDaysToDate(monday, 4), endDate: addDaysToDate(monday, 4) }, ctx);
+    const w = await getAgendaWeek(t.owner, t.business.id, { date: monday });
+    expect(w.days[4]!.off).toEqual([{ id: t.ana.id, name: "Ana", kind: "TIME_OFF" }]);
+    expect(w.days[4]!.closed).toBe(false);
+
+    await setProfessionalActive(t.owner, t.business.id, nocturno.id, { active: false }, ctx);
+    const libre = await createProfessional(t.owner, t.business.id, { name: "Sin citas" }, ctx);
+    await setProfessionalActive(t.owner, t.business.id, libre.id, { active: false }, ctx);
+    const after = await getAgendaWeek(t.owner, t.business.id, { date: monday });
+    expect(after.options.find((p) => p.id === nocturno.id)).toMatchObject({ active: false });
+    expect(after.options.map((p) => p.id)).not.toContain(libre.id);
+    // La semana siguiente el nocturno solo tiene la de las 00:00 del lunes: sigue apareciendo; la otra semana no.
+    const next = await getAgendaWeek(t.owner, t.business.id, { date: addDaysToDate(monday, 7) });
+    expect(next.options.map((p) => p.id)).toContain(nocturno.id);
+    const later = await getAgendaWeek(t.owner, t.business.id, { date: addDaysToDate(monday, 14) });
+    expect(later.options.map((p) => p.id)).not.toContain(nocturno.id);
+    // Sin turno: un barbero sin horario esa semana figura como "no trabaja" todos los días.
+    const sinHorario = await createProfessional(t.owner, t.business.id, { name: "Sin horario" }, ctx);
+    const only = await getAgendaWeek(t.owner, t.business.id, { date: monday, professionalIds: [sinHorario.id] });
+    expect(only.days.every((d) => d.closed && d.off[0]!.kind === "NO_SHIFT")).toBe(true);
+  });
+
+  it("permisos: el empleado lee; el dueño de otro negocio recibe NOT_FOUND (convención de assertPermission)", async () => {
+    await expect(getAgendaWeek(t.employee, t.business.id, {})).resolves.toBeDefined();
+    const other = await setup();
+    await expect(getAgendaWeek(other.owner, t.business.id, {})).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("Vista semanal: los inactivos no cuentan para \"Libre\" ni \"Nadie atiende\" (INC-12, revisión PO B-1)", () => {
+  it("domingo sin activos con turno: closed aunque un inactivo con turno el domingo tenga cita; el inactivo nunca sale como libre", async () => {
+    const t = await setup();
+    const MON_SAT = [1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "08:00", end: "20:00" }));
+    for (const p of [t.carlos, t.ana]) await replaceWeeklySchedule(t.owner, t.business.id, p.id, { shifts: MON_SAT }, ctx);
+    const inactivo = await createProfessional(t.owner, t.business.id, { name: "Inactivo" }, ctx);
+    await replaceWeeklySchedule(t.owner, t.business.id, inactivo.id, { shifts: [{ weekday: 0, start: "08:00", end: "20:00" }] }, ctx);
+    const monday = weekStartOf(day(14));
+    const sunday = addDaysToDate(monday, 6);
+    const cita = await createAppointment(t.owner, t.business.id, { professionalId: inactivo.id, serviceId: t.corte.id, startsAt: at(sunday, 10).toISOString(), guestName: "Domingo" }, ctx);
+    await setProfessionalActive(t.owner, t.business.id, inactivo.id, { active: false }, ctx);
+
+    const w = await getAgendaWeek(t.owner, t.business.id, { date: monday });
+    expect(w.professionals.find((p) => p.id === inactivo.id)).toMatchObject({ active: false }); // aparece por su cita
+    const dom = w.days[6]!;
+    expect(dom.appointments.map((a) => a.id)).toEqual([cita.id]);
+    expect(dom.closed).toBe(true);
+    expect(dom.off.map((o) => o.id).sort()).toEqual([t.carlos.id, t.ana.id].sort());
+    for (const d of w.days) expect(d.off.map((o) => o.id)).not.toContain(inactivo.id);
+    expect(w.days[0]!).toMatchObject({ closed: false, off: [] });
+
+    // Filtro explícito a solo el inactivo: no se marca "Nadie atiende" ni "Libre"; se ven sus citas.
+    const solo = await getAgendaWeek(t.owner, t.business.id, { date: monday, professionalIds: [inactivo.id] });
+    expect(solo.days.every((d) => !d.closed && d.off.length === 0)).toBe(true);
+    expect(solo.days[6]!.appointments.map((a) => a.id)).toEqual([cita.id]);
   });
 });

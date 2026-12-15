@@ -1140,3 +1140,47 @@ Esto no es asesoría legal: es mi criterio de producto, y lo marco para la revis
 - **N-7. Aperturas repetidas sin límite.** Se acepta: cada una queda en el historial y en la auditoría (`repeat: true`) y la ficha muestra la última. Si el piloto muestra abuso, P1: confirmar al repetir en menos de 12 h.
 
 **Para la revisión legal (D11), además de lo de INC-07 e INC-11:** uso del teléfono para avisos de la cita (finalidad), aviso al invitado agendado por el personal, plazo de conservación de `guest_phone`, y el alcance de "no contactar" frente al retiro del consentimiento de marketing.
+
+---
+
+## Revisión PO de INC-12 "Vista de semana y filtro de varios barberos"
+
+Fecha: 2026-12-15 · Rama `feature/agenda-semanal` (sin commit) · Revisado con `git diff` y los archivos nuevos (`agenda-week.ts`, `week-view.tsx`, `agenda-filter.tsx`, `status-tone.ts`), contra CIT-05, la línea "vista de semana (P1)" de 1.1, CIT-RN-25 y el comportamiento de la vista de día aprobado en INC-03. No ejecuté las pruebas ni abrí la página en un navegador: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, condicionado a 1 corrección bloqueante pequeña (B-1).** La base es correcta: semana de lunes a domingo en la zona del negocio, agrupación por día local con pruebas de bordes (23:30 en UTC−6, 00:30 en UTC+9, cruce de año), una sola consulta por rango, barberos de otro negocio ignorados sin fuga de datos y los enlaces viejos `?barbero=<id>` siguen funcionando.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| Semana con el lunes primero, en la zona del negocio | ✔ Cumple | `weekStartOf`/`localWeekBounds`: [lunes 00:00, lunes siguiente 00:00) locales convertidos a UTC. `fecha` puede ser cualquier día y se normaliza al lunes. Pruebas en Costa Rica, Tokio y cruce de año. |
+| Agrupación por día local | ✔ Cumple | `groupByLocalDay` usa `starts_at` en la zona del negocio; los 7 días aparecen aunque estén vacíos ("Sin citas"). Prueba de integración con cita nocturna. |
+| Conteo por día | ✔ Cumple | Cuenta todo menos CANCELLED (CIT-RN-25, igual que el dashboard). |
+| Días libres y "Nadie atiende" | ⚠ Ver B-1 | `professionalDayOff` es correcto: sin turno → NO_SHIFT; días libres que cubren todos los turnos (también contiguos) → TIME_OFF; un bloqueo parcial no cuenta. Pero el cálculo incluye a los barberos **inactivos**. |
+| Barberos inactivos | ⚠ Ver B-1 | La regla de INC-03 se respeta en el filtro y en la lista: el inactivo aparece solo si tiene citas en el rango, marcado "(inactivo)". Falla solo su efecto sobre "Libre" y "Nadie atiende". |
+| Barbero de otro negocio en la URL | ✔ Cumple | `professionalFilterTx` filtra por `businessId` dentro de `withTenant` (RLS): el id ajeno se descarta, no aparece en las opciones y, si no queda ninguno, se ve a todos. Probado (mixto y solo ajenos). Mejor que antes, cuando un id ajeno dejaba la agenda vacía. |
+| Permisos | ✔ Cumple | `appointment:read`, igual que el día. El EMPLOYEE lee; el dueño de otro negocio recibe NOT_FOUND. Probado. |
+| Vista de día sin regresión | ✔ Cumple | Sin `vista` sigue siendo el día. `?barbero=<id>` único se suma a `professionalIds` (probado). Lo inválido se descarta en la página (`readProfessionalFilter`) y no rompe. Las acciones de las citas siguen solo en el día. |
+| Filtro de varios barberos | ✔ Cumple | Formulario GET con casillas, sin JS, URL compartible, "Todos" quita el filtro y el cambio Día/Semana conserva fecha y barberos. Máximo 20, sin repetir, Zod en el servicio. "Nueva cita", "Llegada sin cita" e "Indicadores" reciben el barbero solo si hay exactamente uno: correcto. |
+| Celular primero | ✔ Cumple | Lista vertical por día en el celular con el nombre largo del día; rejilla de 7 columnas desde `md`. Ver N-2 sobre el ancho de `md`. |
+| Objetivos táctiles de 44 px | ✔ Cumple | `min-h-11`/`size-11` en flechas, "Esta semana"/"Hoy", Día/Semana, chips del filtro, botón "Ver", cabecera de cada día y cada cita. Las flechas del día también pasaron de `sm` a 44 px (mejora). |
+| Estado como texto | ✔ Cumple | Insignia con el texto del estado (`STATUS_TONE` ahora compartido); "Hoy" es insignia más borde, no solo color; canceladas atenuadas y tachadas, además de la insignia "Cancelada". |
+| Copy en "tú" | ✔ Cumple | "Elige como máximo…", "Ver el día", "Nadie atiende", "Libre: …". Sin voseo. |
+| Sin colores ni fuentes nuevas | ✔ Cumple | Solo tokens existentes (`primary`, `ink-soft`, `muted`, tonos de `Badge`). Sin dependencias nuevas ni migración. |
+| Privacidad en la vista compacta | ✔ Cumple | Solo el primer nombre del cliente; un perfil anonimizado sale como "Cliente eliminado"; sin teléfono. |
+
+**Fallos sobre las preguntas del desarrollador**
+1. **¿Mostrar las canceladas en la semana?** ✔ **Sí, como está:** listadas, atenuadas, con la hora tachada y la insignia "Cancelada", y **sin contar**. Es coherente con la vista de día y le dice a la recepción que ese horario se liberó. No agregar un interruptor "ocultar canceladas" por ahora; si en el uso real la lista del celular se llena de canceladas, se reevalúa (P2).
+2. **¿Recordar el último filtro por usuario?** ✘ **No en INC-12: solo la URL.** En la recepción el celular o la tableta suelen ser compartidos, y un filtro recordado y olvidado hace pensar que "no hay citas". La URL ya se puede guardar como favorito o compartir. El caso real (el barbero que solo quiere ver lo suyo) se resuelve con CIT-16 "Mis citas", que usará el `userId` del barbero como filtro por defecto; ahí se decide la persistencia.
+
+**Bloqueantes**
+- **B-1. Los barberos inactivos cuentan para "Libre" y "Nadie atiende".** En `getAgendaWeek`, `schedule` se arma con todos los `professionals` mostrados, incluidos los inactivos que aparecen por tener citas en la semana. Consecuencias: (a) un inactivo que conserva sus turnos cuenta como "atiende", así que un día en que ningún barbero activo trabaja **no** muestra "Nadie atiende"; (b) un inactivo sin turno aparece todos los días en "Libre: …", lo que es ruido y da a entender que sigue en el equipo.
+
+  **Corrección:**
+  - Calcular `off` y `closed` solo con los barberos **activos** mostrados: `const attending = schedule.filter((p) => p.active)`, usar `attending` en el `map` de `off` y `closed: attending.length > 0 && off.length === attending.length`.
+  - Si los mostrados son todos inactivos (filtro explícito a uno inactivo), `closed` queda en `false` y no se lista "Libre": se ven solo sus citas.
+  - Prueba de integración: con un barbero inactivo con turno el domingo y una cita esa semana, y los activos sin turno el domingo, el domingo debe dar `closed: true` y `off` no debe contener al inactivo.
+
+**No bloqueantes**
+- **N-1. "Nadie atiende" junto a citas.** Un día marcado "Nadie atiende" puede tener citas (una llegada sin cita, o de un barbero con un día libre agregado después de agendar). Es información útil, no un error, pero conviene que esas citas no pasen desapercibidas: cuando `closed` y hay citas no canceladas, mostrar "Nadie atiende · revisa {n} citas" o similar. Puede ir en un incremento posterior.
+- **N-2. Rejilla de 7 columnas desde `md` (768 px).** En una tableta vertical cada columna queda en unos 95 px y las tarjetas se parten en muchas líneas. Sugerencia: pasar la rejilla a `lg` y dejar la lista vertical hasta entonces. Validarlo en un navegador antes del merge si es posible.
+- **N-3. Accesibilidad de la cabecera del día.** El `aria-label` del enlace ("Ver el día: lunes 14 de diciembre, 2 citas") reemplaza el texto visible y deja fuera la insignia "Hoy"; y `aria-current="date"` está en el `<li>`, no en el enlace. Agregar "Hoy" al `aria-label` cuando corresponda o mover `aria-current` al enlace.
+- **N-4. Navegador.** Como en INC-03, nadie abrió la vista en un celular real. Antes de dar por cerrada CIT-05 P1, una prueba manual de 5 minutos: celular de 360 px, semana con 8 barberos en el filtro y un día con 10 citas.

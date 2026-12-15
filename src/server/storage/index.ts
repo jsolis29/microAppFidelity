@@ -1,10 +1,8 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { fileTypeFromBuffer } from "file-type";
 import sharp from "sharp";
 import { generateToken } from "@/server/auth/crypto";
-import { env } from "@/server/env";
 import { AppError } from "@/server/lib/errors";
+import { deleteObject, getObject, putObject } from "./objects";
 
 export type ImageKind = "logo" | "icon" | "program";
 
@@ -17,10 +15,6 @@ const SIZES: Record<ImageKind, { width: number; height: number; fit: "inside" | 
   icon: { width: 512, height: 512, fit: "cover" }, // cuadrado: se usa como icono del pase
   program: { width: 1200, height: 630, fit: "inside" },
 };
-
-function root() {
-  return path.resolve(env().STORAGE_DIR);
-}
 
 /**
  * Valida y almacena una imagen:
@@ -52,9 +46,7 @@ export async function storeImage(file: File | Buffer, businessId: string, kind: 
   }
 
   const key = `b/${businessId}/${kind}-${generateToken(12)}.png`;
-  const target = path.join(root(), key);
-  await fs.mkdir(path.dirname(target), { recursive: true });
-  await fs.writeFile(target, output);
+  await putObject(key, output);
   return key;
 }
 
@@ -64,16 +56,12 @@ export function isValidStorageKey(key: string): boolean {
 
 export async function readStoredFile(key: string): Promise<Buffer | null> {
   if (!isValidStorageKey(key)) return null;
-  try {
-    return await fs.readFile(path.join(root(), key));
-  } catch {
-    return null;
-  }
+  return getObject(key);
 }
 
 export async function deleteStoredFile(key: string | null | undefined): Promise<void> {
   if (!key || !isValidStorageKey(key)) return;
-  await fs.rm(path.join(root(), key), { force: true });
+  await deleteObject(key);
 }
 
 export function publicFileUrl(key: string | null | undefined): string | null {

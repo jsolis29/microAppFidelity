@@ -63,7 +63,7 @@ export function ScheduleEditor({ action, initial, readOnly }: { action: FormActi
                       value={r.start}
                       onChange={(e) => update(r.key, { start: e.target.value })}
                       disabled={readOnly}
-                      className="w-28"
+                      className="w-32 px-2"
                     />
                     <span className="text-sm text-muted-foreground">–</span>
                     <Input
@@ -73,7 +73,7 @@ export function ScheduleEditor({ action, initial, readOnly }: { action: FormActi
                       value={r.end}
                       onChange={(e) => update(r.key, { end: e.target.value })}
                       disabled={readOnly}
-                      className="w-28"
+                      className="w-32 px-2"
                     />
                     {!readOnly ? (
                       <Button type="button" variant="ghost" size="sm" onClick={() => remove(r.key)}>

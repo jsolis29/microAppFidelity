@@ -21,7 +21,7 @@ export function PageHeader({
         <h1 className="type-display text-[2.125rem] sm:text-4xl">{title}</h1>
         {description ? <p className="mt-2 max-w-prose text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {actions ? <div className="flex flex-wrap gap-2">{actions}</div> : null}
+      {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
     </div>
   );
 }

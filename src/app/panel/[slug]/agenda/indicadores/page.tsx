@@ -112,7 +112,7 @@ export default async function AgendaStatsPage({ params, searchParams }: PageProp
         </CardContent>
       </Card>
 
-      <StatGrid className="grid-cols-2 lg:grid-cols-4">
+      <StatGrid className="lg:grid-cols-5">
         <StatCard label={k.total} value={formatNumber(c.total)} hint={k.totalHint} icon={<CalendarDays />} />
         <StatCard label={k.pending} value={formatNumber(c.pending)} hint={`${formatNumber(c.confirmed)} ${k.confirmed.toLowerCase()}`} icon={<Clock />} />
         <StatCard

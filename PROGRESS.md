@@ -93,6 +93,7 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-09 Segmentos con conteo de contactables + lista "no contactar" | ✅ Aprobado por el PO |
 | INC-10 Compositor de mensajes, variables y vista previa (borradores de campaña) | ✅ Aprobado por el PO |
 | INC-11 Envío manual asistido (wa.me): preparar, abrir, "Lo envié", saltar, deshacer, límite de frecuencia real y deduplicación | ✅ Implementado (rama `feature/envio-whatsapp`, sin commit, en revisión del PO) |
+| INC-13 Recordatorio de cita por wa.me (CIT-18): texto fijo de servicio, sin consentimiento de marketing, bloquea "no contactar", evento `REMINDER_OPENED` | ✅ Implementado (rama `feature/recordatorio-cita`, sin commit, en revisión del PO) |
 | INC-08 (promociones) | ✅ Aprobado; INC-12 en adelante pendiente |
 
 > **Pendiente: revisión legal del texto de consentimiento (Ley 8968).** El texto de la casilla de WhatsApp

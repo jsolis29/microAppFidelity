@@ -58,6 +58,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "appointment.no_show": "Cliente no asistió",
   "appointment.walk_in": "Llegada sin cita",
   "appointment.attendance_voided": "Asistencia anulada",
+  "appointment.reminder_opened": "Recordatorio de cita abierto (WhatsApp)",
   "appointment.stamp_denied": "Sello por cita no otorgado",
   "consent.granted": "Consentimiento de marketing otorgado",
   "consent.withdrawn": "Consentimiento de marketing retirado",

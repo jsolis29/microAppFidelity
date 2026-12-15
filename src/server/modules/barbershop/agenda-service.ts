@@ -53,7 +53,7 @@ function rethrowSlotTaken(err: unknown): never {
 const STALE = () => new AppError("CONFLICT", "La cita cambió, recarga la agenda.");
 
 /** Historial visible (solo inserción). Se escribe en la misma transacción que el cambio. */
-async function recordEvent(
+export async function recordEvent(
   tx: Tx,
   actor: StaffActor,
   e: { businessId: string; appointmentId: string; type: AppointmentEventType; from?: AppointmentStatus | null; to?: AppointmentStatus | null; data?: Prisma.InputJsonValue },

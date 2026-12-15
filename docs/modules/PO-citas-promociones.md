@@ -1074,3 +1074,69 @@ Fecha: 2026-12-15 · Rama `feature/envio-whatsapp` (cambios sin commit) · Revis
 3. **E2E y prueba en dispositivos reales** (N-3), con `npm test`, `lint`, `typecheck` y el E2E en verde en la CI.
 4. **Aviso al dueño sobre su número.** Una línea en la primera preparación: el envío sale de su WhatsApp, y los envíos masivos a quien no lo espera provocan reportes y bloqueos de WhatsApp. El tope de 100 y la frecuencia ayudan, pero no lo garantizan. Revisar también las políticas de WhatsApp Business sobre mensajes de marketing.
 5. **Piloto** con 1 o 2 barberías y pocas campañas antes de abrirlo a todos, para validar el recorrido en el celular y que los clientes registran la baja (BAJA → panel).
+
+## Revisión PO de INC-13 "Recordatorio de cita por wa.me" (CIT-18)
+
+Fecha: 2026-12-15 · Rama `feature/recordatorio-cita` (cambios sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`barbershop/reminder.ts`, `reminder-service.ts`, migración `20261225000000_appointment_reminder`, `agenda/[appointmentId]/page.tsx` y `reminder-button.tsx`, `agenda/actions.ts`, `es.ts`, `audit-table.tsx`, `tests/unit/barbershop-reminder.test.ts`, `tests/integration/appointment-reminder.test.ts`) contra CIT-18, la fila INC-13 del backlog, N-8, D4, D5, D11, PRO-RN-23 y 29, mis revisiones de INC-07 e INC-11 y las "Notas de INC-13" del DEV. No ejecuté las pruebas ni probé en un navegador o un teléfono: me apoyo en la lectura del código y de las pruebas. Esto no es asesoría legal.
+
+**Veredicto: APROBADO CON CAMBIOS (2 bloqueantes pequeños).** Es lo que pedí: un mensaje de servicio con texto fijo, sin texto libre ni promociones, que no toca consentimiento, campañas ni frecuencia, con revalidación bajo bloqueo, historial y auditoría sin teléfono ni texto, y el mismo patrón de apertura y aviso nocturno que INC-11. Los bloqueantes no son de seguridad: el primero evita que la ficha diga "recordatorio abierto" cuando el cliente recibió una hora que ya no vale (justo lo contrario de reducir ausencias), y el segundo corrige un texto que hoy promete menos de lo que hace la lista "no contactar". Con B-1 y B-2 corregidos y probados (más `npm test`, `lint` y `typecheck` en verde), se puede abrir el PR sin otra revisión del PO.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-18: abrir un recordatorio por wa.me desde la cita | ✔ | Tarjeta "Recordatorio por WhatsApp" en la ficha, con destino, origen del número, vista previa del texto exacto y botón. `openAppointmentReminder` revalida con la cita `FOR UPDATE` y devuelve el enlace de `waMeUrl`. Probado. |
+| Plantilla fija, sin texto libre | ✔ | `es.agenda.reminder.template`; los valores salen de la base y pasan por `cleanValue` (una línea), con reemplazo en una sola pasada ("$&" y "{negocio}" quedan literales, probado). No hay campo de texto en la UI ni en la acción. |
+| Sin contenido promocional ni pie de baja | ✔ (ver N-1) | El texto solo describe la cita. Probado que no lleva el pie de campañas. El nombre del servicio lo escribe el dueño en su catálogo y se copia tal cual (la prueba usa "Corte ¡50% OFF!"): ver N-1. |
+| Trato de "tú" | ✔ | "te recordamos tu cita", "Si no puedes venir, avísanos…", y los textos del panel también ("Revisa el mensaje y envíalo desde ahí"). Sin "Hola cliente" cuando no hay nombre. |
+| Fecha y hora en la zona del negocio | ✔ | `reminderWhen` con `utcToZoned`; probado con una hora que en UTC cae en otro día. |
+| No cuenta como marketing ni para la frecuencia | ✔ | No crea campañas ni destinatarios; `sendsByPhone` sigue vacío para ese número (probado). Tampoco exige el consentimiento de WhatsApp (ver fallo de privacidad 1). |
+| N-8: el teléfono del invitado no entra en segmentos ni campañas | ✔ | El servicio solo lee `guest_phone`; no lo copia a perfiles, consentimientos ni destinatarios. Prueba explícita: el alcance de "Todos" y los contactables no cambian y el número no aparece en perfiles, consentimientos, destinatarios ni historial de envíos. |
+| D4 y D5 | ✔ (no aplica) | El recordatorio no usa `marketingOptIn` ni crea consentimientos, así que no puede "lavar" un legado (D4) ni registrar un consentimiento verbal (D5). |
+| PRO-RN-23: "no contactar" | ✔ / ⚠ (B-2) | Bloquea con explicación, revalidado al abrir (probado). Pero el texto de la lista dice "no se les enviarán **promociones**", y ahora también bloquea recordatorios. |
+| PRO-RN-29: aviso nocturno | ✔ | Mismo diálogo que INC-11 ("Abrir de todos modos" abre dentro del toque, "Esperar", "No volver a avisarme en esta sesión") con clave propia; usa `isQuietHours` con la zona del negocio. No bloquea. |
+| Elegibilidad | ✔ | Solo PENDING o CONFIRMED con inicio futuro; anonimizado, sin teléfono o inválido → bloqueado con motivo; fijo → se permite con aviso. Probado. |
+| Historial y estado "ya se envió" | ⚠ (B-1) | Cada apertura agrega `REMINDER_OPENED` (solo inserción) y la ficha muestra "Recordatorio abierto el … por …". Si después se **reprograma** la cita o se **cambia el cliente**, la ficha sigue mostrando ese recordatorio como si valiera. |
+| Datos personales mínimos | ✔ | Evento `{ source }` y auditoría `{ source, repeat }`, sin teléfono ni texto (probado). Etiqueta en `ACTION_LABELS`. El número completo se ve solo en la ficha de la cita, que ya lo mostraba a quien tiene `appointment:manage`. |
+| Permisos e IDOR | ✔ | `appointment:manage` (OWNER, MANAGER, EMPLOYEE); super admin → FORBIDDEN; otro negocio → NOT_FOUND; módulo apagado → NOT_FOUND. Probado. |
+| UI móvil primero, objetivos de 44 px | ✔ | Botón `lg` (48 px) a todo el ancho en el celular, `touch-action: manipulation`, respaldo `lg`, casilla `size-5` dentro de una etiqueta `min-h-11`, botones del diálogo `lg` apilados en el celular, texto con `whitespace-pre-line break-words`. |
+| Abrir no es enviar | ✔ | "Recordatorio abierto", "Se abrió WhatsApp. Revisa el mensaje y envíalo desde ahí." Ninguna etiqueta afirma que se envió o se leyó. |
+| Pruebas | ✔ unitarias e integración · ✘ dispositivos reales | Cobertura completa de las reglas. Falta la prueba en teléfonos reales (N-3). |
+
+**Privacidad (Ley 8968): ¿son razonables los valores por defecto?**
+
+Esto no es asesoría legal: es mi criterio de producto, y lo marco para la revisión legal (D11).
+
+1. **El recordatorio no exige el consentimiento de marketing.** ✔ **Razonable.** El teléfono se dio para gestionar la cita, y recordarla es esa misma finalidad (no es un tratamiento nuevo ni publicidad). Lo que lo mantiene de este lado de la línea es lo que el DEV hizo: texto fijo sin promociones, sin texto libre, sin pie de baja y sin contar como campaña. Si algún día se agrega texto libre o una "oferta" al recordatorio, deja de ser de servicio y necesita el consentimiento de WhatsApp (PRO-RN-20). **Para D11:** la política de privacidad y el aviso al reservar deben decir que el teléfono se usa para avisos sobre la cita por WhatsApp o llamada.
+2. **El teléfono del invitado se usa solo para el recordatorio de esa misma cita.** ✔ **Razonable**, por la misma finalidad, y siempre que siga sin salir de la cita (N-8, probado). **Para D11:** (a) cuando el personal agenda a un invitado por teléfono o en el mostrador, debería decirle para qué se usa el número (una línea de ayuda en el formulario, P1); (b) definir cuánto tiempo se conserva `guest_phone` después de la cita (hoy no hay plazo).
+3. **"No contactar" bloquea también los recordatorios.** ✔ **Razonable y conservador.** La lista es el registro de oposición del negocio: quien pidió que no le escriban no debería recibir mensajes por esta vía, aunque sean de servicio. El negocio todavía puede llamar o avisar en persona. **Para D11:** confirmar si la oposición a marketing (retirar el consentimiento) debe distinguirse de la oposición a todo contacto. Hoy son dos herramientas distintas y está bien así: retirar el consentimiento no bloquea el recordatorio; "no contactar" sí.
+
+**Fallos sobre las preguntas del desarrollador**
+
+- **(a) ¿Limitar a una ventana (por ejemplo, 48 h antes)?** **No en el MVP.** Mandar el recordatorio justo al agendar también sirve (es una confirmación), y la finalidad es la misma. El bloqueo desde el inicio de la cita es suficiente. Ver N-4 para una ayuda de copy.
+- **(b) ¿"No contactar" bloquea o solo avisa?** **Bloquea** (decisión del DEV, confirmada arriba). Con el texto de la lista corregido (B-2).
+- **(c) ¿Fijos?** **Se permiten con aviso**, igual que `phone.ts` y que INC-07: no se bloquea por tipo hasta verificar los rangos con SUTEL. Si el cliente no tiene WhatsApp, wa.me lo dice y no se envía nada.
+- **(d) ¿Dirección y teléfono del negocio por defecto?** **Sí.** Son datos públicos del negocio, no del cliente, y ayudan a que llegue. Se omiten si están vacíos (probado) y la dirección se corta a 200 caracteres.
+- **(e) ¿Atajo en la lista del día?** **No en este incremento.** La ficha está a un toque y así siempre se ve la vista previa antes de abrir. P1: un ícono en la fila de la cita que lleve a la tarjeta del recordatorio (no que abra WhatsApp directo).
+- **(f) ¿Marcar como desactualizado el recordatorio si la cita se canceló o se reprogramó?** **Sí, para reprogramar y cambio de cliente (B-1).** Para cancelar no hace falta: la tarjeta ya dice que la cita no está activa, y el historial muestra el orden (ver N-5).
+
+**Bloqueantes**
+
+- **B-1. Un recordatorio anterior a una reprogramación o a un cambio de cliente no debe mostrarse como vigente.** Hoy, si se abre el recordatorio para las 10:00 y luego la cita pasa a las 15:00, la ficha dice "Recordatorio abierto el …" y el botón "Enviar recordatorio otra vez", y quien atiende puede pensar que el cliente ya sabe la hora nueva. Es la causa de ausencia que CIT-18 quiere evitar. Corrección:
+  1. En `getAppointmentReminder` (`reminder-service.ts`), además del último `REMINDER_OPENED`, buscar el último evento `RESCHEDULED` o `UPDATED` con `data.customerChanged = true` de la cita. Si es **posterior** al último recordatorio (`createdAt` mayor), devolver `lastOpenedStale: "RESCHEDULED" | "CUSTOMER_CHANGED" | null`.
+  2. En `page.tsx`, si `lastOpenedStale`, mostrar debajo de "Recordatorio abierto el …" un `Alert tone="warning"` con `es.agenda.reminder.stale.RESCHEDULED`: "La cita se reprogramó después de este recordatorio: el cliente tiene la hora anterior. Envía uno nuevo." o `stale.CUSTOMER_CHANGED`: "La cita cambió de cliente después de este recordatorio. Envía uno al cliente actual."
+  3. Con `lastOpenedStale`, `ReminderButton` recibe `opened={false}` (dice "Enviar recordatorio por WhatsApp", no "otra vez").
+  4. Prueba de integración: abrir → reprogramar → la vista previa da `lastOpenedStale: "RESCHEDULED"`; abrir de nuevo → `null`; abrir → cambiar el cliente → `"CUSTOMER_CHANGED"`; cambiar solo las notas no lo marca.
+- **B-2. El texto de "no contactar" debe decir que también bloquea los recordatorios.** Hoy `es.exclusions.description` dice "Números a los que no se les enviarán promociones…". El dueño que agrega un número debe saber que tampoco podrá enviarle recordatorios de citas. Corrección de copy (sin cambio de lógica):
+  - `exclusions.description`: "Números a los que no se les enviarán promociones ni recordatorios de citas por WhatsApp, aunque hayan aceptado. Se mantiene aunque el cliente se registre de nuevo."
+  - Si la prueba de INC-09 compara ese texto, ajustarla.
+
+**No bloqueantes**
+
+- **N-1. Nombre del servicio con texto promocional.** El dueño puede llamar a un servicio "Corte ¡50% OFF!" y eso sale en el recordatorio. No se puede impedir sin moderar el catálogo, y es su texto, no texto libre por mensaje. Se acepta. P1: una ayuda en el formulario de servicios ("Este nombre aparece en los recordatorios: no incluyas promociones").
+- **N-2. Copy de `problems.INVALID_PHONE`.** "Corrígelo en la ficha del cliente" no sirve para un invitado, que no tiene ficha. Usar: "El teléfono no es válido para WhatsApp. Corrígelo en la ficha del cliente o en los datos de la cita."
+- **N-3. Prueba en teléfonos reales.** La técnica "abrir `about:blank` y luego ir a wa.me" sigue sin verificar en iPhone Safari, Android Chrome y la PWA (INC-11 N-3). Hay que probarla antes de lanzar; nada de esto se da por funcionando sin probarlo.
+- **N-4. Ayuda sobre el momento.** Opcional: en la descripción de la tarjeta, "Funciona mejor el día antes de la cita."
+- **N-5. Cita cancelada con recordatorio enviado.** La tarjeta muestra "Solo se envía recordatorio de citas pendientes o confirmadas." y el historial lo ordena. P1 (fuera de CIT-18): un aviso de cancelación por wa.me con texto fijo.
+- **N-6. Texto del backlog.** Corrijo la fila INC-13 en la próxima versión: "reutiliza E.164 y la lista 'no contactar'; **no** exige el consentimiento de marketing". "Reutiliza el consentimiento" se podía leer como que lo exigía.
+- **N-7. Aperturas repetidas sin límite.** Se acepta: cada una queda en el historial y en la auditoría (`repeat: true`) y la ficha muestra la última. Si el piloto muestra abuso, P1: confirmar al repetir en menos de 12 h.
+
+**Para la revisión legal (D11), además de lo de INC-07 e INC-11:** uso del teléfono para avisos de la cita (finalidad), aviso al invitado agendado por el personal, plazo de conservación de `guest_phone`, y el alcance de "no contactar" frente al retiro del consentimiento de marketing.

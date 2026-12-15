@@ -13,10 +13,12 @@ import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { canReschedule } from "@/server/modules/barbershop/appointments";
 import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/agenda-service";
+import { getAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import {
   findSlotsAction,
+  openReminderAction,
   rescheduleAppointmentAction,
   searchAgendaCustomersAction,
   stampAppointmentAction,
@@ -24,6 +26,7 @@ import {
   voidAttendanceAction,
 } from "../actions";
 import { BookingForm, CustomerPicker } from "../booking-form";
+import { ReminderButton } from "./reminder-button";
 
 export const metadata = { title: "Cita" };
 
@@ -41,6 +44,8 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
   if (!can(b.actor, "appointment:manage", b.businessId)) redirect(agendaHref);
   const appt = await getAppointment(b.actor, b.businessId, appointmentId).catch(asNotFound);
   const setup = await getBookingSetup(b.actor, b.businessId);
+  const reminder = await getAppointmentReminder(b.actor, b.businessId, appt.id);
+  const rm = a.reminder;
   const start = utcToZoned(appt.startsAt, appt.timezone);
   const end = utcToZoned(appt.endsAt, appt.timezone);
   const editable = canReschedule(appt.status);
@@ -80,6 +85,40 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
           {appt.notes ? <p className="whitespace-pre-line text-muted-foreground">{appt.notes}</p> : null}
         </CardContent>
       </Card>
+
+      {editable || reminder.lastOpenedAt ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{rm.title}</CardTitle>
+            <CardDescription>{rm.description}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            {reminder.lastOpenedAt ? (
+              <p className="font-medium">
+                {rm.lastOpened.replace("{fecha}", formatDateTime(reminder.lastOpenedAt, appt.timezone))}
+                {reminder.lastOpenedByName ? ` ${rm.lastOpenedBy.replace("{nombre}", reminder.lastOpenedByName)}` : ""}
+              </p>
+            ) : null}
+            {reminder.lastOpenedStale ? <Alert tone="warning">{rm.stale[reminder.lastOpenedStale]}</Alert> : null}
+            {reminder.eligible && reminder.text ? (
+              <>
+                <p className="text-muted-foreground">
+                  {rm.to}: <span className="tabular-nums text-foreground">{reminder.phoneLabel}</span>
+                  {reminder.source ? ` (${rm[`source${reminder.source}`]})` : ""}
+                </p>
+                {reminder.landline ? <Alert tone="warning">{rm.landline}</Alert> : null}
+                <div className="grid gap-1">
+                  <p className="text-xs font-medium text-muted-foreground">{rm.preview}</p>
+                  <p className="whitespace-pre-line break-words rounded-md border bg-muted/40 p-3">{reminder.text}</p>
+                </div>
+                <ReminderButton timezone={appt.timezone} opened={reminder.lastOpenedAt !== null && !reminder.lastOpenedStale} openAction={openReminderAction.bind(null, slug, appt.id)} />
+              </>
+            ) : reminder.problemMessage ? (
+              <p className="text-muted-foreground">{reminder.problemMessage}</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {appt.attendanceVoidedAt ? (
         <Alert tone="warning">

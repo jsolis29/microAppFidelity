@@ -1045,3 +1045,59 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
 - **N-1**: insignia "Marcado como enviado". **N-4**: la lista se ordena como en la preparación (perfil más reciente primero,
   luego id del perfil), sin reordenar por estado (una fila no salta al marcarla). **N-5**: al cerrar con OPENED, el diálogo
   avisa "Tienes {n} chats abiertos sin confirmar…" (`metrics.openedUnconfirmed`).
+
+### Notas de INC-13 (recordatorio de cita por wa.me; CIT-18)
+
+- **Archivos**: reglas puras en `barbershop/reminder.ts` (elegibilidad, teléfono, plantilla); servicio en
+  `barbershop/reminder-service.ts` (`getAppointmentReminder` para la vista previa, `openAppointmentReminder` al tocar);
+  acción `openReminderAction` en `agenda/actions.ts`; botón cliente `agenda/[appointmentId]/reminder-button.tsx`; tarjeta
+  "Recordatorio por WhatsApp" en la ficha de la cita. Migración `20261225000000_appointment_reminder`: solo
+  `ALTER TYPE "AppointmentEventType" ADD VALUE 'REMINDER_OPENED'`.
+- **Reutiliza**: `waMeUrl` y `cleanValue` (ahora exportado) de `composer-domain.ts`, `firstName` de `segments-domain.ts`,
+  `normalizePhone`/`formatPhone` de `phone.ts`, la tabla `contact_exclusions` ("no contactar"), `isQuietHours` de
+  `send-domain.ts` (PRO-RN-29), `recordEvent` (ahora exportado) y `lockAppointment` de la agenda, y el patrón "abrir la
+  pestaña dentro del toque + enlace de respaldo" de `recipient-list.tsx`.
+- **Decisiones (conservadoras, a confirmar por el PO)**:
+  1. *Mensaje de servicio*: plantilla fija en "tú" (`es.agenda.reminder.template`): saludo con primer nombre (sin nombre:
+     "Hola, te recordamos…", no "Hola cliente"), negocio, "{servicio} con {barbero}", "{día} {d} de {mes} a las {HH:MM}"
+     en la zona del negocio y, solo si existen, "Dirección:" y "Teléfono:" del negocio (`businesses.address/phone`; el
+     teléfono se formatea si se puede normalizar). Cierre: "Si no puedes venir, avísanos respondiendo este mensaje." **Sin
+     texto libre ni contenido promocional** y sin pie de baja (no es marketing). Reemplazo en una sola pasada y sin
+     patrones de `replace` (un "$&" o "{negocio}" en un nombre queda literal). No cuenta en el límite de frecuencia:
+     no crea campañas ni destinatarios.
+  2. *Elegibilidad*: PENDING o CONFIRMED con inicio futuro (`startsAt > now`); desde el inicio ya no. **Sin ventana
+     adicional** (se puede desde que se agenda, hasta 60 días antes): pregunta abierta si se limita a 48 h.
+  3. *Teléfono*: con perfil, su `phone_e164` (no se mira el de invitado; perfil anonimizado → bloqueado); sin perfil,
+     `guest_phone` normalizado con el país del negocio. **No exige consentimiento de marketing**. "No contactar" vigente
+     → **bloquea** con explicación. Inválido o vacío → bloquea. Fijo → se permite con aviso "poco probable que tenga
+     WhatsApp" (igual que `phone.ts`: no se bloquea por tipo hasta verificar rangos con SUTEL).
+  4. *Registro*: cada apertura agrega un evento `REMINDER_OPENED` a `appointment_events` (solo inserción, RLS forzada;
+     `data = { source: "PROFILE" | "GUEST" }`) y una auditoría `appointment.reminder_opened` con `{ source, repeat }`,
+     **sin teléfono ni texto**. Abrir otra vez se permite (otro evento, `repeat: true`). La ficha muestra "Recordatorio
+     abierto el … por …" (último evento) y el historial lo lista. Se revalida con la cita bloqueada (`FOR UPDATE`).
+  5. *Permiso*: `appointment:manage` (OWNER, MANAGER y EMPLOYEE: la recepción). Super admin: FORBIDDEN (no opera).
+     Cita de otro negocio → NOT_FOUND.
+  6. *Horario*: entre 20:00 y 8:00 del negocio, diálogo "Es tarde para escribir" que se puede ignorar (y no volver a
+     mostrar en la sesión, clave propia `selloclub:reminder-night-dismissed`). No bloquea.
+- **UI**: la tarjeta aparece en citas activas (o si ya hubo un recordatorio): destino formateado y de dónde sale, vista
+  previa del texto exacto y botón de 44 px+ a lo ancho en móvil. No se agregó la acción en la lista del día (opcional en
+  el pedido): la ficha de la cita queda a un toque y así la vista previa siempre se ve antes de abrir.
+- **N-8 sigue**: el recordatorio no toca perfiles, consentimiento, campañas ni segmentos. Prueba: tras recordar a un
+  invitado, el alcance de "Todos" y los contactables no cambian, el número no aparece en perfiles, consentimientos,
+  destinatarios ni en el historial de envíos de marketing.
+- **Pruebas**: `tests/unit/barbershop-reminder.test.ts` (zona horaria, primer nombre, sin texto libre, dirección y teléfono
+  opcionales, codificación del enlace, elegibilidad y precedencia del teléfono) y
+  `tests/integration/appointment-reminder.test.ts` (estados y solo futuro, precedencia, anonimizado, "no contactar",
+  inválido/vacío/fijo, evento y auditoría sin datos, repetir, permisos por rol, IDOR/RLS entre negocios, N-8).
+
+#### Revisión INC-13 aplicada (aprobado con cambios)
+
+- **Fallos del PO**: (a) sin ventana; (b) "no contactar" bloquea; (c) fijos con aviso; (d) dirección y teléfono del
+  negocio si existen; (e) sin atajo en la lista del día; (f) desactualizado solo por reprogramar o cambiar el cliente.
+- **B-1**: `getAppointmentReminder` devuelve `lastOpenedStale: "RESCHEDULED" | "CUSTOMER_CHANGED" | null`
+  (`lastReminderState`: un `RESCHEDULED`, o un `UPDATED` con `data.customerChanged = true`, posterior al último
+  `REMINDER_OPENED` en el orden del historial `created_at, id`; cambiar solo las notas no cuenta). La tarjeta muestra el
+  aviso `agenda.reminder.stale.*` y el botón vuelve a "Enviar recordatorio por WhatsApp". Abrir de nuevo lo limpia.
+  Prueba de integración: notas → no; reprogramar → RESCHEDULED; abrir → null; cambiar cliente → CUSTOMER_CHANGED.
+- **B-2**: `exclusions.description` dice que también bloquea los recordatorios de citas (texto del PO).
+- **N-2**: `problems.INVALID_PHONE` menciona "o en los datos de la cita" (sirve para invitados).

@@ -32,7 +32,8 @@ aprueba antes de darlo por terminado.
 | INC-09 | P0 | Segmentos con conteo de contactables | Aprobado |
 | INC-10 | P0 | Redacción del mensaje, variables y vista previa | Aprobado |
 | INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | Aprobado (B-1 a B-3 corregidos; falta E2E y prueba en teléfonos reales) |
-| INC-12+ | P1/P2 | Vista semanal, recordatorios, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
+| INC-13 | P1 | Recordatorio de cita por wa.me (CIT-18; mensaje de servicio, texto fijo) | En revisión PO |
+| INC-12+ | P1/P2 | Vista semanal, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
 
 ## Decisiones tomadas
 

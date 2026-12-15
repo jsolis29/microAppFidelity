@@ -64,7 +64,7 @@ export function normalizeTemplate(raw: string): string {
 }
 
 /** Valor de una variable que no es el nombre: una sola línea, sin caracteres de control. */
-function cleanValue(v: string): string {
+export function cleanValue(v: string): string {
   return v
     .replace(/\p{Cc}/gu, " ")
     .replace(/\s+/g, " ")

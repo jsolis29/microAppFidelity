@@ -121,6 +121,8 @@ enum AppointmentEventType {
   NO_SHOW
   WALK_IN
   ATTENDANCE_VOIDED
+  /// INC-13: se abrió el recordatorio por WhatsApp (wa.me). Abrir no es enviar; se puede repetir.
+  REMINDER_OPENED
 }
 
 enum AppointmentStatus {

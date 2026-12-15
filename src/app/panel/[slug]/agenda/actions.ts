@@ -21,6 +21,7 @@ import {
 } from "@/server/modules/barbershop/agenda-service";
 import { stampAppointment, stampOutcomeMessage } from "@/server/modules/barbershop/appointment-stamp-service";
 import { appointmentStampProblemMessage } from "@/server/modules/barbershop/appointment-stamps";
+import { openAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
 
@@ -136,5 +137,14 @@ export async function stampAppointmentAction(slug: string, appointmentId: string
     const outcome = await stampAppointment(actor, businessId, appointmentId, ctx);
     if (outcome.status !== "GRANTED") throw new AppError("PRECONDITION_FAILED", stampOutcomeMessage(outcome));
     return { replayed: outcome.replayed, rewardUnlocked: outcome.rewardUnlocked };
+  });
+}
+
+/** Recordatorio por WhatsApp (INC-13): revalida, registra el evento y devuelve el enlace de wa.me. */
+export async function openReminderAction(slug: string, appointmentId: string) {
+  return runAction("open_appointment_reminder", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await openAppointmentReminder(actor, businessId, appointmentId, ctx);
+    return { url: r.url };
   });
 }

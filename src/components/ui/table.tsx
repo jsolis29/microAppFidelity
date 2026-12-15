@@ -1,18 +1,19 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
+/** `framed`: la tabla va dentro de una tarjeta marfil (mismo marco que `GroupedList`). */
+export function Table({ className, framed, ...props }: React.TableHTMLAttributes<HTMLTableElement> & { framed?: boolean }) {
   return (
-    <div className="w-full overflow-x-auto">
+    <div className={cn("w-full overflow-x-auto", framed && "rounded-lg border border-border bg-surface")}>
       <table className={cn("w-full text-sm", className)} {...props} />
     </div>
   );
 }
 export function THead(props: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <thead className="border-b bg-muted/60 text-left text-xs font-semibold text-muted-foreground" {...props} />;
+  return <thead className="border-b border-border bg-muted/60 text-left text-xs font-semibold uppercase tracking-[0.06em] text-muted-foreground" {...props} />;
 }
 export function TBody(props: React.HTMLAttributes<HTMLTableSectionElement>) {
-  return <tbody className="divide-y" {...props} />;
+  return <tbody className="divide-y divide-divider" {...props} />;
 }
 export function TR({ className, ...props }: React.HTMLAttributes<HTMLTableRowElement>) {
   return <tr className={cn("hover:bg-muted/40", className)} {...props} />;

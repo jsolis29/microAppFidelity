@@ -58,8 +58,8 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
         actions={
           <>
             <StatusBadge status={b.status} label={t.enums.businessStatus[b.status]} />
-            <Link href={`/panel/${b.slug}`} className="text-sm underline">Abrir panel</Link>
-            {b.status === "ACTIVE" ? <Link href={`/n/${b.slug}`} className="text-sm underline" target="_blank">Página pública</Link> : null}
+            <Link href={`/panel/${b.slug}`} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4">Abrir panel</Link>
+            {b.status === "ACTIVE" ? <Link href={`/n/${b.slug}`} className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" target="_blank">Página pública</Link> : null}
           </>
         }
       />
@@ -78,9 +78,9 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
         </CardHeader>
         <CardContent className="grid gap-5 text-sm">
           <dl className="grid gap-2 sm:grid-cols-3">
-            <div><dt className="text-muted-foreground">{st.trialEndsAt}</dt><dd>{b.trialEndsAt ? formatDateTime(b.trialEndsAt, b.timezone) : st.never}</dd></div>
-            <div><dt className="text-muted-foreground">{st.paidUntil}</dt><dd>{b.paidUntil ? formatDateTime(b.paidUntil, b.timezone) : st.never}</dd></div>
-            <div><dt className="text-muted-foreground">{st.daysLeft}</dt><dd>{sub.daysLeft}</dd></div>
+            <div><dt className="text-muted-foreground">{st.trialEndsAt}</dt><dd className="font-medium">{b.trialEndsAt ? formatDateTime(b.trialEndsAt, b.timezone) : st.never}</dd></div>
+            <div><dt className="text-muted-foreground">{st.paidUntil}</dt><dd className="font-medium">{b.paidUntil ? formatDateTime(b.paidUntil, b.timezone) : st.never}</dd></div>
+            <div><dt className="text-muted-foreground">{st.daysLeft}</dt><dd className="font-medium">{sub.daysLeft}</dd></div>
           </dl>
           <ActionForm action={setBusinessTrialEndAction.bind(null, b.id)} successMessage={st.trialSaved} className="sm:grid-cols-[1fr_auto] sm:items-end">
             <TextField label={st.setTrial} name="trialEndsOn" type="date" defaultValue={trialEndsOn} hint={st.setTrialHint} required />
@@ -104,7 +104,7 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
       <Card>
         <CardHeader><CardTitle>Equipo y propietario</CardTitle></CardHeader>
         <CardContent className="grid gap-3 text-sm">
-          <ul className="divide-y">
+          <ul className="divide-y divide-divider">
             {b.memberships.map((m) => (
               <li key={m.id} className="flex flex-wrap justify-between gap-2 py-2">
                 <span>{m.user.name} · <Email value={m.user.email} /></span>
@@ -125,8 +125,8 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
       <Card>
         <CardHeader><CardTitle>Marca</CardTitle></CardHeader>
         <CardContent className="grid gap-6 sm:grid-cols-2">
-          <div><p className="mb-2 text-sm font-medium">Logo</p><ImageUpload action={uploadBusinessImageAdminAction.bind(null, b.id, "logo")} currentUrl={publicFileUrl(b.logoKey)} label="Subir logo" /></div>
-          <div><p className="mb-2 text-sm font-medium">Icono</p><ImageUpload action={uploadBusinessImageAdminAction.bind(null, b.id, "icon")} currentUrl={publicFileUrl(b.iconKey)} label="Subir icono" square /></div>
+          <div><p className="type-eyebrow mb-2">Logo</p><ImageUpload action={uploadBusinessImageAdminAction.bind(null, b.id, "logo")} currentUrl={publicFileUrl(b.logoKey)} label="Subir logo" /></div>
+          <div><p className="type-eyebrow mb-2">Icono</p><ImageUpload action={uploadBusinessImageAdminAction.bind(null, b.id, "icon")} currentUrl={publicFileUrl(b.iconKey)} label="Subir icono" square /></div>
         </CardContent>
       </Card>
 

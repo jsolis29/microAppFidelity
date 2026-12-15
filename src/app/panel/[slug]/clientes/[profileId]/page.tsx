@@ -1,5 +1,7 @@
 import { notFound } from "next/navigation";
 import { StatusBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
 import { PageHeader } from "@/components/ui/misc";
@@ -106,8 +108,8 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
                   </p>
                 </div>
                 <div>
-                  <h3 className="mb-2 text-sm font-medium">{cs.history}</h3>
-                  <Table>
+                  <h3 className="type-eyebrow mb-2">{cs.history}</h3>
+                  <Table framed>
                     <THead>
                       <tr>
                         <TH>{cs.columns.date}</TH>
@@ -150,7 +152,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
               </Alert>
             ) : null}
             {canExclude ? (
-              <div className="grid gap-2 rounded-md border p-3">
+              <div className="grid gap-2 rounded-md border border-border p-3">
                 <p className="text-xs text-muted-foreground">{xs.profile.actionHint}</p>
                 <div>
                   <ConfirmAction
@@ -164,13 +166,13 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
                     extra={
                       <label className="grid gap-1.5 text-sm font-medium">
                         {xs.reasonLabel}
-                        <select name="reason" defaultValue="CUSTOMER_REQUEST" className="h-11 w-full rounded-md border border-input bg-white px-3 text-base font-normal sm:text-sm">
+                        <Select name="reason" defaultValue="CUSTOMER_REQUEST" className="text-base font-normal sm:text-sm">
                           {(Object.keys(xs.reasons) as (keyof typeof xs.reasons)[]).map((r) => (
                             <option key={r} value={r}>
                               {xs.reasons[r]}
                             </option>
                           ))}
-                        </select>
+                        </Select>
                       </label>
                     }
                   >
@@ -191,14 +193,14 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
               <CardDescription className="font-mono">{c.publicCode}</CardDescription>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-lg font-semibold tabular-nums">{c.stampCount}/{c.program.stampsRequired}</span>
+              <span className="type-title text-2xl tabular-nums">{c.stampCount}<span className="text-base text-muted-foreground">/{c.program.stampsRequired}</span></span>
               <StatusBadge status={c.status} label={t.enums.cardStatus[c.status]} />
             </div>
           </CardHeader>
           <CardContent className="grid gap-4">
             {c.rewards.length ? (
               <div>
-                <h3 className="mb-2 text-sm font-medium">Recompensas</h3>
+                <h3 className="type-eyebrow mb-2">Recompensas</h3>
                 <ul className="grid gap-1 text-sm">
                   {c.rewards.map((r) => (
                     <li key={r.id} className="flex flex-wrap items-center gap-2">
@@ -211,8 +213,8 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
               </div>
             ) : null}
             <div>
-              <h3 className="mb-2 text-sm font-medium">Historial de sellos</h3>
-              <Table>
+              <h3 className="type-eyebrow mb-2">Historial de sellos</h3>
+              <Table framed>
                 <THead>
                   <tr><TH>Fecha</TH><TH>Tipo</TH><TH>Cambio</TH><TH className="hidden sm:table-cell">Empleado</TH><TH className="hidden md:table-cell">Motivo</TH></tr>
                 </THead>
@@ -243,9 +245,9 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
             <CardDescription>Atiende las solicitudes de acceso o eliminación de datos del cliente.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-wrap gap-2">
-            <a href={`/panel/${slug}/clientes/${p.id}/exportar`} className="inline-flex h-8 items-center rounded-md border bg-white px-3 text-xs font-medium hover:bg-muted">
-              Exportar datos (JSON)
-            </a>
+            <Button asChild variant="outline" size="sm">
+              <a href={`/panel/${slug}/clientes/${p.id}/exportar`}>Exportar datos (JSON)</a>
+            </Button>
             <ConfirmAction
               action={anonymizeCustomerAction.bind(null, slug, p.id)}
               title="¿Eliminar los datos de este cliente?"

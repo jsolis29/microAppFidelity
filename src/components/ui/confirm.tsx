@@ -67,19 +67,19 @@ export function ConfirmAction({
         </Button>
       </AlertDialog.Trigger>
       <AlertDialog.Portal>
-        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-white p-6 shadow-lg">
+        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-primary/50" />
+        <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 rounded-lg border border-border bg-surface p-6 shadow-xl">
           <form onSubmit={onSubmit} className="grid gap-4">
-            <AlertDialog.Title className="text-lg font-semibold">{title}</AlertDialog.Title>
+            <AlertDialog.Title className="type-title text-xl">{title}</AlertDialog.Title>
             <AlertDialog.Description className="text-sm text-muted-foreground">{description}</AlertDialog.Description>
             {extra}
-            <div className="flex justify-end gap-2">
+            <div className="flex flex-wrap justify-end gap-2">
               <AlertDialog.Cancel asChild>
-                <Button type="button" variant="outline">
+                <Button type="button" variant="outline" className="min-h-11">
                   Cancelar
                 </Button>
               </AlertDialog.Cancel>
-              <Button type="submit" variant={danger ? "danger" : "default"} disabled={pending}>
+              <Button type="submit" variant={danger ? "danger" : "default"} disabled={pending} className="min-h-11">
                 {pending ? "Procesando…" : confirmLabel}
               </Button>
             </div>

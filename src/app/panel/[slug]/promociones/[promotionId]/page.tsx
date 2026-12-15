@@ -4,7 +4,7 @@ import { ArrowLeft, MessageCircle, Plus, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
-import { Alert, PageHeader } from "@/components/ui/misc";
+import { Alert, PageHeader, GroupedList } from "@/components/ui/misc";
 import { Badge } from "@/components/ui/badge";
 import { currencySymbol, formatDate, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
@@ -43,7 +43,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={base} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link href={base} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> {s.backToList}
         </Link>
       </div>
@@ -57,12 +57,12 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
       <Card>
         <CardContent className="grid gap-3 pt-6 text-sm">
           <div>
-            <p className="text-muted-foreground">{s.fields.benefitType}</p>
-            <p className="font-medium">{p.benefitLabel}</p>
+            <p className="type-eyebrow">{s.fields.benefitType}</p>
+            <p className="type-title mt-1 text-xl">{p.benefitLabel}</p>
           </div>
           <div>
-            <p className="text-muted-foreground">{s.period}</p>
-            <p>{periodLabel(p.startDate, p.endDate)}</p>
+            <p className="type-eyebrow">{s.period}</p>
+            <p className="mt-1">{periodLabel(p.startDate, p.endDate)}</p>
           </div>
           {p.description ? <p className="whitespace-pre-line">{p.description}</p> : null}
           {p.terms ? <p className="whitespace-pre-line text-muted-foreground">{p.terms}</p> : null}
@@ -117,7 +117,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
         <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="grid gap-1">
             <CardTitle className="flex items-center gap-2">
-              <MessageCircle className="size-5" aria-hidden /> {c.title}
+              <MessageCircle className="size-5 text-brass" aria-hidden /> {c.title}
             </CardTitle>
             <p className="text-sm text-muted-foreground">{c.sectionHint}</p>
           </div>
@@ -137,9 +137,9 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
               {canCompose ? <p className="text-muted-foreground">{c.emptyHint}</p> : null}
             </div>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <GroupedList>
               {campaigns.map((cp) => (
-                <li key={cp.id} className="grid gap-2 p-3">
+                <li key={cp.id} className="grid gap-2 px-4 py-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={cp.status === "PREPARED" ? "info" : "neutral"}>{c.status[cp.status]}</Badge>
                     <span className="text-sm font-medium">{t.segments.kinds[cp.segment.segment].title}</span>
@@ -172,7 +172,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
                   ) : null}
                 </li>
               ))}
-            </ul>
+            </GroupedList>
           )}
         </CardContent>
       </Card>

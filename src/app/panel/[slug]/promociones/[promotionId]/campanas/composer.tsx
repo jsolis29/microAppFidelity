@@ -156,7 +156,7 @@ function PreviewBubble({ template, context, sampleFirstName }: { template: strin
       </p>
       <div className="rounded-lg bg-muted p-3">
         {r.ok ? (
-          <div className="ml-auto w-fit max-w-[92%] rounded-lg rounded-tr-none border border-green-200 bg-green-50 px-3 py-2 text-sm text-foreground shadow-sm">
+          <div className="ml-auto w-fit max-w-[92%] rounded-lg rounded-tr-none border border-success/25 bg-success-soft px-3 py-2 text-sm text-foreground shadow-sm">
             <p className="whitespace-pre-wrap break-words">{r.text}</p>
           </div>
         ) : (
@@ -248,7 +248,7 @@ export function CampaignComposer({
     >
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{s.segmentStep}</CardTitle>
+          <CardTitle>{s.segmentStep}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4">
           {/* El <form> padre es el de ActionForm: se lee con FormData desde el contenedor. */}
@@ -289,7 +289,7 @@ export function CampaignComposer({
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">{s.messageStep}</CardTitle>
+            <CardTitle>{s.messageStep}</CardTitle>
           </CardHeader>
           <CardContent>
             <MessageField
@@ -305,8 +305,8 @@ export function CampaignComposer({
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <MessageCircle className="size-5" aria-hidden /> {s.previewStep}
+            <CardTitle className="flex items-center gap-2">
+              <MessageCircle className="size-5 text-brass" aria-hidden /> {s.previewStep}
             </CardTitle>
           </CardHeader>
           <CardContent>

@@ -34,50 +34,48 @@ export default async function TeamPage({ params }: PageProps<"/panel/[slug]/equi
           </p>
         </CardContent>
       </Card>
-      <div className="rounded-lg border bg-white">
-        <Table>
-          <THead>
-            <tr><TH>Persona</TH><TH>Rol</TH><TH>Estado</TH><TH className="hidden md:table-cell">Último acceso</TH><TH /></tr>
-          </THead>
-          <TBody>
-            {members.map((m) => {
-              const manageable = m.role !== "OWNER" && m.userId !== b.actor.userId && roles.includes(m.role);
-              return (
-                <TR key={m.id}>
-                  <TD>
-                    <div className="font-medium">{m.user.name}</div>
-                    <div className="text-xs text-muted-foreground"><Email value={m.user.email} /></div>
-                  </TD>
-                  <TD>{manageable && m.status === "ACTIVE" ? <RoleSelect slug={slug} membershipId={m.id} role={m.role} roles={roles.map((r) => ({ value: r, label: t.enums.role[r] }))} /> : t.enums.role[m.role]}</TD>
-                  <TD><StatusBadge status={m.status === "ACTIVE" ? "ACTIVE" : "REVOKED"} label={m.status === "ACTIVE" ? "Activo" : "Revocado"} /></TD>
-                  <TD className="hidden md:table-cell text-muted-foreground">{formatDateTime(m.user.lastLoginAt)}</TD>
-                  <TD className="text-right">
-                    {manageable && m.status === "ACTIVE" ? (
-                      <ConfirmAction
-                        action={revokeMemberAction.bind(null, slug, m.id)}
-                        title={`¿Revocar el acceso de ${m.user.name}?`}
-                        description="Dejará de poder operar en este negocio de inmediato."
-                        confirmLabel="Revocar acceso"
-                        successMessage="Acceso revocado"
-                        danger
-                      >
-                        Revocar
-                      </ConfirmAction>
-                    ) : null}
-                  </TD>
-                </TR>
-              );
-            })}
-          </TBody>
-        </Table>
-      </div>
+      <Table framed>
+        <THead>
+          <tr><TH>Persona</TH><TH>Rol</TH><TH>Estado</TH><TH className="hidden md:table-cell">Último acceso</TH><TH /></tr>
+        </THead>
+        <TBody>
+          {members.map((m) => {
+            const manageable = m.role !== "OWNER" && m.userId !== b.actor.userId && roles.includes(m.role);
+            return (
+              <TR key={m.id}>
+                <TD>
+                  <div className="font-medium">{m.user.name}</div>
+                  <div className="text-xs text-muted-foreground"><Email value={m.user.email} /></div>
+                </TD>
+                <TD>{manageable && m.status === "ACTIVE" ? <RoleSelect slug={slug} membershipId={m.id} role={m.role} roles={roles.map((r) => ({ value: r, label: t.enums.role[r] }))} /> : t.enums.role[m.role]}</TD>
+                <TD><StatusBadge status={m.status === "ACTIVE" ? "ACTIVE" : "REVOKED"} label={m.status === "ACTIVE" ? "Activo" : "Revocado"} /></TD>
+                <TD className="hidden md:table-cell text-muted-foreground">{formatDateTime(m.user.lastLoginAt)}</TD>
+                <TD className="text-right">
+                  {manageable && m.status === "ACTIVE" ? (
+                    <ConfirmAction
+                      action={revokeMemberAction.bind(null, slug, m.id)}
+                      title={`¿Revocar el acceso de ${m.user.name}?`}
+                      description="Dejará de poder operar en este negocio de inmediato."
+                      confirmLabel="Revocar acceso"
+                      successMessage="Acceso revocado"
+                      danger
+                    >
+                      Revocar
+                    </ConfirmAction>
+                  ) : null}
+                </TD>
+              </TR>
+            );
+          })}
+        </TBody>
+      </Table>
       {invitations.length ? (
         <Card>
           <CardHeader><CardTitle>Invitaciones pendientes</CardTitle></CardHeader>
           <CardContent>
-            <ul className="divide-y text-sm">
+            <ul className="divide-y divide-divider text-sm">
               {invitations.map((i) => (
-                <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-2">
                   <span><Email value={i.email} /> · {t.enums.role[i.role]} · vence {formatDate(i.expiresAt)}</span>
                   <ConfirmAction
                     action={revokeInvitationAction.bind(null, slug, i.id)}

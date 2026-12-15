@@ -5,7 +5,7 @@ import QRCode from "qrcode";
 import { ArrowLeft } from "lucide-react";
 import { AddToWallet } from "@/components/cards/add-to-wallet";
 import { StampCard } from "@/components/cards/stamp-card";
-import { Alert } from "@/components/ui/misc";
+import { Alert, GroupedList } from "@/components/ui/misc";
 import { formatDate, formatDateTime, t } from "@/i18n";
 import { detectPlatform } from "@/lib/wallet-platform";
 import { AppError } from "@/server/lib/errors";
@@ -34,7 +34,7 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
 
   return (
     <>
-      <Link href="/mis-tarjetas" className="mb-4 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+      <Link href="/mis-tarjetas" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
         <ArrowLeft className="size-4" /> Mis tarjetas
       </Link>
       {isNew ? (
@@ -66,7 +66,7 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
       ) : null}
 
       {card.status === "ACTIVE" ? (
-        <section className="mt-6 rounded-lg border bg-surface p-5 text-center">
+        <section className="mt-6 rounded-lg border border-border bg-surface p-5 text-center">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={qr} alt="Código QR de tu tarjeta" className="mx-auto size-56" />
           <p data-testid="card-code" className="mt-2 text-sm font-semibold tracking-[0.12em] text-muted-foreground">
@@ -79,30 +79,30 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
 
       <section className="mt-6">
         <h2 className="type-title mb-3 text-xl">Historial</h2>
-        <ul className="divide-y rounded-lg border bg-surface text-sm">
+        <GroupedList className="text-sm">
           {card.redeemedRewards.map((r) => (
-            <li key={r.id} className="flex justify-between px-4 py-3">
+            <li key={r.id} className="flex justify-between gap-3 px-4 py-3">
               <span>🎁 Canjeaste: {r.description}</span>
-              <span className="text-muted-foreground">{formatDate(r.redeemedAt)}</span>
+              <span className="shrink-0 text-muted-foreground">{formatDate(r.redeemedAt)}</span>
             </li>
           ))}
           {card.stampTransactions.map((tx) => (
-            <li key={tx.id} className="flex justify-between px-4 py-3">
+            <li key={tx.id} className="flex justify-between gap-3 px-4 py-3">
               <span>
                 {t.enums.txType[tx.type]} {tx.delta > 0 ? `+${tx.delta}` : tx.delta}
               </span>
-              <span className="text-muted-foreground">{formatDateTime(tx.createdAt)}</span>
+              <span className="shrink-0 text-muted-foreground">{formatDateTime(tx.createdAt)}</span>
             </li>
           ))}
           {card.stampTransactions.length === 0 && card.redeemedRewards.length === 0 ? (
             <li className="px-4 py-3 text-muted-foreground">Todavía no hay movimientos.</li>
           ) : null}
-        </ul>
+        </GroupedList>
       </section>
       {card.program.terms ? (
         <details className="mt-6 text-xs text-muted-foreground">
-          <summary className="cursor-pointer">Condiciones del programa</summary>
-          <p className="mt-2 whitespace-pre-line">{card.program.terms}</p>
+          <summary className="cursor-pointer py-3">Condiciones del programa</summary>
+          <p className="whitespace-pre-line">{card.program.terms}</p>
         </details>
       ) : null}
     </>

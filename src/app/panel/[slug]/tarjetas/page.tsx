@@ -33,30 +33,28 @@ export default async function CardsPage({ params, searchParams }: PageProps<"/pa
       {data.items.length === 0 ? (
         <EmptyState icon={<CreditCard />} title="No hay tarjetas" />
       ) : (
-        <div className="rounded-lg border bg-white">
-          <Table>
-            <THead>
-              <tr><TH>Cliente</TH><TH>Programa</TH><TH>Progreso</TH><TH>Estado</TH><TH className="hidden md:table-cell">Emitida</TH></tr>
-            </THead>
-            <TBody>
-              {data.items.map((c) => (
-                <TR key={c.id}>
-                  <TD>
-                    <Link href={`/panel/${slug}/clientes/${c.profile.id}`} className="font-medium hover:underline">{c.profile.displayName}</Link>
-                    <div className="font-mono text-xs text-muted-foreground">{c.publicCode}</div>
-                  </TD>
-                  <TD>{c.program.stampIcon} {c.program.name}</TD>
-                  <TD className="tabular-nums">
-                    {c.stampCount}/{c.program.stampsRequired}
-                    {c.rewards.length ? <span className="ml-2 text-xs text-success">🎁 disponible</span> : null}
-                  </TD>
-                  <TD><StatusBadge status={c.status} label={t.enums.cardStatus[c.status]} /></TD>
-                  <TD className="hidden md:table-cell text-muted-foreground">{formatDate(c.issuedAt)}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </div>
+        <Table framed>
+          <THead>
+            <tr><TH>Cliente</TH><TH>Programa</TH><TH>Progreso</TH><TH>Estado</TH><TH className="hidden md:table-cell">Emitida</TH></tr>
+          </THead>
+          <TBody>
+            {data.items.map((c) => (
+              <TR key={c.id}>
+                <TD>
+                  <Link href={`/panel/${slug}/clientes/${c.profile.id}`} className="font-medium hover:underline">{c.profile.displayName}</Link>
+                  <div className="font-mono text-xs text-muted-foreground">{c.publicCode}</div>
+                </TD>
+                <TD>{c.program.stampIcon} {c.program.name}</TD>
+                <TD className="tabular-nums">
+                  {c.stampCount}/{c.program.stampsRequired}
+                  {c.rewards.length ? <span className="ml-2 text-xs font-semibold text-success">🎁 disponible</span> : null}
+                </TD>
+                <TD><StatusBadge status={c.status} label={t.enums.cardStatus[c.status]} /></TD>
+                <TD className="hidden md:table-cell text-muted-foreground">{formatDate(c.issuedAt)}</TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
       )}
       <Pagination page={data.page} pageCount={data.pageCount} basePath={base} params={filters} />
     </>

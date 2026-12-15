@@ -6,10 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Input, Label } from "@/components/ui/input";
-import { Alert } from "@/components/ui/misc";
+import { Alert, chipClassName, GroupedList } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import type { ActionResult } from "@/server/lib/errors";
-import { cn } from "@/lib/utils";
 import { BOOKING_WINDOW_DAYS } from "@/server/modules/barbershop/appointments";
 
 const a = t.agenda;
@@ -30,7 +29,7 @@ function FieldError({ name }: { name: string }) {
   const errors = useFieldErrors(name);
   if (!errors?.length) return null;
   return (
-    <p role="alert" className="text-sm text-red-700">
+    <p role="alert" className="text-sm text-danger">
       {errors[0]}
     </p>
   );
@@ -76,7 +75,7 @@ export function ChipGroup({
               role="radio"
               aria-checked={selected}
               onClick={() => onChange(o.value)}
-              className={cn("rounded-full border px-3 py-1.5 text-sm hover:bg-muted", selected && "border-primary bg-primary text-primary-foreground hover:bg-primary")}
+              className={chipClassName(selected)}
             >
               {o.label}
             </button>
@@ -148,10 +147,10 @@ export function CustomerPicker({
       <legend className="mb-2 text-sm font-medium">{a.step.customer}</legend>
       {searchCustomers && !registeredOnly ? (
         <div className="flex gap-2" role="group">
-          <Button type="button" size="sm" variant={guest ? "outline" : "default"} onClick={() => setGuest(false)} aria-pressed={!guest}>
+          <Button type="button" variant={guest ? "outline" : "default"} onClick={() => setGuest(false)} aria-pressed={!guest}>
             {a.registeredToggle}
           </Button>
-          <Button type="button" size="sm" variant={guest ? "default" : "outline"} onClick={() => { setGuest(true); setPicked(null); }} aria-pressed={guest}>
+          <Button type="button" variant={guest ? "default" : "outline"} onClick={() => { setGuest(true); setPicked(null); }} aria-pressed={guest}>
             {a.guestToggle}
           </Button>
         </div>
@@ -162,7 +161,7 @@ export function CustomerPicker({
           <TextField label={a.guestPhone} name="guestPhone" type="tel" maxLength={30} autoComplete="off" />
         </div>
       ) : picked ? (
-        <div className="flex items-center justify-between gap-3 rounded-md border bg-muted/40 px-3 py-2">
+        <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted px-3 py-2">
           <input type="hidden" name="profileId" value={picked.id} />
           <div className="min-w-0 text-sm">
             <p className="font-medium">{picked.displayName}</p>
@@ -181,7 +180,7 @@ export function CustomerPicker({
           {searching ? <p className="text-sm text-muted-foreground">{a.searching}</p> : null}
           {hits && !searching ? (
             hits.length ? (
-              <ul className="divide-y rounded-md border">
+              <GroupedList>
                 {hits.map((h) => (
                   <li key={h.id}>
                     <button type="button" className="min-h-11 w-full px-3 py-2 text-left text-sm hover:bg-muted" onClick={() => setPicked(h)}>
@@ -193,7 +192,7 @@ export function CustomerPicker({
                     </button>
                   </li>
                 ))}
-              </ul>
+              </GroupedList>
             ) : (
               <p className="text-sm text-muted-foreground">{a.noCustomers}</p>
             )
@@ -316,7 +315,7 @@ export function BookingForm({
             {a.loadingSlots}
           </p>
         ) : error ? (
-          <p className="text-sm text-red-700">{error}</p>
+          <p className="text-sm text-danger">{error}</p>
         ) : chips.length === 0 ? (
           <p className="text-sm text-muted-foreground">{reason ? t.barbershop.unavailable[reason as keyof typeof t.barbershop.unavailable] : a.noSlots}</p>
         ) : (
@@ -329,10 +328,7 @@ export function BookingForm({
                   type="button"
                   aria-pressed={selected}
                   onClick={() => setSlot({ startsAt: c.startsAt, professionalId: c.professionalId })}
-                  className={cn(
-                    "min-w-16 rounded-full border px-3 py-1.5 text-sm tabular-nums hover:bg-muted",
-                    selected && "border-primary bg-primary text-primary-foreground hover:bg-primary",
-                  )}
+                  className={chipClassName(selected, "min-w-[4.5rem] tabular-nums")}
                 >
                   {timeLabel(c.startsAt, timezone)}
                 </button>
@@ -354,8 +350,8 @@ export function BookingForm({
         <>
           <CustomerPicker searchCustomers={searchCustomers} />
           <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" name="confirmed" defaultChecked className="size-4" />
+          <label className="flex min-h-11 items-center gap-2 text-sm">
+            <input type="checkbox" name="confirmed" defaultChecked className="size-4 accent-primary" />
             {a.confirmedOnCreate}
           </label>
         </>

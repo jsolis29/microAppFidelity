@@ -5,7 +5,7 @@ import { BarSeries, shortDay } from "@/components/charts/bar-series";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, Label, Select } from "@/components/ui/input";
-import { Alert, PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
+import { Alert, PageHeader, SegmentedNav, StatCard, StatGrid } from "@/components/ui/misc";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatMoney, formatNumber, t } from "@/i18n";
 import { AppError } from "@/server/lib/errors";
@@ -69,25 +69,21 @@ export default async function AgendaStatsPage({ params, searchParams }: PageProp
 
       <Card>
         <CardContent className="grid gap-3 pt-6">
-          <nav aria-label={k.title} className="flex w-fit rounded-md border bg-white p-0.5 text-sm">
-            {[
+          <SegmentedNav
+            label={k.title}
+            current="true"
+            className="sm:w-fit"
+            items={[
               { label: k.today, days: 1 },
               { label: k.last7, days: 7 },
               { label: k.last30, days: 30 },
-            ].map((p) => {
-              const current = s.to === s.today && s.from === addDaysToDate(s.today, 1 - p.days);
-              return (
-                <Link
-                  key={p.days}
-                  href={preset(p.days)}
-                  aria-current={current ? "true" : undefined}
-                  className={current ? "rounded bg-primary px-3 py-1 text-primary-foreground" : "rounded px-3 py-1 hover:bg-muted"}
-                >
-                  {p.label}
-                </Link>
-              );
-            })}
-          </nav>
+            ].map((p) => ({
+              key: p.days,
+              href: preset(p.days),
+              label: p.label,
+              active: s.to === s.today && s.from === addDaysToDate(s.today, 1 - p.days),
+            }))}
+          />
           <form method="get" className="flex flex-wrap items-end gap-3">
             <div className="grid gap-1.5">
               <Label htmlFor="kpi-desde">{k.from}</Label>
@@ -120,6 +116,7 @@ export default async function AgendaStatsPage({ params, searchParams }: PageProp
         <StatCard label={k.total} value={formatNumber(c.total)} hint={k.totalHint} icon={<CalendarDays />} />
         <StatCard label={k.pending} value={formatNumber(c.pending)} hint={`${formatNumber(c.confirmed)} ${k.confirmed.toLowerCase()}`} icon={<Clock />} />
         <StatCard
+          highlight
           label={k.completed}
           value={formatNumber(c.completed)}
           hint={c.attendanceVoided ? k.voidedHint.replace("{n}", formatNumber(c.attendanceVoided)) : k.completedHint}
@@ -202,7 +199,7 @@ export default async function AgendaStatsPage({ params, searchParams }: PageProp
           </CardHeader>
           <CardContent className="p-0">
             {s.topServices.length === 0 ? (
-              <p className="px-6 pb-6 text-sm text-muted-foreground">{k.noData}</p>
+              <p className="px-5 pb-5 text-sm text-muted-foreground">{k.noData}</p>
             ) : (
               <Table>
                 <THead>

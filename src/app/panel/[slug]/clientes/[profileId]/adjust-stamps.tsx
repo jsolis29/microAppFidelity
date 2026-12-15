@@ -9,8 +9,8 @@ import { adjustStampsAction } from "../../actions";
 export function AdjustStamps({ slug, cardId }: { slug: string; cardId: string }) {
   const [key, setKey] = useState(() => crypto.randomUUID().replace(/-/g, ""));
   return (
-    <details className="rounded-md border p-3">
-      <summary className="cursor-pointer text-sm font-medium">Ajustar sellos manualmente</summary>
+    <details className="rounded-md border border-border px-3 open:pb-3">
+      <summary className="cursor-pointer py-3 text-sm font-medium">Ajustar sellos manualmente</summary>
       <ActionForm
         action={adjustStampsAction.bind(null, slug, cardId)}
         successMessage="Ajuste registrado"

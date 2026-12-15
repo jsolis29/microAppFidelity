@@ -46,7 +46,7 @@ export default async function SegmentsPage({ params, searchParams }: PageProps<"
       <div>
         <Link
           href={promotionId ? `${base}/${promotionId}` : base}
-          className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline"
         >
           <ArrowLeft className="size-4" aria-hidden /> {promotionId ? t.common.back : t.promotions.backToList}
         </Link>
@@ -63,8 +63,8 @@ export default async function SegmentsPage({ params, searchParams }: PageProps<"
         <section aria-live="polite" aria-labelledby="segment-result" className="grid gap-4">
           <Card>
             <CardHeader>
-              <CardTitle id="segment-result" className="flex items-center gap-2 text-base">
-                <Users className="size-5" aria-hidden />
+              <CardTitle id="segment-result" className="flex items-center gap-2 text-lg">
+                <Users className="size-5 shrink-0 text-brass" aria-hidden />
                 {s.count.replace("{segmento}", String(result.segment)).replace("{contactables}", String(result.contactables))}
               </CardTitle>
               <p className="text-sm text-muted-foreground">

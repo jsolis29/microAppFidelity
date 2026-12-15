@@ -27,7 +27,7 @@ export default async function BusinessPublicPage({ params }: PageProps<"/n/[slug
         <div className="mx-auto flex max-w-md items-center gap-4 px-5 pb-8 pt-10">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt={`Logo de ${business.name}`} className="size-16 shrink-0 rounded-lg bg-white object-contain p-1.5" />
+            <img src={logo} alt={`Logo de ${business.name}`} className="size-16 shrink-0 rounded-lg bg-surface object-contain p-1.5" />
           ) : (
             <div
               className="type-display grid size-16 shrink-0 place-items-center rounded-lg text-4xl"
@@ -37,7 +37,7 @@ export default async function BusinessPublicPage({ params }: PageProps<"/n/[slug
             </div>
           )}
           <div className="min-w-0">
-            <h1 className="type-display text-4xl">{business.name}</h1>
+            <h1 className="type-display break-words text-[2.125rem]">{business.name}</h1>
             <p className="mt-1 text-sm opacity-85">{t.enums.category[business.category]}</p>
           </div>
         </div>
@@ -45,17 +45,17 @@ export default async function BusinessPublicPage({ params }: PageProps<"/n/[slug
 
       <main className="mx-auto max-w-md px-5 pb-12 pt-6">
         {business.description ? <p className="mb-8 leading-relaxed">{business.description}</p> : null}
-        <h2 className="type-title mb-3 text-xl">{programs.length === 1 ? "Programa de sellos" : "Programas de sellos"}</h2>
+        <h2 className="type-title mb-3 text-[1.3125rem]">{programs.length === 1 ? "Programa de sellos" : "Programas de sellos"}</h2>
         {programs.length === 0 ? (
           <EmptyState title="Este negocio no tiene programas activos" description="Cuando active uno, podrás obtener tu tarjeta desde aquí." />
         ) : (
           <ul className="grid gap-3">
             {programs.map((p) => (
-              <li key={p.id} className="rounded-lg border bg-surface p-4">
+              <li key={p.id} className="rounded-lg border border-border bg-surface p-4">
                 <div className="flex items-start gap-3">
                   <span className="text-3xl leading-none" aria-hidden>{p.stampIcon}</span>
                   <div className="min-w-0 flex-1">
-                    <h3 className="type-title text-lg">{p.name}</h3>
+                    <h3 className="type-title text-xl">{p.name}</h3>
                     <p className="mt-1 text-sm text-muted-foreground">
                       {p.description ?? `Junta ${p.stampsRequired} sellos y recibe: ${p.rewardDescription}.`}
                     </p>

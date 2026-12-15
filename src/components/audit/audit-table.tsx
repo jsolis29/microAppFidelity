@@ -96,32 +96,30 @@ export function AuditTable({
   showBusiness?: boolean;
 }) {
   return (
-    <div className="rounded-lg border bg-white">
-      <Table>
-        <THead>
-          <tr>
-            <TH>Fecha</TH>
-            <TH>Acción</TH>
-            <TH>Actor</TH>
-            <TH className="hidden md:table-cell">Detalle</TH>
-            {showBusiness ? <TH className="hidden lg:table-cell">Negocio</TH> : null}
-          </tr>
-        </THead>
-        <TBody>
-          {items.map((i) => (
-            <TR key={i.id}>
-              <TD className="whitespace-nowrap text-muted-foreground">{formatDateTime(i.createdAt)}</TD>
-              <TD>{ACTION_LABELS[i.action] ?? i.action}</TD>
-              <TD>{i.actorName ?? (i.actorType === "CUSTOMER" ? "Cliente" : i.actorType === "SYSTEM" ? "Sistema" : "—")}</TD>
-              <TD className="hidden max-w-xs truncate font-mono text-xs text-muted-foreground md:table-cell">
-                {i.entityType}{i.metadata ? ` ${JSON.stringify(i.metadata)}` : ""}
-              </TD>
-              {showBusiness ? <TD className="hidden font-mono text-xs text-muted-foreground lg:table-cell">{i.businessId?.slice(0, 8) ?? "plataforma"}</TD> : null}
-            </TR>
-          ))}
-          {items.length === 0 ? <TR><TD colSpan={5} className="text-muted-foreground">Sin registros.</TD></TR> : null}
-        </TBody>
-      </Table>
-    </div>
+    <Table framed>
+      <THead>
+        <tr>
+          <TH>Fecha</TH>
+          <TH>Acción</TH>
+          <TH>Actor</TH>
+          <TH className="hidden md:table-cell">Detalle</TH>
+          {showBusiness ? <TH className="hidden lg:table-cell">Negocio</TH> : null}
+        </tr>
+      </THead>
+      <TBody>
+        {items.map((i) => (
+          <TR key={i.id}>
+            <TD className="whitespace-nowrap text-muted-foreground">{formatDateTime(i.createdAt)}</TD>
+            <TD>{ACTION_LABELS[i.action] ?? i.action}</TD>
+            <TD>{i.actorName ?? (i.actorType === "CUSTOMER" ? "Cliente" : i.actorType === "SYSTEM" ? "Sistema" : "—")}</TD>
+            <TD className="hidden max-w-xs truncate font-mono text-xs text-muted-foreground md:table-cell">
+              {i.entityType}{i.metadata ? ` ${JSON.stringify(i.metadata)}` : ""}
+            </TD>
+            {showBusiness ? <TD className="hidden font-mono text-xs text-muted-foreground lg:table-cell">{i.businessId?.slice(0, 8) ?? "plataforma"}</TD> : null}
+          </TR>
+        ))}
+        {items.length === 0 ? <TR><TD colSpan={5} className="text-muted-foreground">Sin registros.</TD></TR> : null}
+      </TBody>
+    </Table>
   );
 }

@@ -14,7 +14,7 @@ export function LoginForm({ next }: { next?: string }) {
       <SubmitButton pendingText="Entrando…" className="w-full">
         Entrar
       </SubmitButton>
-      <Link href="/recuperar" className="text-center text-sm text-muted-foreground hover:underline">
+      <Link href="/recuperar" className="inline-flex min-h-11 items-center justify-center text-sm text-muted-foreground hover:text-foreground hover:underline">
         ¿Olvidaste tu contraseña?
       </Link>
     </ActionForm>

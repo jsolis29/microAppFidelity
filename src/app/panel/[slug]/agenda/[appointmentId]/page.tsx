@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
-import { Badge } from "@/components/ui/badge";
+import { StatusText } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { TextAreaField } from "@/components/ui/form-fields";
 import { ConfirmAction } from "@/components/ui/confirm";
@@ -17,6 +17,7 @@ import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/age
 import { getAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
+import { STATUS_TONE } from "../status-tone";
 import {
   findSlotsAction,
   linkAppointmentCustomerAction,
@@ -69,14 +70,21 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={`${agendaHref}?fecha=${appt.date}`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link href={`${agendaHref}?fecha=${appt.date}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft className="size-4" /> {a.backToAgenda}
         </Link>
       </div>
-      <PageHeader title={`${a.appointmentTitle}: ${appt.customerName}`} actions={<Badge>{t.enums.appointmentStatus[appt.status]}</Badge>} />
+      <PageHeader
+        title={`${a.appointmentTitle}: ${appt.customerName}`}
+        actions={
+          <StatusText tone={STATUS_TONE[appt.status]} className="rounded-full border border-border bg-surface px-3 py-1.5 text-sm">
+            {t.enums.appointmentStatus[appt.status]}
+          </StatusText>
+        }
+      />
       <Card>
-        <CardContent className="grid gap-1 pt-6 text-sm">
-          <p className="font-medium first-letter:uppercase">
+        <CardContent className="grid gap-1 pt-5 text-sm">
+          <p className="type-title text-lg first-letter:uppercase">
             {formatDate(`${appt.date}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long" }, "UTC")} · {formatTimeOfDay(start.minute)}–{formatTimeOfDay(end.minute)}
           </p>
           <p>
@@ -115,7 +123,7 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
                 {reminder.landline ? <Alert tone="warning">{rm.landline}</Alert> : null}
                 <div className="grid gap-1">
                   <p className="text-xs font-medium text-muted-foreground">{rm.preview}</p>
-                  <p className="whitespace-pre-line break-words rounded-md border bg-muted/40 p-3">{reminder.text}</p>
+                  <p className="whitespace-pre-line break-words rounded-md border border-divider bg-background p-3">{reminder.text}</p>
                 </div>
                 <ReminderButton timezone={appt.timezone} opened={reminder.lastOpenedAt !== null && !reminder.lastOpenedStale} openAction={openReminderAction.bind(null, slug, appt.id)} />
               </>
@@ -267,7 +275,7 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
                       ? `${a.cancelledReason}: ${d.reason}`
                       : null;
                 return (
-                  <li key={e.id} className="grid gap-0.5 border-l-2 pl-3">
+                  <li key={e.id} className="grid gap-0.5 border-l-2 border-brass/40 pl-3">
                     <span className="font-medium">{e.type === "UPDATED" && (e.data as { linked?: unknown } | null)?.linked === true ? a.events.LINKED : a.events[e.type]}</span>
                     {detail ? <span>{detail}</span> : null}
                     <span className="text-xs text-muted-foreground">

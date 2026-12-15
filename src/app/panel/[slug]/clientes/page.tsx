@@ -25,40 +25,38 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
       {data.items.length === 0 ? (
         <EmptyState icon={<Users />} title={q ? "Sin resultados" : "Aún no hay clientes"} description={q ? "Prueba con otro término." : "Comparte el QR de registro en tu local para que se inscriban."} />
       ) : (
-        <div className="rounded-lg border bg-white">
-          <Table>
-            <THead>
-              <tr>
-                <TH>Cliente</TH>
-                <TH className="hidden sm:table-cell">Tarjetas</TH>
-                <TH className="hidden md:table-cell">Última visita</TH>
-                <TH className="hidden md:table-cell">Desde</TH>
-              </tr>
-            </THead>
-            <TBody>
-              {data.items.map((p) => {
-                const last = p.cards.map((c) => c.lastStampAt).filter(Boolean).sort().at(-1);
-                return (
-                  <TR key={p.id}>
-                    <TD>
-                      <Link href={`${base}/${p.id}`} className="font-medium hover:underline">{p.displayName}</Link>
-                      <div className="text-xs text-muted-foreground"><Email value={p.customer.email} /></div>
-                    </TD>
-                    <TD className="hidden sm:table-cell">
-                      {p.cards.map((c) => (
-                        <div key={c.id} className="text-xs">
-                          {c.program.name}: <strong>{c.stampCount}</strong>/{c.program.stampsRequired}
-                        </div>
-                      ))}
-                    </TD>
-                    <TD className="hidden md:table-cell text-muted-foreground">{formatDate(last ?? null)}</TD>
-                    <TD className="hidden md:table-cell text-muted-foreground">{formatDate(p.createdAt)}</TD>
-                  </TR>
-                );
-              })}
-            </TBody>
-          </Table>
-        </div>
+        <Table framed>
+          <THead>
+            <tr>
+              <TH>Cliente</TH>
+              <TH className="hidden sm:table-cell">Tarjetas</TH>
+              <TH className="hidden md:table-cell">Última visita</TH>
+              <TH className="hidden md:table-cell">Desde</TH>
+            </tr>
+          </THead>
+          <TBody>
+            {data.items.map((p) => {
+              const last = p.cards.map((c) => c.lastStampAt).filter(Boolean).sort().at(-1);
+              return (
+                <TR key={p.id}>
+                  <TD>
+                    <Link href={`${base}/${p.id}`} className="font-medium hover:underline">{p.displayName}</Link>
+                    <div className="text-xs text-muted-foreground"><Email value={p.customer.email} /></div>
+                  </TD>
+                  <TD className="hidden sm:table-cell">
+                    {p.cards.map((c) => (
+                      <div key={c.id} className="text-xs">
+                        {c.program.name}: <strong>{c.stampCount}</strong>/{c.program.stampsRequired}
+                      </div>
+                    ))}
+                  </TD>
+                  <TD className="hidden md:table-cell text-muted-foreground">{formatDate(last ?? null)}</TD>
+                  <TD className="hidden md:table-cell text-muted-foreground">{formatDate(p.createdAt)}</TD>
+                </TR>
+              );
+            })}
+          </TBody>
+        </Table>
       )}
       <Pagination page={data.page} pageCount={data.pageCount} basePath={base} params={{ q }} />
     </>

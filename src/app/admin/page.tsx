@@ -16,11 +16,11 @@ export default async function AdminDashboard() {
   return (
     <>
       <PageHeader title="Plataforma" description="Estado global de SelloClub." />
-      <StatGrid className="lg:grid-cols-4">
-        <StatCard label="Negocios registrados" value={formatNumber(s.businesses.total)} icon={<Store />} hint={`${s.businesses.active} activos · ${s.businesses.suspended} suspendidos · ${s.businesses.archived} archivados`} />
-        <StatCard label="Clientes" value={formatNumber(s.customers)} icon={<Users />} />
-        <StatCard label="Tarjetas emitidas" value={formatNumber(s.cards)} icon={<CreditCard />} />
-        <StatCard label="Sellos registrados" value={formatNumber(s.stamps)} icon={<Stamp />} hint={`${formatNumber(s.redeemed)} recompensas canjeadas`} />
+      <StatGrid tone="dark" className="lg:grid-cols-4">
+        <StatCard tone="dark" label="Negocios registrados" value={formatNumber(s.businesses.total)} icon={<Store />} hint={`${s.businesses.active} activos · ${s.businesses.suspended} suspendidos · ${s.businesses.archived} archivados`} />
+        <StatCard tone="dark" label="Clientes" value={formatNumber(s.customers)} icon={<Users />} />
+        <StatCard tone="dark" label="Tarjetas emitidas" value={formatNumber(s.cards)} icon={<CreditCard />} />
+        <StatCard tone="dark" label="Sellos registrados" value={formatNumber(s.stamps)} icon={<Stamp />} hint={`${formatNumber(s.redeemed)} recompensas canjeadas`} />
       </StatGrid>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>
@@ -40,7 +40,7 @@ export default async function AdminDashboard() {
             <TBody>
               {s.topBusinesses.map((b) => (
                 <TR key={b.id}>
-                  <TD><Link href={`/admin/negocios/${b.id}`} className="hover:underline">{b.name}</Link></TD>
+                  <TD><Link href={`/admin/negocios/${b.id}`} className="font-medium hover:underline">{b.name}</Link></TD>
                   <TD className="text-right tabular-nums">{b.stamps}</TD>
                   <TD className="text-right tabular-nums">{b.redemptions}</TD>
                 </TR>

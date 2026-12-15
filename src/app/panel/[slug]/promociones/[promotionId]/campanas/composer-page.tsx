@@ -53,7 +53,7 @@ export async function ComposerPage({
   const header = (
     <>
       <div>
-        <Link href={back} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link href={back} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> {s.backToPromotion}
         </Link>
       </div>
@@ -71,17 +71,17 @@ export async function ComposerPage({
           /* N-3: el borrador en solo lectura (segmento y mensaje completo) para decidir antes de eliminarlo. */
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">{s.readOnlyTitle}</CardTitle>
+              <CardTitle>{s.readOnlyTitle}</CardTitle>
             </CardHeader>
             <CardContent className="grid gap-4 text-sm">
               <div className="grid gap-1">
-                <p className="text-muted-foreground">{t.segments.segmentLabel}</p>
+                <p className="type-eyebrow">{t.segments.segmentLabel}</p>
                 <p className="font-medium">{t.segments.kinds[campaign.segment.segment].title}</p>
                 <p className="text-xs text-muted-foreground">{segmentHint(campaign.segment.segment, campaign.segment as SegmentParams)}</p>
               </div>
               <div className="grid gap-1">
-                <p className="text-muted-foreground">{s.messageLabel}</p>
-                <p className="whitespace-pre-wrap break-words rounded-md border bg-muted p-3">{campaign.messageTemplate}</p>
+                <p className="type-eyebrow">{s.messageLabel}</p>
+                <p className="whitespace-pre-wrap break-words rounded-md border border-border bg-muted p-3">{campaign.messageTemplate}</p>
               </div>
               {campaign.problem ? <Alert tone="warning">{s.needsChanges.replace("{error}", campaign.problem)}</Alert> : null}
             </CardContent>
@@ -126,7 +126,7 @@ export async function ComposerPage({
         }
       />
       {campaign ? (
-        <div className="border-t pt-6">
+        <div className="border-t border-divider pt-6">
           <DeleteCampaignButton action={deleteCampaignAction.bind(null, slug, campaign.id)} />
         </div>
       ) : null}

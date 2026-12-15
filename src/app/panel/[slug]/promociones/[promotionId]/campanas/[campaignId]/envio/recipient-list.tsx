@@ -166,7 +166,7 @@ export function RecipientList({
           const undoLeft = r.undoSecondsLeft - elapsed;
           const canUndo = canCorrect && (r.status === "MARKED_SENT" || r.status === "SKIPPED") && undoLeft > 0;
           return (
-            <li key={r.id} data-recipient={r.id} className="grid gap-3 rounded-lg border p-3 sm:p-4" aria-busy={isBusy}>
+            <li key={r.id} data-recipient={r.id} className="grid gap-3 rounded-lg border border-border bg-surface p-3 sm:p-4" aria-busy={isBusy}>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="grid min-w-0">
                   <Link
@@ -273,7 +273,7 @@ export function RecipientList({
               </div>
 
               {fallback?.id === r.id ? (
-                <div className="grid gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+                <div className="grid gap-2 rounded-md border border-warning/25 bg-warning-soft p-3 text-sm text-warning" role="status">
                   <p>{s.openFallback}</p>
                   <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
                     <a href={fallback.url} target="_blank" rel="noopener noreferrer" onClick={() => setFallback(null)}>
@@ -290,12 +290,12 @@ export function RecipientList({
       {/* PRO-RN-29: aviso de horario, se puede ignorar ("Abrir de todos modos"). */}
       <AlertDialog.Root open={nightFor !== null} onOpenChange={(v) => !v && setNightFor(null)}>
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-white p-6 shadow-lg">
-            <AlertDialog.Title className="text-lg font-semibold">{s.night.title}</AlertDialog.Title>
+          <AlertDialog.Overlay className="fixed inset-0 z-40 bg-primary/50" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-surface p-6 shadow-xl">
+            <AlertDialog.Title className="type-title text-xl">{s.night.title}</AlertDialog.Title>
             <AlertDialog.Description className="text-sm text-muted-foreground">{s.night.body}</AlertDialog.Description>
             <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input type="checkbox" className="size-5" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
+              <input type="checkbox" className="size-5 accent-primary" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
               {s.night.dontAsk}
             </label>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

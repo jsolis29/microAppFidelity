@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { InkStamp } from "@/components/cards/ink-stamp";
 import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
+import { THEME } from "@/lib/theme";
 import { addStampAction, lookupCardAction, redeemRewardAction, type StaffCardView } from "../actions";
 import { QrScanner } from "./qr-scanner";
 
@@ -16,8 +17,8 @@ const newKey = () => crypto.randomUUID().replace(/-/g, "");
 
 type Done = { kind: "stamp"; stampCount: number; required: number; unlocked: boolean; icon: string } | { kind: "redeem"; reward: string };
 
-/** Tinta del panel (la de la marca SelloClub): el empleado ve siempre el mismo color. */
-const PANEL_INK = "#5a2d82";
+/** Tinta del panel (latón del tema SelloClub, ver src/lib/theme.ts): el empleado ve siempre el mismo color. */
+const PANEL_INK = THEME.brass;
 
 function StampRow({ count, required, icon, landing }: { count: number; required: number; icon: string; landing?: number }) {
   return (
@@ -99,13 +100,13 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
 
   if (done) {
     return (
-      <div className="rounded-lg border bg-surface p-6 text-center" role="status" aria-live="polite">
+      <div className="rounded-lg border border-border bg-surface p-6 text-center" role="status" aria-live="polite">
         {done.kind === "stamp" ? (
           <>
             {/* El sello nuevo "cae" en su casilla: confirma qué cambió. */}
             <StampRow count={done.stampCount} required={done.required} icon={done.icon} landing={done.stampCount - 1} />
             <p className="type-display mt-6 text-3xl">Sello agregado</p>
-            <p className="type-display mt-1 text-6xl text-primary">
+            <p className="type-display mt-1 text-6xl text-brass">
               {done.stampCount} <span className="text-2xl text-muted-foreground">de {done.required}</span>
             </p>
             {done.unlocked ? <Alert tone="success" className="mt-4">🎉 ¡Tarjeta completa! La recompensa ya está disponible.</Alert> : null}
@@ -129,13 +130,13 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     const blocked = card.status !== "ACTIVE";
     return (
       <div className="grid gap-4">
-        <div className="rounded-lg border bg-surface p-5">
+        <div className="rounded-lg border border-border bg-surface p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm text-muted-foreground">{card.program.name}</p>
-              <p className="type-display truncate text-3xl">{card.customerName}</p>
+              <p className="type-eyebrow">{card.program.name}</p>
+              <p className="type-display mt-1 truncate text-3xl">{card.customerName}</p>
             </div>
-            <Link href={`/panel/${slug}/clientes/${card.profileId}`} className="shrink-0 text-xs text-muted-foreground underline">
+            <Link href={`/panel/${slug}/clientes/${card.profileId}`} className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-foreground underline underline-offset-4">
               Ver cliente
             </Link>
           </div>
@@ -154,7 +155,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
         {reward && !blocked ? (
           canRedeem ? (
             confirmRedeem ? (
-              <div className="grid gap-2 rounded-lg border-2 border-primary bg-ink-soft p-4">
+              <div className="grid gap-2 rounded-lg border-2 border-brass bg-brass-soft p-4">
                 <p className="font-medium">¿Entregar “{reward.description}” a {card.customerName}?</p>
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="lg" onClick={() => setConfirmRedeem(false)} disabled={pending}>Cancelar</Button>
@@ -187,7 +188,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     <div className="grid gap-4">
       {manual ? (
         <form
-          className="grid gap-3 rounded-lg border bg-surface p-5"
+          className="grid gap-3 rounded-lg border border-border bg-surface p-5"
           onSubmit={(e) => {
             e.preventDefault();
             if (code.trim()) lookup(code);

@@ -36,24 +36,22 @@ export default async function BusinessesPage({ searchParams }: PageProps<"/admin
       {data.items.length === 0 ? (
         <EmptyState icon={<Store />} title="No hay negocios" action={<Button asChild><Link href="/admin/negocios/nuevo">Crear negocio</Link></Button>} />
       ) : (
-        <div className="rounded-lg border bg-white">
-          <Table>
-            <THead><tr><TH>Negocio</TH><TH className="hidden md:table-cell">Propietario</TH><TH className="hidden sm:table-cell text-right">Clientes</TH><TH>Estado</TH><TH className="hidden lg:table-cell">Creado</TH></tr></THead>
-            <TBody>
-              {data.items.map((b) => (
-                <TR key={b.id}>
-                  <TD>
-                    <Link href={`/admin/negocios/${b.id}`} className="font-medium hover:underline">{b.name}</Link>
-                  </TD>
-                  <TD className="hidden md:table-cell">{b.memberships[0]?.user.name ?? <span className="text-muted-foreground">Invitación pendiente</span>}</TD>
-                  <TD className="hidden sm:table-cell text-right tabular-nums">{b._count.customerProfiles}</TD>
-                  <TD><StatusBadge status={b.status} label={t.enums.businessStatus[b.status]} /></TD>
-                  <TD className="hidden lg:table-cell text-muted-foreground">{formatDate(b.createdAt)}</TD>
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </div>
+        <Table framed>
+          <THead><tr><TH>Negocio</TH><TH className="hidden md:table-cell">Propietario</TH><TH className="hidden sm:table-cell text-right">Clientes</TH><TH>Estado</TH><TH className="hidden lg:table-cell">Creado</TH></tr></THead>
+          <TBody>
+            {data.items.map((b) => (
+              <TR key={b.id}>
+                <TD>
+                  <Link href={`/admin/negocios/${b.id}`} className="font-medium hover:underline">{b.name}</Link>
+                </TD>
+                <TD className="hidden md:table-cell">{b.memberships[0]?.user.name ?? <span className="text-muted-foreground">Invitación pendiente</span>}</TD>
+                <TD className="hidden sm:table-cell text-right tabular-nums">{b._count.customerProfiles}</TD>
+                <TD><StatusBadge status={b.status} label={t.enums.businessStatus[b.status]} /></TD>
+                <TD className="hidden lg:table-cell text-muted-foreground">{formatDate(b.createdAt)}</TD>
+              </TR>
+            ))}
+          </TBody>
+        </Table>
       )}
       <Pagination page={data.page} pageCount={data.pageCount} basePath="/admin/negocios" params={filters} />
     </>

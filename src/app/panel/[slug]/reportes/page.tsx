@@ -1,11 +1,9 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { BarSeries, shortDay } from "@/components/charts/bar-series";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
+import { PageHeader, SegmentedNav, StatCard, StatGrid } from "@/components/ui/misc";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDateTime, formatNumber } from "@/i18n";
-import { cn } from "@/lib/utils";
 import { can } from "@/server/auth/rbac";
 import { getReports } from "@/server/modules/reports/service";
 import { requireBusiness } from "@/server/web/session";
@@ -27,20 +25,19 @@ export default async function ReportsPage({ params, searchParams }: PageProps<"/
       <PageHeader
         title="Reportes"
         actions={
-          <nav aria-label="Rango de fechas" className="flex rounded-md border bg-white p-0.5 text-sm">
-            {RANGES.map((d) => (
-              <Link key={d} href={`?dias=${d}`} aria-current={d === days ? "true" : undefined} className={cn("rounded px-3 py-1", d === days ? "bg-primary text-primary-foreground" : "hover:bg-muted")}>
-                {d === 365 ? "1 año" : `${d} días`}
-              </Link>
-            ))}
-          </nav>
+          <SegmentedNav
+            label="Rango de fechas"
+            current="true"
+            className="w-full sm:w-auto"
+            items={RANGES.map((d) => ({ key: d, href: `?dias=${d}`, label: d === 365 ? "1 año" : `${d} días`, active: d === days }))}
+          />
         }
       />
-      <StatGrid className="lg:grid-cols-4">
-        <StatCard label="Sellos" value={formatNumber(r.byPeriod.reduce((a, p) => a + p.stamps, 0))} />
-        <StatCard label="Recompensas canjeadas" value={formatNumber(r.byPeriod.reduce((a, p) => a + p.redemptions, 0))} />
-        <StatCard label="Tarjetas completadas" value={formatNumber(r.completedCards)} />
-        <StatCard label="Clientes recurrentes" value={formatNumber(r.recurringCustomers)} hint={`${formatNumber(r.newCustomers)} clientes nuevos`} />
+      <StatGrid tone="dark" className="lg:grid-cols-4">
+        <StatCard tone="dark" highlight label="Sellos" value={formatNumber(r.byPeriod.reduce((a, p) => a + p.stamps, 0))} />
+        <StatCard tone="dark" label="Recompensas canjeadas" value={formatNumber(r.byPeriod.reduce((a, p) => a + p.redemptions, 0))} />
+        <StatCard tone="dark" label="Tarjetas completadas" value={formatNumber(r.completedCards)} />
+        <StatCard tone="dark" label="Clientes recurrentes" value={formatNumber(r.recurringCustomers)} hint={`${formatNumber(r.newCustomers)} clientes nuevos`} />
       </StatGrid>
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card>

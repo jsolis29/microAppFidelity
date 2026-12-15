@@ -76,10 +76,16 @@ export function QrScanner({ onResult, paused }: { onResult: (text: string) => vo
   }, [paused]);
 
   return (
-    <div className="relative overflow-hidden rounded-xl bg-black">
+    <div className="relative overflow-hidden rounded-card bg-primary">
       <video ref={videoRef} className="aspect-square w-full object-cover" muted playsInline aria-label="Vista de la cámara" />
-      <div aria-hidden className="pointer-events-none absolute inset-8 rounded-2xl border-2 border-white/80" />
-      {error ? <p className="absolute inset-x-0 bottom-0 bg-black/70 p-3 text-center text-sm text-white">{error}</p> : null}
+      {/* Visor: cuatro esquinas en latón claro sobre el carbón (decorativo). */}
+      <div aria-hidden className="pointer-events-none absolute inset-10">
+        <span className="absolute left-0 top-0 size-10 rounded-tl-2xl border-l-[3px] border-t-[3px] border-brass-light" />
+        <span className="absolute right-0 top-0 size-10 rounded-tr-2xl border-r-[3px] border-t-[3px] border-brass-light" />
+        <span className="absolute bottom-0 left-0 size-10 rounded-bl-2xl border-b-[3px] border-l-[3px] border-brass-light" />
+        <span className="absolute bottom-0 right-0 size-10 rounded-br-2xl border-b-[3px] border-r-[3px] border-brass-light" />
+      </div>
+      {error ? <p className="absolute inset-x-0 bottom-0 bg-primary/95 p-4 text-center text-sm text-primary-foreground">{error}</p> : null}
     </div>
   );
 }

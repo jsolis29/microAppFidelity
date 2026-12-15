@@ -29,11 +29,11 @@ export default async function SettingsPage({ params }: PageProps<"/panel/[slug]/
         </CardHeader>
         <CardContent className="grid gap-6 sm:grid-cols-2">
           <div>
-            <p className="mb-2 text-sm font-medium">Logo</p>
+            <p className="type-eyebrow mb-2">Logo</p>
             <ImageUpload action={uploadBusinessImageAction.bind(null, slug, "logo")} currentUrl={publicFileUrl(business.logoKey)} label="Subir logo" />
           </div>
           <div>
-            <p className="mb-2 text-sm font-medium">Icono</p>
+            <p className="type-eyebrow mb-2">Icono</p>
             <ImageUpload action={uploadBusinessImageAction.bind(null, slug, "icon")} currentUrl={publicFileUrl(business.iconKey)} label="Subir icono" square />
           </div>
         </CardContent>

@@ -53,8 +53,9 @@ export function SideNav({ items, rootHref, onNavigate }: { items: NavItem[]; roo
             aria-current={active ? "page" : undefined}
             onClick={onNavigate}
             className={cn(
-              "flex items-center gap-3 rounded-md px-3 py-2 text-sm text-muted-foreground hover:bg-muted hover:text-foreground",
-              active && "bg-ink-soft font-semibold text-primary hover:bg-ink-soft hover:text-primary",
+              "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+              // Activo: carbón con latón claro (9.0:1), como la barra inferior.
+              active && "bg-primary font-semibold text-brass-light hover:bg-primary hover:text-brass-light",
             )}
           >
             <Icon className="size-4" />
@@ -66,23 +67,27 @@ export function SideNav({ items, rootHref, onNavigate }: { items: NavItem[]; roo
   );
 }
 
-/** Barra inferior en móvil: 5 casillas con "Escanear" destacado al centro; si el menú no cabe, la 5.ª es "Más". */
+/**
+ * Barra inferior en móvil: 5 casillas con "Escanear" destacado al centro; si el menú no cabe, la 5.ª es "Más".
+ * Carbón con el activo en latón claro (9.0:1) y el resto en gris claro (9.3:1); foco en latón claro.
+ */
 export function BottomNav({ nav, preferredHrefs, rootHref }: { nav: NavItem[]; preferredHrefs?: string[]; rootHref: string }) {
   const pathname = usePathname();
   const [open, setOpen] = React.useState(false);
   const { items, more } = mobileNavItems(nav, preferredHrefs);
   const overflowActive = more && !items.some((it) => isActive(pathname, it.href, it.href === rootHref));
-  const cell = "flex w-full flex-col items-center gap-0.5 py-2 text-[11px] text-muted-foreground";
+  const cell =
+    "flex min-h-[52px] w-full flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium text-charcoal-muted transition-colors hover:text-primary-foreground focus-visible:outline-brass-light focus-visible:-outline-offset-2";
   return (
-    <nav aria-label={t.nav.quickAccess} className="fixed inset-x-0 bottom-0 z-30 border-t bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden">
+    <nav aria-label={t.nav.quickAccess} className="fixed inset-x-0 bottom-0 z-30 bg-primary px-1 pb-[env(safe-area-inset-bottom)] text-primary-foreground lg:hidden">
       <ul className="grid grid-cols-5">
         {items.map((it) => {
           const Icon = ICONS[it.icon];
           const active = isActive(pathname, it.href, it.href === rootHref);
           return (
             <li key={it.href}>
-              <Link href={it.href} aria-current={active ? "page" : undefined} className={cn(cell, active && "font-semibold text-primary")}>
-                <span className={cn("grid size-8 place-items-center rounded-full", it.primary && "size-12 -mt-5 bg-primary text-primary-foreground ring-4 ring-background")}>
+              <Link href={it.href} aria-current={active ? "page" : undefined} className={cn(cell, active && "font-bold text-brass-light hover:text-brass-light")}>
+                <span className={cn("grid size-8 place-items-center rounded-full", it.primary && "-mt-5 size-12 bg-accent text-accent-foreground shadow-md ring-4 ring-primary")}>
                   <Icon className="size-5" />
                 </span>
                 {it.label}
@@ -94,7 +99,7 @@ export function BottomNav({ nav, preferredHrefs, rootHref }: { nav: NavItem[]; p
           <li>
             <Dialog.Root open={open} onOpenChange={setOpen}>
               <Dialog.Trigger asChild>
-                <button type="button" className={cn(cell, overflowActive && "font-semibold text-primary")} aria-label={t.nav.moreLabel} aria-haspopup="dialog">
+                <button type="button" className={cn(cell, overflowActive && "font-bold text-brass-light hover:text-brass-light")} aria-label={t.nav.moreLabel} aria-haspopup="dialog">
                   <span className="grid size-8 place-items-center rounded-full">
                     <Icons.Menu className="size-5" />
                   </span>
@@ -102,11 +107,11 @@ export function BottomNav({ nav, preferredHrefs, rootHref }: { nav: NavItem[]; p
                 </button>
               </Dialog.Trigger>
               <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-40 bg-black/40 lg:hidden" />
-                <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-2xl border-t bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg lg:hidden">
+                <Dialog.Overlay className="fixed inset-0 z-40 bg-primary/50 lg:hidden" />
+                <Dialog.Content className="fixed inset-x-0 bottom-0 z-50 max-h-[85dvh] overflow-y-auto rounded-t-[1.25rem] border-t border-border bg-surface p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] shadow-lg lg:hidden">
                   <div className="mb-3 flex items-center justify-between">
-                    <Dialog.Title className="text-base font-semibold">{t.nav.menu}</Dialog.Title>
-                    <Dialog.Close className="grid size-9 place-items-center rounded-full hover:bg-muted" aria-label={t.nav.closeMenu}>
+                    <Dialog.Title className="type-title text-xl">{t.nav.menu}</Dialog.Title>
+                    <Dialog.Close className="grid size-11 place-items-center rounded-full border border-border hover:bg-muted" aria-label={t.nav.closeMenu}>
                       <Icons.X className="size-5" />
                     </Dialog.Close>
                   </div>

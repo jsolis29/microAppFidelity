@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { CalendarDays, ChartColumn, ChevronLeft, ChevronRight, DoorOpen, Plus } from "lucide-react";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
-import { Badge } from "@/components/ui/badge";
+import { Badge, StatusText } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
@@ -99,9 +99,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </Link>
             </Button>
             <div className="grid justify-items-center gap-1 text-center">
-              <p className="font-medium first-letter:uppercase">{title}</p>
+              <p className="type-title text-lg first-letter:uppercase">{title}</p>
               {day.date !== day.today ? (
-                <Link href={href(day.today)} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                <Link href={href(day.today)} className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brass underline underline-offset-4">
                   {a.today}
                 </Link>
               ) : null}
@@ -123,7 +123,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
           const list = day.appointments.filter((x) => x.professionalId === p.id);
           return (
             <Card key={p.id}>
-              <CardHeader>
+              <CardHeader className="pb-4">
                 <CardTitle className="flex flex-wrap items-center gap-2">
                   {p.name}
                   {!p.active ? <Badge>{a.inactiveProfessional}</Badge> : null}
@@ -133,11 +133,11 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                   {p.timeOff.length ? ` · ${a.timeOff}: ${p.timeOff.map((o) => `${o.startsAt <= day.dayStart ? "00:00" : time(o.startsAt)}–${o.endsAt >= day.dayEnd ? "24:00" : time(o.endsAt)}`).join(", ")}` : ""}
                 </p>
               </CardHeader>
-              <CardContent>
+              <CardContent className={list.length === 0 ? undefined : "p-0"}>
                 {list.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{a.noAppointments}</p>
                 ) : (
-                  <ul className="divide-y">
+                  <ul className="divide-y divide-divider border-t border-divider">
                     {list.map((x) => {
                       const active = isActiveAppointment(x.status);
                       const expected = { expectedStatus: x.status, expectedStartsAt: x.startsAt.toISOString() };
@@ -154,15 +154,18 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                         x.stampWindowClosed ? a.stampWindowClosed : null,
                       ].filter(Boolean);
                       return (
-                        <li key={x.id} className={`grid gap-2 py-3 ${x.status === "CANCELLED" || x.attendanceVoided ? "opacity-60" : ""}`}>
+                        <li key={x.id} className={`grid gap-3 px-5 py-4 ${x.status === "CANCELLED" || x.attendanceVoided ? "opacity-60" : ""}`}>
                           <div className="flex flex-wrap items-start justify-between gap-2">
                             <div className="min-w-0">
-                              <p className="font-medium tabular-nums">
-                                {time(x.startsAt)}–{time(x.endsAt)} · {x.serviceName}
+                              <p className="tabular-nums">
+                                <span className="type-title text-[17px]">
+                                  {time(x.startsAt)}–{time(x.endsAt)}
+                                </span>{" "}
+                                <span className="text-muted-foreground">·</span> <span className="font-medium">{x.serviceName}</span>
                               </p>
-                              <p className="text-sm">
+                              <p className="mt-0.5 text-[15px] font-semibold">
                                 {x.customerName}
-                                {x.customerPhone ? <span className="text-muted-foreground"> · {x.customerPhone}</span> : null}
+                                {x.customerPhone ? <span className="font-normal text-muted-foreground"> · {x.customerPhone}</span> : null}
                                 {x.isGuest ? <Badge className="ml-2">{a.guest}</Badge> : null}
                                 {x.isWalkIn ? <Badge className="ml-2">{a.walkInBadge}</Badge> : null}
                               </p>
@@ -174,8 +177,8 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                                 </p>
                               ) : null}
                             </div>
-                            <div className="flex flex-wrap gap-1">
-                              <Badge tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</Badge>
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                              <StatusText tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</StatusText>
                               {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
                               {x.stampStatus === "GRANTED" ? <Badge tone="success">{a.stampGrantedBadge}</Badge> : null}
                               {x.stampStatus === "DENIED" ? (

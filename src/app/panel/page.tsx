@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
-import { EmptyState } from "@/components/ui/misc";
+import { EmptyState, GroupedList } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { isSuperAdmin } from "@/server/auth/rbac";
 import { requireStaff } from "@/server/web/session";
@@ -14,14 +14,14 @@ export default async function PanelIndex() {
   return (
     <div className="mx-auto max-w-md px-4 py-10">
       <Logo />
-      <h1 className="type-display mb-5 mt-8 text-4xl">Elige un negocio</h1>
+      <h1 className="type-display mb-5 mt-8 text-[2.125rem]">Elige un negocio</h1>
       {actor.memberships.length === 0 ? (
         <EmptyState title="No perteneces a ningún negocio" description="Pide a un administrador que te invite." />
       ) : (
-        <ul className="grid gap-2">
+        <GroupedList>
           {actor.memberships.map((m) => (
             <li key={m.businessId}>
-              <Link href={`/panel/${m.businessSlug}`} className="flex items-center justify-between rounded-lg border bg-white p-4 hover:bg-muted">
+              <Link href={`/panel/${m.businessSlug}`} className="flex min-h-14 items-center justify-between gap-3 px-4 py-3 hover:bg-muted">
                 <span className="font-medium">{m.businessName}</span>
                 <span className="text-xs text-muted-foreground">{t.enums.role[m.role]}</span>
               </Link>
@@ -29,10 +29,10 @@ export default async function PanelIndex() {
           ))}
           {isSuperAdmin(actor) ? (
             <li>
-              <Link href="/admin" className="block rounded-lg border bg-white p-4 font-medium hover:bg-muted">Panel de super admin</Link>
+              <Link href="/admin" className="flex min-h-14 items-center px-4 py-3 font-medium hover:bg-muted">Panel de super admin</Link>
             </li>
           ) : null}
-        </ul>
+        </GroupedList>
       )}
     </div>
   );

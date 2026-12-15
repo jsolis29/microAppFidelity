@@ -22,7 +22,6 @@ import {
   effectiveStatus,
   EFFECTIVE_STATUS_ORDER,
   isEndsAtExtension,
-  type PromotionStatus,
   type TransitionProblem,
 } from "./domain";
 import { promotionDraftSchema, promotionLiveSchema, promotionTransitionSchema } from "./schemas";
@@ -259,4 +258,3 @@ export async function duplicatePromotion(
   });
 }
 
-export type { PromotionStatus };

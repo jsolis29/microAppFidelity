@@ -74,6 +74,18 @@ describe("matriz de permisos", () => {
     expect(PERMISSIONS.some((p) => p.startsWith("consent:") && p !== "consent:read" && p !== "consent:withdraw")).toBe(false);
   });
 
+  it("promociones: propietario y administrador gestionan; el super admin solo lee; el empleado no las ve", () => {
+    for (const role of ["OWNER", "MANAGER"] as const) {
+      expect(can(actor(role), "promotion:read", BIZ)).toBe(true);
+      expect(can(actor(role), "promotion:manage", BIZ)).toBe(true);
+    }
+    expect(can(actor("EMPLOYEE"), "promotion:read", BIZ)).toBe(false);
+    expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "promotion:manage", BIZ))).toBe("FORBIDDEN");
+    const sa = actor(null, { superAdmin: true });
+    expect(can(sa, "promotion:read", OTHER)).toBe(true);
+    expect(can(sa, "promotion:manage", OTHER)).toBe(false);
+  });
+
   it("el administrador no ve la auditoría", () => {
     expect(can(actor("MANAGER"), "audit:read", BIZ)).toBe(false);
     expect(can(actor("MANAGER"), "stamp:adjust", BIZ)).toBe(true);

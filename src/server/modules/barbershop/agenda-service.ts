@@ -22,8 +22,10 @@ import {
 import { appointmentStampSettingsTx } from "./appointment-stamp-service";
 import { appointmentStampKey, appointmentStampProblemMessage, canOfferStamp, isAppointmentStampDay, stampWindowClosed } from "./appointment-stamps";
 import { afterAttendanceRecorded } from "./attendance-hooks";
+import { firstName, groupByLocalDay, localWeekBounds, professionalDayOff, weekDates, type DayOffKind } from "./agenda-week";
 import {
   agendaDaySchema,
+  agendaWeekSchema,
   appointmentTransitionSchema,
   cancelAppointmentSchema,
   createAppointmentSchema,
@@ -453,6 +455,34 @@ export async function voidAttendance(actor: StaffActor, businessId: string, appo
 
 // ───────────────────────── Lectura ─────────────────────────
 
+/**
+ * Filtro de barberos de la agenda (INC-12), en una sola consulta:
+ * - `options`: los activos, los que tienen citas en el rango (aunque estén inactivos) y los pedidos que son del negocio.
+ * - `selectedIds`: los pedidos que existen en el negocio. Los de otro negocio (o borrados) se ignoran; si no queda
+ *   ninguno se ve a todos, igual que con "Todos".
+ */
+async function professionalFilterTx(tx: Tx, businessId: string, range: { start: Date; end: Date }, requested: string[]) {
+  const options = await tx.professional.findMany({
+    where: {
+      businessId,
+      OR: [
+        { active: true },
+        { appointments: { some: { startsAt: { gte: range.start, lt: range.end } } } },
+        ...(requested.length ? [{ id: { in: requested } }] : []),
+      ],
+    },
+    orderBy: [{ active: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, active: true },
+  });
+  const known = new Set(options.map((p) => p.id));
+  return { options, selectedIds: requested.filter((id) => known.has(id)) };
+}
+
+/** Nombre visible del cliente de una cita (registrado, anonimizado o invitado). */
+function appointmentCustomerName(a: { guestName: string | null; profile: { displayName: string; anonymizedAt: Date | null } | null }) {
+  return a.profile ? (a.profile.anonymizedAt ? "Cliente eliminado" : a.profile.displayName) : (a.guestName ?? "");
+}
+
 /** Agenda de un día local del negocio: barberos con sus turnos y días libres de ese día, y las citas. */
 export async function getAgendaDay(actor: StaffActor, businessId: string, input: unknown, now: Date = new Date()) {
   assertPermission(actor, "appointment:read", businessId);
@@ -464,21 +494,15 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
     const today = todayIn(timezone, now);
     const date = q.date ?? today;
     const day = localDayBounds(date, timezone);
+    const requested = [...new Set([...(q.professionalId ? [q.professionalId.toLowerCase()] : []), ...q.professionalIds])];
+    const { options, selectedIds } = await professionalFilterTx(tx, businessId, day, requested);
 
     const appointments = await tx.appointment.findMany({
-      where: { businessId, startsAt: { gte: day.start, lt: day.end }, ...(q.professionalId ? { professionalId: q.professionalId } : {}) },
+      where: { businessId, startsAt: { gte: day.start, lt: day.end }, ...(selectedIds.length ? { professionalId: { in: selectedIds } } : {}) },
       orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
       include: { profile: { select: { id: true, displayName: true, phone: true, anonymizedAt: true } } },
     });
-    const withAppointments = new Set(appointments.map((a) => a.professionalId));
-    const professionals = await tx.professional.findMany({
-      where: {
-        businessId,
-        ...(q.professionalId ? { id: q.professionalId } : { OR: [{ active: true }, { id: { in: [...withAppointments] } }] }),
-      },
-      orderBy: [{ active: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, active: true },
-    });
+    const professionals = selectedIds.length ? options.filter((p) => selectedIds.includes(p.id)) : options;
     const ids = professionals.map((p) => p.id);
     const shifts = await tx.professionalSchedule.findMany({
       where: { businessId, professionalId: { in: ids }, weekday: weekdayOf(date) },
@@ -499,6 +523,8 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
       stampMode,
       dayStart: day.start,
       dayEnd: day.end,
+      options,
+      selectedIds,
       professionals: professionals.map((p) => ({
         ...p,
         shifts: shifts.filter((s) => s.professionalId === p.id).map((s) => ({ startMinute: s.startMinute, endMinute: s.endMinute })),
@@ -517,7 +543,7 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
         notes: a.notes,
         cancelReason: a.cancelReason,
         profileId: a.profile && !a.profile.anonymizedAt ? a.profile.id : null,
-        customerName: a.profile ? (a.profile.anonymizedAt ? "Cliente eliminado" : a.profile.displayName) : (a.guestName ?? ""),
+        customerName: appointmentCustomerName(a),
         customerPhone: a.profile ? (a.profile.anonymizedAt ? null : a.profile.phone) : a.guestPhone,
         isGuest: !a.profileId,
         guestName: a.guestName,
@@ -536,6 +562,102 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
         completableFrom: completableFrom(a.startsAt),
         noShowFrom: noShowFrom(a.startsAt),
       })),
+    };
+  });
+}
+
+/**
+ * Agenda de una semana local (INC-12): de lunes 00:00 a lunes siguiente 00:00 en la zona del negocio, con una
+ * sola consulta de citas para todo el rango. Cada día trae sus citas (en orden), cuántas no canceladas hay y
+ * qué barberos no atienden (sin turno o con día libre completo). Mismo permiso que la vista de día.
+ */
+export async function getAgendaWeek(actor: StaffActor, businessId: string, input: unknown, now: Date = new Date()) {
+  assertPermission(actor, "appointment:read", businessId);
+  const q = parseInput(agendaWeekSchema, input ?? {});
+  return withTenant(businessId, async (tx) => {
+    await assertModuleEnabled(tx, businessId);
+    const timezone = await businessTimezone(tx, businessId);
+    const today = todayIn(timezone, now);
+    const dates = weekDates(q.date ?? today);
+    const range = localWeekBounds(dates[0]!, timezone);
+    const { options, selectedIds } = await professionalFilterTx(tx, businessId, range, q.professionalIds);
+    const professionals = selectedIds.length ? options.filter((p) => selectedIds.includes(p.id)) : options;
+    const ids = professionals.map((p) => p.id);
+
+    const appointments = await tx.appointment.findMany({
+      where: { businessId, startsAt: { gte: range.start, lt: range.end }, ...(selectedIds.length ? { professionalId: { in: selectedIds } } : {}) },
+      orderBy: [{ startsAt: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        professionalId: true,
+        serviceName: true,
+        startsAt: true,
+        endsAt: true,
+        status: true,
+        isWalkIn: true,
+        attendanceVoidedAt: true,
+        guestName: true,
+        profile: { select: { displayName: true, anonymizedAt: true } },
+      },
+    });
+    const shifts = await tx.professionalSchedule.findMany({
+      where: { businessId, professionalId: { in: ids } },
+      select: { professionalId: true, weekday: true, startMinute: true, endMinute: true },
+    });
+    const timeOff = await tx.professionalTimeOff.findMany({
+      where: { businessId, professionalId: { in: ids }, startsAt: { lt: range.end }, endsAt: { gt: range.start } },
+      select: { professionalId: true, startsAt: true, endsAt: true },
+    });
+
+    const names = new Map(options.map((p) => [p.id, p.name]));
+    const rows = appointments.map((a) => ({
+      id: a.id,
+      professionalId: a.professionalId,
+      professionalName: names.get(a.professionalId) ?? "",
+      serviceName: a.serviceName,
+      startsAt: a.startsAt,
+      endsAt: a.endsAt,
+      status: a.status,
+      isWalkIn: a.isWalkIn,
+      attendanceVoided: Boolean(a.attendanceVoidedAt),
+      isGuest: !a.profile,
+      customerFirstName: a.profile?.anonymizedAt ? appointmentCustomerName(a) : firstName(appointmentCustomerName(a)),
+    }));
+    const byDay = groupByLocalDay(rows, dates, timezone);
+    // "Libre" y "Nadie atiende" solo con los barberos activos mostrados (revisión PO B-1): un inactivo que aparece
+    // por tener citas no cuenta como que atiende ni se lista como libre.
+    const schedule = professionals.map((p) => ({
+      ...p,
+      weekdays: shifts.filter((s) => s.professionalId === p.id),
+      timeOff: timeOff.filter((o) => o.professionalId === p.id).map((o) => ({ start: o.startsAt, end: o.endsAt })),
+    }));
+    const attending = schedule.filter((p) => p.active);
+
+    return {
+      timezone,
+      today,
+      weekStart: dates[0]!,
+      weekEnd: dates[6]!,
+      rangeStart: range.start,
+      rangeEnd: range.end,
+      options,
+      selectedIds,
+      professionals,
+      days: dates.map((date) => {
+        const list = byDay.get(date) ?? [];
+        const off = attending
+          .map((p) => ({ id: p.id, name: p.name, kind: professionalDayOff(date, timezone, p) }))
+          .filter((x): x is { id: string; name: string; kind: DayOffKind } => x.kind !== null);
+        return {
+          date,
+          isToday: date === today,
+          appointments: list,
+          count: list.filter((a) => a.status !== "CANCELLED").length,
+          off,
+          // Ninguno de los barberos activos mostrados atiende ese día (sin activos mostrados no se marca).
+          closed: attending.length > 0 && off.length === attending.length,
+        };
+      }),
     };
   });
 }

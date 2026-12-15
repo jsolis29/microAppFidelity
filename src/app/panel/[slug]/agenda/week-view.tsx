@@ -1,0 +1,132 @@
+import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatDate, t } from "@/i18n";
+import { agendaHref } from "@/server/modules/barbershop/agenda-week";
+import type { getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
+import { addDaysToDate, formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
+import { STATUS_TONE } from "./status-tone";
+
+const a = t.agenda;
+
+type Week = Awaited<ReturnType<typeof getAgendaWeek>>;
+
+/** Fecha de calendario → texto (se formatea al mediodía UTC para que la zona no cambie el día). */
+const fmt = (date: string, opts: Intl.DateTimeFormatOptions) => formatDate(`${date}T12:00:00Z`, opts, "UTC");
+
+function weekTitle(start: string, end: string) {
+  const sameYear = start.slice(0, 4) === end.slice(0, 4);
+  const sameMonth = sameYear && start.slice(5, 7) === end.slice(5, 7);
+  if (sameMonth) return `${Number(start.slice(8))}–${fmt(end, { day: "numeric", month: "long", year: "numeric" })}`;
+  return `${fmt(start, { day: "numeric", month: "long", ...(sameYear ? {} : { year: "numeric" }) })} – ${fmt(end, { day: "numeric", month: "long", year: "numeric" })}`;
+}
+
+/**
+ * Vista semanal (INC-12). Lista vertical agrupada por día hasta `lg`; desde `lg` una rejilla de 7 columnas (en `md` cada columna quedaba muy angosta).
+ * Solo lectura: cada cita abre su detalle y cada día abre la vista de día (donde están las acciones).
+ */
+export function WeekView({ base, week, barberos }: { base: string; week: Week; barberos: string[] }) {
+  const time = (d: Date) => formatTimeOfDay(utcToZoned(d, week.timezone).minute);
+  const nav = (fecha: string) => agendaHref(base, { vista: "semana", fecha, barberos });
+  const isCurrentWeek = week.today >= week.weekStart && week.today <= week.weekEnd;
+  const showBarber = week.professionals.length !== 1;
+
+  return (
+    <section aria-labelledby="week-title" className="grid gap-3">
+      <div className="flex items-center justify-between gap-2">
+        <Button asChild variant="outline" size="icon" className="size-11">
+          <Link href={nav(addDaysToDate(week.weekStart, -7))} aria-label={a.previousWeek}>
+            <ChevronLeft className="size-4" />
+          </Link>
+        </Button>
+        <div className="grid justify-items-center gap-1 text-center">
+          <h2 id="week-title" className="font-medium">
+            {weekTitle(week.weekStart, week.weekEnd)}
+          </h2>
+          {!isCurrentWeek ? (
+            <Link href={nav(week.today)} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+              {a.thisWeek}
+            </Link>
+          ) : null}
+        </div>
+        <Button asChild variant="outline" size="icon" className="size-11">
+          <Link href={nav(addDaysToDate(week.weekStart, 7))} aria-label={a.nextWeek}>
+            <ChevronRight className="size-4" />
+          </Link>
+        </Button>
+      </div>
+
+      <ol className="grid gap-3 lg:grid-cols-7 lg:gap-2">
+        {week.days.map((day) => {
+          const label = fmt(day.date, { weekday: "long", day: "numeric", month: "long" });
+          const count = day.count === 1 ? a.countOne : a.countMany.replace("{n}", String(day.count));
+          return (
+            <li
+              key={day.date}
+              className={`flex min-w-0 flex-col rounded-lg border bg-surface ${day.isToday ? "border-primary ring-1 ring-primary" : ""}`}
+            >
+              <Link
+                href={agendaHref(base, { fecha: day.date, barberos })}
+                aria-label={`${a.openDay}: ${day.isToday ? `${a.todayBadge}, ` : ""}${label}, ${count}`}
+                aria-current={day.isToday ? "date" : undefined}
+                className="flex min-h-11 items-center justify-between gap-2 rounded-t-lg border-b px-3 py-2 hover:bg-muted lg:flex-col lg:items-start lg:gap-0.5 lg:px-2"
+              >
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="font-medium first-letter:uppercase lg:hidden">{label}</span>
+                  <span className="hidden font-medium first-letter:uppercase lg:inline">{fmt(day.date, { weekday: "short", day: "numeric" })}</span>
+                  {day.isToday ? <Badge tone="info">{a.todayBadge}</Badge> : null}
+                </span>
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count}</span>
+              </Link>
+              <div className="grid gap-2 p-3 lg:p-2">
+                {day.closed ? (
+                  day.count > 0 ? (
+                    <Badge tone="warning" className="w-fit">
+                      {(day.count === 1 ? a.closedWithAppointmentsOne : a.closedWithAppointments).replace("{n}", String(day.count))}
+                    </Badge>
+                  ) : (
+                    <Badge className="w-fit">{a.closedDay}</Badge>
+                  )
+                ) : day.off.length ? (
+                  <p className="text-xs text-muted-foreground">{a.offList.replace("{names}", day.off.map((o) => o.name).join(", "))}</p>
+                ) : null}
+                {day.appointments.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">{a.noAppointments}</p>
+                ) : (
+                  <ul className="grid gap-1.5">
+                    {day.appointments.map((x) => {
+                      const dim = x.status === "CANCELLED" || x.attendanceVoided;
+                      return (
+                        <li key={x.id}>
+                          <Link
+                            href={`${base}/${x.id}`}
+                            className={`grid min-h-11 gap-0.5 rounded-md border px-2.5 py-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
+                          >
+                            <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                              <span className={`font-medium tabular-nums ${x.status === "CANCELLED" ? "line-through" : ""}`}>{time(x.startsAt)}</span>
+                              <span className="min-w-0 break-words">{x.customerFirstName}</span>
+                            </span>
+                            <span className="break-words text-xs text-muted-foreground">
+                              {x.serviceName}
+                              {showBarber ? ` · ${x.professionalName}` : ""}
+                            </span>
+                            <span className="flex flex-wrap gap-1 pt-0.5">
+                              <Badge tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</Badge>
+                              {x.isWalkIn ? <Badge>{a.walkInBadge}</Badge> : null}
+                              {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
+                            </span>
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}

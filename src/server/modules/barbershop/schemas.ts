@@ -2,6 +2,7 @@ import { z } from "zod";
 import { t } from "@/i18n";
 import { optionalText, uuidSchema } from "@/server/lib/validation";
 import { isValidServiceDuration, parsePriceToCents } from "./domain";
+import { MAX_PROFESSIONAL_FILTER } from "./agenda-week";
 import { addDaysToDate, parseLocalDate, parseTimeOfDay, validateWeeklySchedule } from "./scheduling";
 
 const nameSchema = z.string({ error: "Escribe el nombre." }).trim().min(1, "Escribe el nombre.").max(80, "Máximo 80 caracteres.");
@@ -233,9 +234,25 @@ export const appointmentStampSettingsSchema = z.object({
   autoIssueCard: checkbox,
 });
 
+/** Filtro de varios barberos (INC-12): uno o varios UUID, sin repetir, máximo 20. Vacío = todos. */
+const professionalIdsSchema = z
+  .preprocess(
+    (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]).filter((x) => x !== ""),
+    z.array(uuidSchema).max(MAX_PROFESSIONAL_FILTER, `Elige como máximo ${MAX_PROFESSIONAL_FILTER} barberos.`),
+  )
+  .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))]);
+
 export const agendaDaySchema = z.object({
   date: localDateSchema.optional(),
+  /** Un solo barbero (enlaces anteriores a INC-12); se suma a `professionalIds`. */
   professionalId: optionalUuid,
+  professionalIds: professionalIdsSchema,
+});
+
+/** Vista semanal (INC-12): cualquier fecha de la semana (por defecto hoy) y barberos opcionales. */
+export const agendaWeekSchema = z.object({
+  date: localDateSchema.optional(),
+  professionalIds: professionalIdsSchema,
 });
 
 const optionalLocalDate = z

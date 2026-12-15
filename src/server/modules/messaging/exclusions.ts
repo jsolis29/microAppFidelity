@@ -113,7 +113,11 @@ export async function removeContactExclusion(actor: StaffActor, businessId: stri
     const row = rows[0];
     if (!row) throw NOT_FOUND();
     if (row.removed_at) return { changed: false };
-    await tx.contactExclusion.update({ where: { id }, data: { removedAt: new Date(), removedById: actor.userId } });
+    // La hora sale de la BD, como created_at: con new Date() (reloj de Node) quitar en el mismo
+    // milisegundo en que se agregó podía quedar antes de created_at y violar contact_exclusions_removed_chk.
+    await tx.$executeRaw`
+      UPDATE contact_exclusions SET removed_at = GREATEST(now(), created_at), removed_by_id = ${actor.userId}::uuid
+      WHERE id = ${id}::uuid`;
     await audit(tx, actor, {
       businessId,
       action: "contact_exclusion.removed",

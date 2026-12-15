@@ -432,6 +432,18 @@ describe('Lista "no contactar": servicio, historial, auditoría y permisos', () 
     expect(JSON.stringify(logs.map((l) => l.metadata))).not.toContain("8877");
   });
 
+  it("quitar usa la hora de la BD: no falla aunque created_at quede por delante del reloj de Node", async () => {
+    // Reproduce de forma determinista el fallo intermitente: con new Date() la fila quedaba con
+    // removed_at < created_at y violaba contact_exclusions_removed_chk.
+    const created = await withTenant(t.business.id, (tx) =>
+      tx.contactExclusion.create({ data: { businessId: t.business.id, phoneE164: "+50688770099", reason: "OTHER", createdAt: new Date(Date.now() + 5_000) } }),
+    );
+    expect(await removeContactExclusion(t.owner, t.business.id, created.id, ctx)).toEqual({ changed: true });
+    const row = await withTenant(t.business.id, (tx) => tx.contactExclusion.findUniqueOrThrow({ where: { id: created.id } }));
+    expect(row.removedAt!.getTime()).toBeGreaterThanOrEqual(row.createdAt.getTime());
+    expect(row.removedById).toBe(t.owner.userId);
+  });
+
   it("valida el número y el motivo", async () => {
     await expect(addContactExclusion(t.owner, t.business.id, { phone: "123", reason: "OTHER" }, ctx)).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { phone: expect.any(Array) } });
     await expect(addContactExclusion(t.owner, t.business.id, { phone: "88776600", reason: "LO_QUE_SEA" }, ctx)).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { reason: expect.any(Array) } });

@@ -85,7 +85,7 @@ export function QrScanner({ onResult, paused }: { onResult: (text: string) => vo
         <span className="absolute bottom-0 left-0 size-10 rounded-bl-2xl border-b-[3px] border-l-[3px] border-brass-light" />
         <span className="absolute bottom-0 right-0 size-10 rounded-br-2xl border-b-[3px] border-r-[3px] border-brass-light" />
       </div>
-      {error ? <p className="absolute inset-x-0 bottom-0 bg-primary/95 p-4 text-center text-sm text-primary-foreground">{error}</p> : null}
+      {error ? <p className="absolute inset-0 grid place-items-center bg-primary p-8 text-center text-base text-primary-foreground">{error}</p> : null}
     </div>
   );
 }

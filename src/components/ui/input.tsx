@@ -46,7 +46,7 @@ export function Field({
     "aria-describedby": describedBy,
   });
   return (
-    <div className={cn("grid gap-1.5", className)}>
+    <div className={cn("grid content-start gap-1.5", className)}>
       <Label htmlFor={id}>{label}</Label>
       {control}
       {errors?.length ? (

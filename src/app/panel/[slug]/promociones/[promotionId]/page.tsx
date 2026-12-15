@@ -14,7 +14,7 @@ import { getPromotion } from "@/server/modules/promotions/service";
 import { requireBusiness } from "@/server/web/session";
 import { changePromotionStatusAction, duplicatePromotionAction, updatePromotionAction } from "../actions";
 import { PromotionForm } from "../promotion-form";
-import { periodLabel, PromotionStatusBadge } from "../promotion-ui";
+import { formatDay, periodLabel, PromotionStatusBadge } from "../promotion-ui";
 
 export const metadata = { title: "Promoción" };
 
@@ -40,7 +40,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
       </div>
       <PageHeader title={p.name} description={s.templates[p.template].title} actions={<PromotionStatusBadge status={p.effectiveStatus} />} />
 
-      {p.effectiveStatus === "SCHEDULED" ? <Alert>{s.scheduledHint.replace("{fecha}", periodLabel(p.startDate, null).split(" (")[0]!.replace(/^Desde el /, ""))}</Alert> : null}
+      {p.effectiveStatus === "SCHEDULED" ? <Alert>{s.scheduledHint.replace("{fecha}", formatDay(p.startDate))}</Alert> : null}
       {p.effectiveStatus === "ENDED" ? <Alert>{s.endedHint}</Alert> : null}
 
       <Card>

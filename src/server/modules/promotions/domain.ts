@@ -14,6 +14,8 @@ import { formatMoney } from "@/i18n";
 export const PROMOTION_STATUSES = ["DRAFT", "ACTIVE", "PAUSED", "ENDED"] as const;
 export type PromotionStatus = (typeof PROMOTION_STATUSES)[number];
 export type EffectivePromotionStatus = PromotionStatus | "SCHEDULED";
+/** Nadie vuelve a DRAFT: los destinos posibles de un cambio de estado. */
+export type TransitionTarget = Exclude<PromotionStatus, "DRAFT">;
 
 export const BENEFIT_TYPES = ["PERCENT", "FIXED_AMOUNT", "CUSTOM"] as const;
 export type BenefitType = (typeof BENEFIT_TYPES)[number];
@@ -30,7 +32,7 @@ export const BENEFIT_TEXT_MAX = 120;
 export const FIXED_AMOUNT_MAX_CENTS = 1_000_000_000;
 
 /** PRO-RN-01: DRAFT → ACTIVE, ACTIVE ⇄ PAUSED, ACTIVE | PAUSED → ENDED. ENDED es terminal. */
-export const PROMOTION_TRANSITIONS: Record<PromotionStatus, readonly PromotionStatus[]> = {
+export const PROMOTION_TRANSITIONS: Record<PromotionStatus, readonly TransitionTarget[]> = {
   DRAFT: ["ACTIVE"],
   ACTIVE: ["PAUSED", "ENDED"],
   PAUSED: ["ACTIVE", "ENDED"],
@@ -38,7 +40,7 @@ export const PROMOTION_TRANSITIONS: Record<PromotionStatus, readonly PromotionSt
 };
 
 export function canTransition(from: PromotionStatus, to: PromotionStatus): boolean {
-  return PROMOTION_TRANSITIONS[from].includes(to);
+  return (PROMOTION_TRANSITIONS[from] as readonly PromotionStatus[]).includes(to);
 }
 
 export interface PromotionTiming {
@@ -72,7 +74,7 @@ export function canPrepareCampaign(p: PromotionTiming, now: Date): boolean {
 export type TransitionProblem = "NOT_ALLOWED" | "ALREADY_ENDED" | "END_IN_PAST";
 
 /** null si el cambio de estado es válido ahora; si no, el motivo. */
-export function checkTransition(p: PromotionTiming, to: PromotionStatus, now: Date): TransitionProblem | null {
+export function checkTransition(p: PromotionTiming, to: TransitionTarget, now: Date): TransitionProblem | null {
   if (effectiveStatus(p, now) === "ENDED") return "ALREADY_ENDED";
   if (!canTransition(p.status, to)) return "NOT_ALLOWED";
   // Solo un DRAFT puede llegar aquí con el fin vencido (ACTIVE/PAUSED vencidos ya son ENDED).
@@ -81,7 +83,7 @@ export function checkTransition(p: PromotionTiming, to: PromotionStatus, now: Da
 }
 
 /** Cambios de estado que la UI ofrece ahora (vacío si la promoción ya finalizó). */
-export function availableTransitions(p: PromotionTiming, now: Date): PromotionStatus[] {
+export function availableTransitions(p: PromotionTiming, now: Date): TransitionTarget[] {
   return PROMOTION_TRANSITIONS[p.status].filter((to) => checkTransition(p, to, now) === null);
 }
 

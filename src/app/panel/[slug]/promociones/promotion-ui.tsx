@@ -14,10 +14,14 @@ export function PromotionStatusBadge({ status }: { status: EffectivePromotionSta
   return <Badge tone={TONE[status]}>{t.promotions.status[status]}</Badge>;
 }
 
-/** "Del 1 dic. 2026 al 31 dic. 2026" o "Desde el 1 dic. 2026 (sin fecha de fin)". Fechas de calendario locales. */
+/** Fecha de calendario "AAAA-MM-DD" con formato corto (mediodía UTC: el día no cambia al formatear). */
+export function formatDay(d: string): string {
+  return formatDate(`${d}T12:00:00Z`, { dateStyle: "medium" }, "UTC");
+}
+
+/** "Del 1 dic 2026 al 31 dic 2026" o "Desde el 1 dic 2026 (sin fecha de fin)". */
 export function periodLabel(startDate: string, endDate: string | null): string {
-  // Mediodía UTC: la fecha de calendario no cambia al formatear.
-  const fmt = (d: string) => formatDate(`${d}T12:00:00Z`, { dateStyle: "medium" }, "UTC");
+  const fmt = formatDay;
   return endDate
     ? t.promotions.fromTo.replace("{desde}", fmt(startDate)).replace("{hasta}", fmt(endDate))
     : `${t.promotions.from.replace("{fecha}", fmt(startDate))} (${t.promotions.noEnd})`;

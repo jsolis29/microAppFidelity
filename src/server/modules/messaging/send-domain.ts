@@ -11,6 +11,7 @@
  *
  * "Abrir" no es enviar (PRO-RN-15): solo MARKED_SENT cuenta como enviado (y para el límite de frecuencia).
  */
+import { es } from "@/i18n/es";
 import { utcToZoned } from "@/server/modules/barbershop/scheduling";
 
 export const RECIPIENT_STATUSES = ["PENDING", "OPENED", "MARKED_SENT", "SKIPPED", "EXCLUDED"] as const;
@@ -130,3 +131,10 @@ export function campaignMetrics(c: RecipientCounts, openedEver: number) {
   };
 }
 export type CampaignMetrics = ReturnType<typeof campaignMetrics>;
+
+/** Textos del envío con un conteo: singular con 1 ("1 cliente", no "1 clientes"). */
+export function sendCountText(key: "prepareConfirmTitle" | "prepared" | "closeOpenedWarning", n: number): string {
+  const s = es.send;
+  if (n === 1) return s[`${key}One`];
+  return s[key].replace("{n}", String(n));
+}

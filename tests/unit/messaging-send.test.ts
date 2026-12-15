@@ -6,6 +6,7 @@ import {
   maskPhone,
   MAX_RECIPIENTS_PER_CAMPAIGN,
   RECIPIENT_STATUSES,
+  sendCountText,
   undoDeadline,
   undoProblem,
   undoTarget,
@@ -107,5 +108,18 @@ describe("métricas honestas (PRO-RN-19, CA-PRO-07)", () => {
   });
   it("el tope por campaña es 100 (PRO-RN-14)", () => {
     expect(MAX_RECIPIENTS_PER_CAMPAIGN).toBe(100);
+  });
+});
+
+describe("sendCountText (singular con 1)", () => {
+  it("con 1 no dice \"1 clientes\" ni \"1 destinatarios\"", () => {
+    expect(sendCountText("prepareConfirmTitle", 1)).toBe("¿Preparar el envío a 1 cliente?");
+    expect(sendCountText("prepared", 1)).toBe("Envío preparado: 1 destinatario");
+    expect(sendCountText("closeOpenedWarning", 1)).toMatch(/^Tienes 1 chat abierto sin confirmar: cuenta /);
+  });
+  it("con 0 o más de 1 usa el plural con el número", () => {
+    expect(sendCountText("prepareConfirmTitle", 3)).toBe("¿Preparar el envío a 3 clientes?");
+    expect(sendCountText("prepared", 100)).toBe("Envío preparado: 100 destinatarios");
+    expect(sendCountText("closeOpenedWarning", 2)).toMatch(/^Tienes 2 chats abiertos sin confirmar: cuentan /);
   });
 });

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
 import type { ActionResult } from "@/server/lib/errors";
 import type { PrepareResult } from "@/server/modules/messaging/campaign-send";
-import { MAX_RECIPIENTS_PER_CAMPAIGN } from "@/server/modules/messaging/send-domain";
+import { MAX_RECIPIENTS_PER_CAMPAIGN, sendCountText } from "@/server/modules/messaging/send-domain";
 import type { Reach } from "../../segmentos/reach-summary";
 
 const s = t.send;
@@ -65,7 +65,7 @@ export function PrepareButton({ action, detailHref, blockedReason, dirty, reach 
             .replace("{max}", String(MAX_RECIPIENTS_PER_CAMPAIGN)),
           { duration: 10_000 },
         );
-      else toast.success(s.prepared.replace("{n}", String(d.prepared)));
+      else toast.success(sendCountText("prepared", d.prepared));
       setOpen(false);
       if (detailHref) router.push(detailHref);
     });
@@ -83,7 +83,7 @@ export function PrepareButton({ action, detailHref, blockedReason, dirty, reach 
         <AlertDialog.Portal>
           <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
           <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-white p-6 shadow-lg">
-            <AlertDialog.Title className="text-lg font-semibold">{s.prepareConfirmTitle.replace("{n}", String(willPrepare))}</AlertDialog.Title>
+            <AlertDialog.Title className="text-lg font-semibold">{sendCountText("prepareConfirmTitle", willPrepare)}</AlertDialog.Title>
             <AlertDialog.Description asChild>
               <div className="grid gap-2 text-sm text-muted-foreground">
                 <p className="font-medium text-foreground">

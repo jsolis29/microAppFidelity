@@ -26,6 +26,12 @@ export function isE164(value: string): boolean {
   return E164.test(value);
 }
 
+/** Número E.164 legible para el cliente: "+506 8888 1234" en Costa Rica; otros países tal cual. */
+export function formatPhone(e164: string): string {
+  const m = /^\+506(\d{4})(\d{4})$/.exec(e164);
+  return m ? `+506 ${m[1]} ${m[2]}` : e164;
+}
+
 function crResult(national: string): PhoneResult {
   if (!CR_NATIONAL.test(national)) return { ok: false, reason: "INVALID" };
   const landline = national[0] === "2" || national[0] === "4";

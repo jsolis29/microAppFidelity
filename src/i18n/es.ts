@@ -620,6 +620,7 @@ export const es = {
     prepareSaveFirst: "Guarda los cambios antes de preparar el envío.",
     prepareNewFirst: "Guarda el borrador para poder preparar el envío.",
     prepareConfirmTitle: "¿Preparar el envío a {n} clientes?",
+    prepareConfirmTitleOne: "¿Preparar el envío a 1 cliente?",
     prepareConfirmBody: "Se enviará desde tu WhatsApp, uno por uno. El mensaje y la lista quedan fijos: si cambias la promoción, prepara una campaña nueva.",
     prepareConfirmCounts: "Segmento: {segmento} · Contactables: {contactables}",
     prepareConfirmCap:
@@ -627,6 +628,7 @@ export const es = {
     prepareConfirm: "Preparar envío",
     preparing: "Preparando…",
     prepared: "Envío preparado: {n} destinatarios",
+    preparedOne: "Envío preparado: 1 destinatario",
     preparedLeftOut:
       "Envío preparado: {n} destinatarios. Quedaron fuera {fuera} por el tope de {max}: cuando termines esta campaña, prepara otra con el mismo segmento.",
     preparedAlready: "Esta campaña ya estaba preparada.",
@@ -695,6 +697,7 @@ export const es = {
     closeDescription: "Ya no podrás abrir chats ni marcar envíos en esta campaña. Las métricas se conservan.",
     /** Revisión PO N-5: al cerrar con chats abiertos sin confirmar. */
     closeOpenedWarning: "Tienes {n} chats abiertos sin confirmar: cuentan para el límite de frecuencia aunque no los confirmes.",
+    closeOpenedWarningOne: "Tienes 1 chat abierto sin confirmar: cuenta para el límite de frecuencia aunque no lo confirmes.",
     closed: "Campaña cerrada",
     preparedOn: "Preparada el {fecha}",
     errors: {

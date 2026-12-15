@@ -4,6 +4,7 @@ import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { CheckboxField, TextField } from "@/components/ui/form-fields";
 import { WhatsAppConsentLabel } from "@/components/cards/whatsapp-consent-label";
 import { t } from "@/i18n";
+import { formatPhone } from "@/server/modules/messaging/phone";
 import { grantWhatsAppAction, withdrawWhatsAppAction } from "../actions";
 
 export interface WhatsAppConsentItem {
@@ -29,7 +30,7 @@ export function WhatsAppConsents({ items }: { items: WhatsAppConsentItem[] }) {
           <li key={it.profileId} className="grid gap-2 border-t pt-3 first:border-t-0 first:pt-0">
             {it.contactable ? (
               <>
-                <p className="text-sm">{fill(c.portal.granted, it.businessName, it.phone ?? "")}</p>
+                <p className="text-sm">{fill(c.portal.granted, it.businessName, it.phone ? formatPhone(it.phone) : "")}</p>
                 <ActionForm action={withdrawWhatsAppAction.bind(null, it.profileId)} successMessage={c.portal.withdrawn}>
                   <SubmitButton variant="outline" size="sm">{c.portal.withdraw}</SubmitButton>
                 </ActionForm>

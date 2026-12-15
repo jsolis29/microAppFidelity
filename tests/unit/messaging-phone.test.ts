@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isE164, normalizePhone } from "@/server/modules/messaging/phone";
+import { formatPhone, isE164, normalizePhone } from "@/server/modules/messaging/phone";
 
 const ok = (raw: string, country?: string) => {
   const r = normalizePhone(raw, country);
@@ -104,5 +104,15 @@ describe("isE164", () => {
     expect(isE164("+50688881234")).toBe(true);
     expect(isE164("50688881234")).toBe(false);
     expect(isE164("+506 8888 1234")).toBe(false);
+  });
+});
+
+describe("formatPhone (número legible para el cliente)", () => {
+  it("agrupa un número de Costa Rica: +506 8888 1234", () => {
+    expect(formatPhone("+50688881234")).toBe("+506 8888 1234");
+  });
+  it("deja igual otros países o valores no normalizados", () => {
+    expect(formatPhone("+14155550123")).toBe("+14155550123");
+    expect(formatPhone("8888-1234")).toBe("8888-1234");
   });
 });

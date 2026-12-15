@@ -8,6 +8,7 @@ import { formatDate, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getCampaignSend } from "@/server/modules/messaging/campaign-send";
+import { sendCountText } from "@/server/modules/messaging/send-domain";
 import { requireBusiness } from "@/server/web/session";
 import {
   closeCampaignAction,
@@ -146,7 +147,7 @@ export default async function CampaignSendPage({ params }: PageProps<"/panel/[sl
             description={
               openedPending > 0 ? (
                 <>
-                  {s.closeDescription} <strong className="text-foreground">{s.closeOpenedWarning.replace("{n}", String(openedPending))}</strong>
+                  {s.closeDescription} <strong className="text-foreground">{sendCountText("closeOpenedWarning", openedPending)}</strong>
                 </>
               ) : (
                 s.closeDescription

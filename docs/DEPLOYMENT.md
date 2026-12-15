@@ -109,7 +109,10 @@ y pon un proxy HTTPS delante del puerto 3000.
 
 ## 4b. AWS Amplify (Gen 3)
 
-> Estado: código preparado; **sin verificar todavía en un despliegue real**.
+> Estado (2026-12-15): el build, las 17 migraciones y las páginas sin base funcionan en `preview`. **La base
+> administrada de Amplify no sirve para esta app**: su único rol utilizable (`amplify_admin`) tiene `BYPASSRLS` y no
+> puede crear roles ni cambiar a uno restringido. La app se niega a conectar (`/api/health` → 503). Falta pasar a una
+> base externa con el rol restringido de la sección 1.
 
 `amplify.jsonc` define el build y una base PostgreSQL 17 administrada. Diferencias con los otros despliegues:
 

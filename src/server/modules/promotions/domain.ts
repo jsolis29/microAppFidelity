@@ -111,6 +111,16 @@ export function isEndsAtExtension(current: Date | null, next: Date | null): bool
   return next.getTime() >= current.getTime();
 }
 
+/**
+ * Fin pedido en la edición en vivo (B-1 de la revisión de INC-08). Un campo vacío u omitido (`requested = null`)
+ * **conserva** el fin actual; quitarlo exige marcar `noEnd` ("Sin fecha de fin"), que manda sobre la fecha.
+ * Después hay que validar el resultado con `isEndsAtExtension`.
+ */
+export function nextLiveEndsAt(current: Date | null, requested: Date | null, noEnd: boolean): Date | null {
+  if (noEnd) return null;
+  return requested ?? current;
+}
+
 /** Beneficio que ofrece cada plantilla (PO §2.1). El primero es el que se preselecciona. */
 export const TEMPLATE_BENEFITS: Record<PromotionTemplate, readonly BenefitType[]> = {
   PERCENT: ["PERCENT"],

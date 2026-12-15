@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { ActionResult } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { addContactExclusion, removeContactExclusion } from "@/server/modules/messaging/exclusions";
+import { PROMOTION_CLEARABLE_FIELDS } from "@/server/modules/promotions/schemas";
 import { changePromotionStatus, createPromotion, duplicatePromotion, updatePromotion } from "@/server/modules/promotions/service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
@@ -26,7 +27,8 @@ export async function createPromotionAction(slug: string, _: ActionResult<unknow
 export async function updatePromotionAction(slug: string, promotionId: string, _: ActionResult<unknown> | null, form: FormData) {
   return runAction("update_promotion", async () => {
     const { actor, businessId, ctx } = await scope(slug);
-    await updatePromotion(actor, businessId, promotionId, formToObject(form), ctx);
+    // Vacío = borrar el texto; omitido = conservarlo (edición en vivo, B-1 de INC-08).
+    await updatePromotion(actor, businessId, promotionId, formToObject(form, { keepEmpty: PROMOTION_CLEARABLE_FIELDS }), ctx);
   });
 }
 

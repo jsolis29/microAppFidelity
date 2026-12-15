@@ -401,7 +401,7 @@ export const es = {
     backToList: "Volver a promociones",
     templates: {
       PERCENT: { title: "Porcentual", example: "Ej.: 15 % de descuento en cualquier servicio", name: "Descuento" },
-      FIXED: { title: "Monto fijo", example: "Ej.: ₡2000 de descuento en tu próxima visita", name: "Descuento fijo" },
+      FIXED: { title: "Monto fijo", example: "Ej.: 2000 de descuento en tu próxima visita", name: "Descuento fijo" },
       FREQUENCY: { title: "Frecuencia", example: "Ej.: premio para quienes vienen seguido", name: "Premio a clientes frecuentes" },
       INACTIVE: { title: "Te extrañamos", example: "Ej.: un beneficio para que vuelvan quienes no vienen hace tiempo", name: "Te extrañamos" },
       CUSTOM: { title: "Personalizada", example: "Ej.: lavado de cabello gratis con tu corte", name: "Promoción" },
@@ -421,7 +421,10 @@ export const es = {
       startDate: "Empieza el",
       endDate: "Termina el (opcional)",
       endDateHint: "Último día de la promoción, incluido. Déjalo vacío si no vence.",
-      endDateLiveHint: "Solo puedes extender la fecha de fin.",
+      endDateLiveHint: "Solo puedes extender la fecha de fin. Si lo dejas vacío, se conserva la actual.",
+      noEnd: "Sin fecha de fin",
+      noEndHint: "Si la marcas, la promoción no vencerá y no podrás volver a ponerle fecha. Para cortarla usa Finalizar.",
+      noEndCurrent: "Esta promoción no tiene fecha de fin. Para cortarla usa Finalizar.",
     },
     benefitTypes: { PERCENT: "Porcentaje", FIXED_AMOUNT: "Monto fijo", CUSTOM: "Personalizado" },
     status: { DRAFT: "Borrador", SCHEDULED: "Programada", ACTIVE: "Activa", PAUSED: "Pausada", ENDED: "Finalizada" },
@@ -436,6 +439,7 @@ export const es = {
     saveDraft: "Guardar borrador",
     save: "Guardar cambios",
     saved: "Promoción guardada",
+    saving: "Guardando…",
     created: "Borrador creado",
     actions: {
       ACTIVE: "Activar",
@@ -448,6 +452,8 @@ export const es = {
       ACTIVE: "La promoción quedará vigente según sus fechas. Después solo podrás cambiar la descripción, las condiciones y extender el fin.",
       RESUME: "La promoción vuelve a estar vigente.",
       PAUSED: "La promoción deja de estar vigente hasta que la reanudes.",
+      /** N-2: pausar una programada (todavía no estaba vigente). */
+      PAUSED_SCHEDULED: "La promoción no entrará en vigencia hasta que la reanudes.",
       ENDED: "Finalizar es definitivo: no se puede reactivar. Podrás duplicarla como un borrador nuevo.",
       duplicate: "Se crea un borrador nuevo con los mismos datos. La promoción original no cambia.",
     },
@@ -475,7 +481,6 @@ export const es = {
       alreadyEnded: "Esta promoción ya finalizó.",
       activateEndInPast: "La fecha de fin ya pasó: cámbiala antes de activar.",
       notEditable: "Esta promoción ya finalizó y no se puede editar.",
-      changedMeanwhile: "La promoción cambió mientras la editabas. Recarga la página.",
     },
   },
   segments: {

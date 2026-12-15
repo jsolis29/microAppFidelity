@@ -33,9 +33,9 @@ export default async function PromotionsPage({ params }: PageProps<"/panel/[slug
         description={s.description}
         actions={
           canManage ? (
-            <Button asChild>
+            <Button asChild size="lg">
               <Link href={`${base}/nueva`}>
-                <Plus className="size-4" /> {s.newPromotion}
+                <Plus className="size-4" aria-hidden /> {s.newPromotion}
               </Link>
             </Button>
           ) : null
@@ -57,15 +57,29 @@ export default async function PromotionsPage({ params }: PageProps<"/panel/[slug
       </nav>
       {!canManage ? <Alert>{s.readOnly}</Alert> : null}
       {data.items.length === 0 ? (
-        <EmptyState icon={<BadgePercent />} title={s.empty} description={s.emptyHint} />
+        <EmptyState
+          icon={<BadgePercent aria-hidden />}
+          title={s.empty}
+          description={s.emptyHint}
+          action={
+            canManage ? (
+              <Button asChild size="lg">
+                <Link href={`${base}/nueva`}>
+                  <Plus className="size-4" aria-hidden /> {s.newPromotion}
+                </Link>
+              </Button>
+            ) : null
+          }
+        />
       ) : (
         <ul className="grid gap-3">
           {data.items.map((p) => (
             <li key={p.id}>
-              <Card>
+              {/* Toda la tarjeta es el destino del enlace (enlace estirado): objetivo táctil amplio en el celular. */}
+              <Card className="relative transition-colors hover:bg-muted/50">
                 <CardContent className="grid gap-1 p-4">
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <Link href={`${base}/${p.id}`} className="font-medium hover:underline">
+                    <Link href={`${base}/${p.id}`} className="font-medium after:absolute after:inset-0 after:content-[''] hover:underline">
                       {p.name}
                     </Link>
                     <PromotionStatusBadge status={p.effectiveStatus} />

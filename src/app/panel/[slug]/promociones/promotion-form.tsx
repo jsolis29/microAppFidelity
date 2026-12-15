@@ -5,6 +5,7 @@ import { ActionForm, SubmitButton, type FormAction } from "@/components/ui/actio
 import { SelectField, TextAreaField, TextField } from "@/components/ui/form-fields";
 import { t } from "@/i18n";
 import { TEMPLATE_BENEFITS, type BenefitType, type PromotionTemplate } from "@/server/modules/promotions/domain";
+import { PROMO_FORM_CONTROLS } from "./promotion-ui";
 
 const s = t.promotions;
 const f = s.fields;
@@ -48,7 +49,7 @@ export function PromotionForm({
   );
 
   return (
-    <ActionForm action={action} successMessage={successMessage} className="sm:grid-cols-2">
+    <ActionForm action={action} successMessage={successMessage} className={`sm:grid-cols-2 ${PROMO_FORM_CONTROLS}`}>
       <input type="hidden" name="template" value={template} />
       <TextField className="sm:col-span-2" label={f.name} name="name" defaultValue={values.name ?? s.templates[template].name} maxLength={80} required />
       {options.length > 1 ? (
@@ -63,7 +64,7 @@ export function PromotionForm({
         <input type="hidden" name="benefitType" value={benefitType} />
       )}
       {benefitType === "PERCENT" ? (
-        <TextField label={f.percent} name="percent" type="number" inputMode="numeric" step={1} defaultValue={values.percent ?? ""} hint={f.percentHint} required />
+        <TextField label={f.percent} name="percent" type="number" inputMode="numeric" min={1} max={100} step={1} defaultValue={values.percent ?? ""} hint={f.percentHint} required />
       ) : benefitType === "FIXED_AMOUNT" ? (
         <TextField label={`${f.amount} (${currencySymbol})`} name="amount" inputMode="decimal" defaultValue={values.amount ?? ""} hint={f.amountHint} required />
       ) : (
@@ -74,7 +75,9 @@ export function PromotionForm({
       <TextAreaField className="sm:col-span-2" label={f.description} name="description" defaultValue={values.description ?? ""} maxLength={500} />
       <TextAreaField className="sm:col-span-2" label={f.terms} name="terms" defaultValue={values.terms ?? ""} maxLength={1000} hint={f.termsHint} />
       <div className="sm:col-span-2">
-        <SubmitButton>{submitLabel}</SubmitButton>
+        <SubmitButton size="lg" className="w-full sm:w-auto" pendingText={s.saving}>
+          {submitLabel}
+        </SubmitButton>
       </div>
     </ActionForm>
   );

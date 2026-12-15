@@ -910,3 +910,32 @@ Ninguno.
   - `exclusions.removeTitle` muestra el número completo en el diálogo: está bien (solo OWNER/MANAGER), no cambiar.
 - **N-5. Etiquetas de auditoría** (sigue INC-08 N-3): agregar "Número agregado a no contactar" y "Número quitado de no contactar" para `contact_exclusion.added/removed` en `ACTION_LABELS` de `src/components/audit/audit-table.tsx`.
 - **N-6. Para INC-11:** la revalidación de PRO-RN-18 al abrir WhatsApp debe usar la misma `exclusionReasonOf` (consentimiento, teléfono, lista y frecuencia) con la fila del destinatario bloqueada, para que el motivo mostrado ("Excluido: retiró consentimiento", "Excluido: no contactar") coincida con el desglose de INC-09.
+
+## Verificación PO de la revisión de INC-08
+
+Fecha: 2026-12-15 · Rama `fix/promociones-revision` (sin commit) · Revisado con `git diff` y `live-edit-form.tsx`. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO.** B-1 queda resuelto tal como se pidió, y N-1, N-2, N-4 y N-5 también. El cambio en el helper compartido es opcional y no afecta a otros formularios. Se puede abrir el PR (con `npm test`, `lint` y `typecheck` en verde) antes de empezar INC-11.
+
+| Punto | Estado | Evidencia |
+|---|---|---|
+| B-1.1 Fecha vacía u omitida conserva el fin; casilla "Sin fecha de fin" explícita | ✔ | `nextLiveEndsAt` (`domain.ts`): `noEnd` manda sobre la fecha y, si no hay fecha, se usa la actual. Después se valida con `isEndsAtExtension`. `LiveEditForm` muestra la casilla solo si hay fin, desactiva la fecha al marcarla, y sin fin actual muestra `noEndCurrent` en lugar del campo. |
+| B-1.1 Aviso de que es irreversible | ✔ | `fields.noEndHint`, con el texto exacto pedido, va junto a la casilla. |
+| B-1.2 `description`/`terms` omitidos se conservan; `""` los borra | ✔ | `liveText` en `schemas.ts` (`undefined` = conservar, `""` o solo espacios = `null`). `service.ts` ya no usa `?? null`. La acción envía estos campos vacíos con `keepEmpty`. El borrador no cambia: `schemas.ts:78-79` sigue convirtiendo en `null`. |
+| B-1.3 Auditoría `metadata.endsAt {from,to}` | ✔ | Solo se registra cuando el fin cambia (ISO o `null`). No guarda texto libre. |
+| B-1.4 Pruebas | ✔ | Integración: vaciar la fecha (`undefined`, `""`, `"   "`, `null`) conserva el fin; `noEnd=on` lo quita y se audita con from/to; extender la fecha también se audita; `{}` no cambia nada; los textos omitidos se conservan y `""` los borra. Unitarias: `nextLiveEndsAt`, `promotionLiveSchema`, y `formToObject` con y sin `keepEmpty`. |
+| Helper `formToObject` (`validation.ts`) | ✔ | El parámetro es opcional y por defecto vale `keepEmpty = []`, así que sin él el comportamiento es el mismo de siempre. La única llamada con `keepEmpty` es `updatePromotionAction`. Las otras ~40 llamadas no cambiaron, y una prueba unitaria confirma que sin la opción el vacío sigue siendo `undefined`. |
+| N-1 Borrador con el fin vencido | ✔ | `endPassed` en la vista y un `Alert` de advertencia con `errors.activateEndInPast`. Probado. |
+| N-2 Pausar una programada | ✔ | Usa `confirm.PAUSED_SCHEDULED` cuando `effectiveStatus === "SCHEDULED"`. |
+| N-3 Etiquetas de auditoría | ✔ (INC-09) | No forma parte de esta revisión. |
+| N-4 Ejemplo sin símbolo de moneda | ✔ | "Ej.: 2000 de descuento en tu próxima visita". |
+| N-5 `changedMeanwhile` | ✔ | Se quitó y no queda ninguna referencia. |
+| UI/UX: objetivos de 44 px | ✔ | `PROMO_FORM_CONTROLS` (h-11 y 16 px en el celular), botones `lg` (h-12), enlaces "Volver" con `min-h-11`, etiqueta de la casilla con `min-h-11`, enlace estirado a toda la tarjeta en la lista. |
+| UI/UX: etiquetas y errores junto al campo | ✔ | Todos los campos usan `TextField`, `TextAreaField` o `CheckboxField` con etiqueta. `fieldError("endDate")` aparece bajo la fecha. |
+| UI/UX: estado de carga | ✔ | `SubmitButton pendingText={s.saving}` ("Guardando…"). |
+| UI/UX: textos en "tú" | ✔ | Los textos nuevos de `es.ts` no usan voseo. |
+| UI/UX: sin colores ni fuentes nuevos | ✔ | Solo se usan tokens existentes (`muted`, `Alert tone="warning"`, `Button size="lg"`). |
+
+**Observaciones (no bloqueantes):**
+- Marcar "Sin fecha de fin" no pide confirmación aparte; se apoya en el aviso. Es suficiente para el MVP.
+- N-6 sigue pendiente para INC-11.

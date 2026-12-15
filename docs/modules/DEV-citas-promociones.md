@@ -828,6 +828,21 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   Entrada "Promociones" en el menú (en el celular queda en "Más").
 - **Abierto para el PO**: ¿una promoción "Programada" debería admitir campañas de anuncio antes de empezar? Hoy no.
 
+#### Revisión INC-08 aplicada (rama `fix/promociones-revision`)
+
+- **B-1**: en la edición en vivo, la fecha vacía u omitida conserva el fin (`nextLiveEndsAt` en `domain.ts`); quitarlo
+  exige la casilla `noEnd` "Sin fecha de fin" (solo visible si hay fin, con el aviso de que es irreversible; manda sobre la
+  fecha prellenada). Sin fin actual no se ofrece fecha. `description`/`terms` omitidos se conservan y solo `""` los borra
+  (`promotionLiveSchema`; la acción usa `formToObject(form, { keepEmpty: PROMOTION_CLEARABLE_FIELDS })` para distinguir
+  ambos casos). `promotion.updated` registra `metadata.endsAt: { from, to }` (ISO o `null`) cuando el fin cambia.
+  `updatePromotion(..., {})` ya no cambia nada. Sin migración.
+- **N-1**: un borrador con el fin vencido muestra un aviso con `errors.activateEndInPast` (campo `endPassed` en la vista).
+- **N-2**: "Pausar" en una programada usa `confirm.PAUSED_SCHEDULED`. **N-4**: ejemplo de monto fijo sin símbolo de moneda.
+  **N-5**: se quitó `errors.changedMeanwhile` (sin uso). N-3 ya se resolvió en INC-09.
+- **UI/UX** (lista, alta, detalle): controles de 44 px con texto de 16 px en el celular, botones de acción y envío `lg`
+  con estado "Guardando…", enlace estirado a toda la tarjeta en la lista, estado vacío con botón de alta, íconos
+  decorativos `aria-hidden`, porcentaje con `min`/`max` e `inputmode`.
+
 ### Notas de INC-09 (segmentos con conteo de contactables y lista "no contactar"; PRO-04, PRO-05, PRO-RN-05 a 07, 23, 25, 26)
 
 - **Lista "no contactar"** (migración `20261222000000_contact_exclusions`, tabla `contact_exclusions`): `business_id`,

@@ -13,10 +13,12 @@ import {
   effectiveStatus,
   isBenefitAllowed,
   isEndsAtExtension,
+  nextLiveEndsAt,
   PROMOTION_STATUSES,
   type PromotionTiming,
 } from "@/server/modules/promotions/domain";
-import { promotionDraftSchema } from "@/server/modules/promotions/schemas";
+import { formToObject } from "@/server/lib/validation";
+import { PROMOTION_CLEARABLE_FIELDS, promotionDraftSchema, promotionLiveSchema } from "@/server/modules/promotions/schemas";
 
 const NOW = new Date("2026-12-14T15:00:00Z");
 const DAY = 86_400_000;
@@ -96,6 +98,14 @@ describe("edición por estado", () => {
     expect(isEndsAtExtension(ahead(5), ahead(4))).toBe(false);
     expect(isEndsAtExtension(null, ahead(30))).toBe(false);
   });
+
+  it("B-1: en vivo, sin fecha se conserva el fin; solo noEnd lo quita (y manda sobre la fecha)", () => {
+    expect(nextLiveEndsAt(ahead(5), null, false)).toEqual(ahead(5));
+    expect(nextLiveEndsAt(ahead(5), ahead(8), false)).toEqual(ahead(8));
+    expect(nextLiveEndsAt(ahead(5), null, true)).toBeNull();
+    expect(nextLiveEndsAt(ahead(5), ahead(5), true)).toBeNull();
+    expect(nextLiveEndsAt(null, null, false)).toBeNull();
+  });
 });
 
 describe("beneficio (PRO-RN-04) y plantillas (PRO-03)", () => {
@@ -162,5 +172,30 @@ describe("esquema del formulario", () => {
     expect(promotionDraftSchema.safeParse({ ...base, benefitType: "CUSTOM", benefitText: "x" }).error?.issues[0]?.path).toEqual(["benefitType"]);
     expect(promotionDraftSchema.safeParse({ ...base, percent: "10", endDate: "2026-12-13" }).error?.issues[0]?.path).toEqual(["endDate"]);
     expect(promotionDraftSchema.safeParse({ ...base, percent: "10", endDate: "2026-12-14" }).success).toBe(true);
+  });
+});
+
+describe("esquema de la edición en vivo (B-1)", () => {
+  it("omitido = conservar (undefined); vacío = borrar (null); noEnd solo con la casilla marcada", () => {
+    expect(promotionLiveSchema.parse({})).toEqual({ description: undefined, terms: undefined, endDate: null, noEnd: false });
+    expect(promotionLiveSchema.parse({ description: "", terms: "  ", endDate: "" })).toEqual({ description: null, terms: null, endDate: null, noEnd: false });
+    expect(promotionLiveSchema.parse({ description: " Hola ", noEnd: "on", endDate: "2026-12-20" })).toEqual({
+      description: "Hola",
+      terms: undefined,
+      endDate: "2026-12-20",
+      noEnd: true,
+    });
+  });
+
+  it("el formulario envía description/terms vacíos (para poder borrarlos) y omite la fecha vacía", () => {
+    const form = new FormData();
+    form.set("description", "");
+    form.set("terms", "Válido lunes");
+    form.set("endDate", "");
+    const input = formToObject(form, { keepEmpty: PROMOTION_CLEARABLE_FIELDS });
+    expect(input).toEqual({ description: "", terms: "Válido lunes", endDate: undefined });
+    expect(promotionLiveSchema.parse(input)).toMatchObject({ description: null, terms: "Válido lunes", endDate: null, noEnd: false });
+    // Sin keepEmpty, el comportamiento de siempre: vacío = undefined.
+    expect(formToObject(form).description).toBeUndefined();
   });
 });

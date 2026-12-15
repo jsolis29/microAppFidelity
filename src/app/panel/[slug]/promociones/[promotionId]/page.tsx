@@ -2,10 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
-import { TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Alert, PageHeader } from "@/components/ui/misc";
 import { currencySymbol, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
@@ -15,6 +13,7 @@ import { getPromotion } from "@/server/modules/promotions/service";
 import { requireBusiness } from "@/server/web/session";
 import { changePromotionStatusAction, duplicatePromotionAction, updatePromotionAction } from "../actions";
 import { PromotionForm } from "../promotion-form";
+import { LiveEditForm } from "./live-edit-form";
 import { formatDay, periodLabel, PromotionStatusBadge } from "../promotion-ui";
 
 export const metadata = { title: "Promoción" };
@@ -38,14 +37,16 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={base} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
-          <ArrowLeft className="size-4" /> {s.backToList}
+        <Link href={base} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+          <ArrowLeft className="size-4" aria-hidden /> {s.backToList}
         </Link>
       </div>
       <PageHeader title={p.name} description={s.templates[p.template].title} actions={<PromotionStatusBadge status={p.effectiveStatus} />} />
 
       {p.effectiveStatus === "SCHEDULED" ? <Alert>{s.scheduledHint.replace("{fecha}", formatDay(p.startDate))}</Alert> : null}
       {p.effectiveStatus === "ENDED" ? <Alert>{s.endedHint}</Alert> : null}
+      {/* N-1: un borrador con el fin vencido no ofrece "Activar"; se explica por qué. */}
+      {p.effectiveStatus === "DRAFT" && p.endPassed ? <Alert tone="warning">{s.errors.activateEndInPast}</Alert> : null}
 
       <Card>
         <CardContent className="grid gap-3 pt-6 text-sm">
@@ -63,15 +64,18 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
             <div className="flex flex-wrap gap-2 pt-2">
               {p.transitions.map((to) => {
                 const key = to === "ACTIVE" && p.status === "PAUSED" ? "RESUME" : to;
+                // N-2: una programada todavía no estaba vigente.
+                const description = to === "PAUSED" && p.effectiveStatus === "SCHEDULED" ? s.confirm.PAUSED_SCHEDULED : s.confirm[key];
                 return (
                   <ConfirmAction
                     key={to}
                     action={changePromotionStatusAction.bind(null, slug, p.id, to)}
                     title={`${s.actions[key]}: ${p.name}`}
-                    description={s.confirm[key]}
+                    description={description}
                     confirmLabel={s.actions[key]}
                     successMessage={s.done[key]}
                     variant={to === "ACTIVE" ? "default" : "outline"}
+                    size="lg"
                     danger={to === "ENDED"}
                   >
                     {s.actions[key]}
@@ -85,6 +89,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
                 confirmLabel={s.actions.duplicate}
                 successMessage={s.done.duplicate}
                 variant={p.effectiveStatus === "ENDED" ? "default" : "outline"}
+                size="lg"
               >
                 {s.actions.duplicate}
               </ConfirmAction>
@@ -130,21 +135,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
             ) : (
               <>
                 <Alert>{s.liveEditHint}</Alert>
-                <ActionForm action={updatePromotionAction.bind(null, slug, p.id)} successMessage={s.saved} className="sm:grid-cols-2">
-                  <TextField
-                    label={s.fields.endDate}
-                    name="endDate"
-                    type="date"
-                    min={p.endDate ?? data.today}
-                    defaultValue={p.endDate ?? ""}
-                    hint={s.fields.endDateLiveHint}
-                  />
-                  <TextAreaField className="sm:col-span-2" label={s.fields.description} name="description" defaultValue={p.description ?? ""} maxLength={500} />
-                  <TextAreaField className="sm:col-span-2" label={s.fields.terms} name="terms" defaultValue={p.terms ?? ""} maxLength={1000} />
-                  <div className="sm:col-span-2">
-                    <SubmitButton>{s.save}</SubmitButton>
-                  </div>
-                </ActionForm>
+                <LiveEditForm action={updatePromotionAction.bind(null, slug, p.id)} endDate={p.endDate} description={p.description} terms={p.terms} />
               </>
             )}
           </CardContent>

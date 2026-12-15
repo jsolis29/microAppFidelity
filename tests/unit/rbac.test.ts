@@ -35,7 +35,7 @@ describe("matriz de permisos", () => {
 
   it("el empleado solo opera la caja", () => {
     const allowed = PERMISSIONS.filter((p) => can(actor("EMPLOYEE"), p, BIZ));
-    expect(allowed.sort()).toEqual(["appointment:manage", "appointment:read", "card:read", "customer:read", "reward:redeem", "stamp:create"]);
+    expect(allowed.sort()).toEqual(["appointment:manage", "appointment:read", "card:read", "consent:withdraw", "customer:read", "reward:redeem", "stamp:create"]);
   });
 
   it("barbería: todos ven el catálogo; solo propietario y administrador lo gestionan", () => {
@@ -61,6 +61,17 @@ describe("matriz de permisos", () => {
     expect(can(actor("MANAGER"), "attendance:void", BIZ)).toBe(true);
     expect(can(actor("EMPLOYEE"), "attendance:void", BIZ)).toBe(false);
     expect(can(actor(null, { superAdmin: true }), "attendance:void", OTHER)).toBe(false);
+  });
+
+  it("consentimiento: propietario y administrador ven el historial; todos registran bajas; nadie da altas", () => {
+    for (const role of ["OWNER", "MANAGER"] as const) expect(can(actor(role), "consent:read", BIZ)).toBe(true);
+    expect(can(actor("EMPLOYEE"), "consent:read", BIZ)).toBe(false);
+    expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "consent:read", BIZ))).toBe("FORBIDDEN");
+    for (const role of ["OWNER", "MANAGER", "EMPLOYEE"] as const) expect(can(actor(role), "consent:withdraw", BIZ)).toBe(true);
+    const sa = actor(null, { superAdmin: true });
+    expect(can(sa, "consent:read", OTHER)).toBe(true);
+    expect(can(sa, "consent:withdraw", OTHER)).toBe(false);
+    expect(PERMISSIONS.some((p) => p.startsWith("consent:") && p !== "consent:read" && p !== "consent:withdraw")).toBe(false);
   });
 
   it("el administrador no ve la auditoría", () => {

@@ -132,6 +132,7 @@ export async function getPublicProgram(businessSlug: string, programId: string) 
         imageKey: true,
         maxCards: true,
         businessId: true,
+        business: { select: { country: true } },
       },
     });
     if (!p) return null;

@@ -1,25 +1,28 @@
 import { z } from "zod";
 import { emailSchema, personNameSchema } from "@/server/modules/auth/schemas";
+import { es } from "@/i18n/es";
 import { paginationSchema } from "@/server/lib/validation";
+import { phoneInputSchema } from "@/server/modules/messaging/schemas";
 
 const checkbox = z
   .union([z.boolean(), z.literal("on"), z.literal("true")])
   .optional()
   .transform((v) => v === true || v === "on" || v === "true");
 
-export const joinProgramSchema = z.object({
-  name: personNameSchema,
-  email: emailSchema,
-  phone: z
-    .string()
-    .trim()
-    .max(30)
-    .regex(/^[+0-9 ()-]*$/, "Teléfono inválido.")
-    .optional()
-    .transform((v) => v || undefined),
-  acceptTerms: checkbox.refine((v) => v, "Debes aceptar los términos y la política de privacidad."),
-  marketingOptIn: checkbox,
-});
+export const joinProgramSchema = z
+  .object({
+    name: personNameSchema,
+    email: emailSchema,
+    phone: phoneInputSchema,
+    acceptTerms: checkbox.refine((v) => v, "Debes aceptar los términos y la política de privacidad."),
+    /** Opt-in genérico "novedades" (canal GENERAL). */
+    marketingOptIn: checkbox,
+    /** Consentimiento WhatsApp: casilla separada y desmarcada; exige el teléfono (PRO-RN-20, CA-PRO-11). */
+    whatsappOptIn: checkbox,
+  })
+  .superRefine((d, ctx) => {
+    if (d.whatsappOptIn && !d.phone) ctx.addIssue({ code: "custom", path: ["phone"], message: es.consent.phoneRequired });
+  });
 
 export const customerListSchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),

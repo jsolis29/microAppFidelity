@@ -749,3 +749,57 @@ Fecha: 2026-12-14 · Rama `feature/barberia-dashboard` (sin commit) · Revisado 
 - **N-3. Lo que no está implementado.** Los indicadores tienen buena base, pero faltan dos cosas que el dueño va a pedir: una comparación con el periodo anterior y la exportación a CSV. Quedan en P1.
 
 **Alcance P0 del módulo 1:** con INC-01 a INC-06 aprobados, la funcionalidad P0 está completa **una vez que se corrija el B-1 de INC-06**, salvo un requisito de §1.7.9 que sigue pendiente: **la prueba E2E de barbería** (crear cita → completar → dar sello). Hoy `tests/e2e` solo tiene `full-flow.spec.ts`. El módulo 1 P0 se da por **cerrado** cuando esa prueba E2E exista y pase.
+
+---
+
+## Revisión PO: INC-07 "Consentimiento WhatsApp"
+
+Fecha: 2026-12-14 · Rama `feature/consentimiento-whatsapp` (sin commit) · Revisado con `git diff` y los archivos nuevos, contra PRO-11, 12, 13 y 15, CA-PRO-11 y 12, PRO-RN-20 a PRO-RN-27, D4, D5 y D11. Esto no es asesoría legal: la revisión legal (D11) sigue pendiente antes de lanzar el módulo 2. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, condicionado a 2 correcciones bloqueantes** (B-1: anonimización del libro de consentimiento; B-2: texto del consentimiento). El modelo es sólido:
+- Un libro de solo inserción (protegido con trigger), con canal, acción, origen, versión del texto, número consentido, actor e IP.
+- El estado vigente se calcula con el último registro.
+- CHECKs que hacen cumplir D5 en la base: el personal solo registra bajas.
+- RLS forzado, y el `marketingOptIn` heredado migra como GENERAL, nunca como WhatsApp (D4).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-11: casilla clara y desmarcada en el alta | ✔ Cumple (ver B-2 para el texto) | Separada de los términos y de "novedades". El número se muestra en vivo dentro del texto. |
+| CA-PRO-11: casilla marcada sin teléfono → error | ✔ Cumple | Error "Indicá tu número de WhatsApp para recibir promociones" en el campo y no se crea nada. Probado. |
+| PRO-RN-20 y 21: expreso, específico y con constancia | ✔ Cumple | Se guardan la versión `wa-2026-12-v2`, el origen (SIGNUP_FORM o CUSTOMER_PORTAL), el número, el actor, la IP y la fecha. |
+| PRO-12 y CA-PRO-12: retiro desde "Mis tarjetas" | ✔ Cumple | Un toque, sin motivo, efecto inmediato e idempotente. Se puede volver a aceptar con el número. |
+| PRO-13: el personal registra la baja | ✔ Cumple | Cualquier rol, con nota opcional ("respondió BAJA"). |
+| PRO-15: historial | ✔ Cumple | OWNER y MANAGER ven qué pasó, cuándo, por qué origen y quién lo registró. |
+| PRO-RN-23: exclusión "no contactar" | ◐ Diferido (aceptado) | Una baja anterior solo se revierte marcando de nuevo (probado). La lista de exclusión por número queda para INC-09, y **debe existir antes de INC-11**. |
+| PRO-RN-24: cambio de teléfono | ✔ Cumple | Ver el fallo (3). |
+| PRO-RN-27: exportación y anonimización | ◐ **Ver B-1** | La exportación incluye el historial y el E.164 (derecho de acceso). La anonimización retira todos los canales, pero **conserva el teléfono en el libro**. |
+| Normalización E.164 | ✔ Cumple | Teléfonos de CR (8 dígitos, con o sin 506), "00" como "+", y E.164 de otros países. El backfill aplica la misma regla que el código, con una prueba que lo compara. |
+
+**Fallos sobre las decisiones del desarrollador**
+1. **Solo se registra consentimiento con una sesión de confianza.** ✔ **Aprobado.** Es la decisión correcta: nadie consiente en nombre del dueño de un correo, y deja de copiarse el `marketingOptIn` sin sesión. **Pero no debe perderse en silencio (N-1):** si la persona marcó la casilla y no se registró, la pantalla de confirmación debe decir "Para activar las promociones por WhatsApp, entrá a Mis tarjetas con el enlace que te enviamos al correo".
+2. **Una casilla sin marcar no retira nada.** ✔ **Aprobado.** El retiro debe ser un acto explícito: volver a registrarse sin marcar la casilla no es oponerse.
+3. **Cambio de teléfono → WITHDRAWN (PHONE_CHANGED), y hay que volver a consentir.** ✔ **Aprobado.** Es PRO-RN-24, y el portal explica "Cambiaste tu teléfono: vuelve a aceptar…".
+4. **Teléfonos fijos (2xxx/4xxx) válidos, con el aviso "WhatsApp poco probable".** ✔ **Aprobado.** Es solo una pista y no bloquea. Queda pendiente (no bloqueante) verificar los rangos con el plan de numeración de SUTEL antes de INC-09.
+5. **El personal nunca da altas; el EMPLOYEE registra bajas pero no lee el historial.** ✔ **Aprobado.** Cumple D5 y la minimización: el EMPLOYEE no necesita el historial para cumplir una baja, que además es idempotente.
+
+**Bloqueantes**
+- **B-1. La anonimización deja el teléfono en el libro de consentimiento.** `consent_records` es de solo inserción, así que tras "Eliminar datos del cliente" quedan el `phone_e164` (de cada alta), la `ip` y la `note` (texto libre del personal). Eso contradice la anonimización que promete el producto y el derecho de supresión de la Ley 8968.
+
+  **Corrección:**
+  - Permitir en el trigger **una única** forma de UPDATE: redactar (`phone_e164`, `ip` y `note` a NULL) las filas de un perfil anonimizado. Se rechaza cualquier otro cambio.
+  - Ejecutar esa redacción dentro de la anonimización.
+  - Se conservan como constancia, sin datos personales, el canal, la acción, el origen, la versión y las fechas.
+  - Agregar una prueba de que, tras anonimizar, ninguna fila del perfil conserva teléfono, IP ni nota, y de que un UPDATE que no sea de redacción sigue fallando.
+- **B-2. El texto no dice cómo darse de baja.** Hoy dice: "Acepto recibir promociones de {negocio} por WhatsApp al {telefono}. Puedo darme de baja cuando quiera." Dice **quién**, **qué**, **por qué canal** y **a qué número**, pero no **cómo** darse de baja. El texto es el artefacto que se guarda con cada consentimiento, y conviene que la v1 que se recolecte ya sea completa.
+
+  **Propuesta (v2):** "Acepto recibir promociones de {negocio} por WhatsApp al {telefono}, como máximo 2 mensajes al mes. Puedo darme de baja cuando quiera respondiendo BAJA o desde Mis tarjetas. Ver [política de privacidad]."
+  - Se agregan el **cómo** (alineado con el pie de PRO-RN-11), la **frecuencia** (D6) y el **enlace** a la política, que hoy solo aparece en la casilla de términos.
+  - Subir la versión del texto (`wa-2026-12-v2`) antes del merge.
+  - La revisión legal (D11) puede ajustar la redacción después, con otra versión.
+
+**No bloqueantes**
+- **N-1. Feedback cuando no se registra el consentimiento** (fallo 1): la persona marcó la casilla, no se registró y no se enteró.
+- **N-2. Mezcla de "tú" y voseo.** En un mismo bloque conviven "Indicá" (voseo) con "usa", "vuelve a aceptar" y "Recibes" (tú). El resto de la app usa "tú": unificar a "Indica tu número…".
+- **N-3. Rangos de fijos y móviles de SUTEL** sin verificar (fallo 4).
+- **N-4. La exclusión por número** (PRO-RN-23) es condición de entrada para INC-11 y debe planificarse en INC-09.
+- **N-5. Revisión legal (D11).** Hay que actualizar `/legal/privacidad`: finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, y los derechos de acceso, rectificación, cancelación y oposición. Es condición para **lanzar** el módulo 2, no para hacer el merge de INC-07.

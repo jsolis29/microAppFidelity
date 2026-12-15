@@ -767,3 +767,25 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   llegadas sin cita. E2E de barbería en `tests/e2e/barbershop.spec.ts`.
 - **Límites**: las llegadas sin cita pueden caer fuera de turno, así que la ocupación puede pasar de 100 %. Los barberos listados son
   los activos más los que tuvieron citas en el rango. Sin serie de no asistencia a 30 días ni KPIs de campañas (INC-12).
+
+### Notas de INC-07 (consentimiento WhatsApp; cubre los incrementos técnicos 7 y 8)
+
+- **Migración** `20261220000000_whatsapp_consent`: `phone_e164` en `customer_business_profiles` y `consent_records`. Diferencias con
+  §2.3: sin `ConsentChannel.EMAIL`; orígenes `SIGNUP_FORM | CUSTOMER_PORTAL | STAFF | MIGRATION | ANONYMIZATION | PHONE_CHANGED`
+  (el retiro por cambio de teléfono de PRO-RN-24 es una fila más, no un `revokeSource`); columnas `phone_e164` (número consentido),
+  `text_version`, `note`, `actor_type`/`actor_id`, `ip` y `seq` (BIGSERIAL para desempatar filas de la misma transacción).
+  El trigger rechaza UPDATE **y** DELETE (salvo la cascada al purgar el negocio, como `appointment_events`). No hay tablas
+  `MarketingConsent` ni `ContactExclusion`: el estado vigente se calcula del libro (`currentConsent`).
+- **Permisos**: `consent:read` (OWNER, MANAGER, super admin) y `consent:withdraw` (OWNER, MANAGER, EMPLOYEE) en lugar de
+  `consent:manage`: el personal nunca registra altas (D5); un CHECK lo impide también en la BD.
+- **Backfills** en SQL dentro de la migración (idempotentes): teléfono E.164 con la misma regla que `normalizePhone` (probado contra
+  ella) y GENERAL GRANTED `MIGRATION` (`text_version = legacy-novedades`, `created_at` = alta del perfil) para `marketing_opt_in`.
+- **Alta**: solo con sesión de confianza se registran consentimientos; una casilla sin marcar no retira nada; marcar de nuevo tras
+  una baja crea un alta nueva (PRO-RN-23). `marketingOptIn` queda como proyección del canal GENERAL.
+- **Contactable** (`isWhatsAppContactable`): WHATSAPP vigente, `phone_e164` presente e igual al número consentido, sin anonimizar.
+  Falta (INC-09/INC-11): exclusión "no contactar", límites de frecuencia, deduplicación por número, revalidación al abrir.
+  `appointments.guest_phone` nunca entra en este cálculo (N-8).
+- **Redacción al anonimizar** (revisión PO B-1, migración `20261220000100_consent_redaction`): única excepción del trigger a
+  "solo inserción": poner en NULL `phone_e164`, `ip` y `note` (con `redacted_at`) de filas de un perfil anonimizado, sin tocar
+  ninguna otra columna. Se reconoce por la forma del cambio, no por una variable de sesión.
+- **Revisión legal pendiente** del texto (Ley 8968), versión `wa-2026-12-v2` en `src/i18n/es.ts`.

@@ -335,6 +335,58 @@ export const es = {
     none: "Aún no tiene visitas.",
     breakdown: "{n} días con cita · {m} días solo con sello",
   },
+  consent: {
+    /** Texto del consentimiento WhatsApp (PRO-RN-20). Si cambia una palabra, subir la versión. Revisión legal pendiente (Ley 8968). */
+    whatsappText:
+      "Acepto recibir promociones y novedades de {negocio} por WhatsApp al {telefono}, como máximo 2 mensajes al mes. Puedo darme de baja cuando quiera respondiendo BAJA o desde Mis tarjetas.",
+    /** El enlace a /legal/privacidad forma parte del texto versionado. */
+    whatsappPrivacyLink: "Ver política de privacidad",
+    whatsappTextVersion: "wa-2026-12-v2",
+    whatsappPhoneFallback: "número que indiqué",
+    /** Opt-in genérico ("novedades"): NO es consentimiento WhatsApp (decisión D4/D5). */
+    generalText: "Quiero recibir novedades de {negocio}.",
+    generalTextVersion: "general-2026-12-v1",
+    /** CA-PRO-11, unificado a "tú" como el resto de la app (revisión PO N-2). */
+    phoneRequired: "Indica tu número de WhatsApp para recibir promociones",
+    phoneInvalid: "Número inválido: usa 8 dígitos (Costa Rica) o el formato internacional con +código de país.",
+    /** Revisión PO N-1: marcó la casilla, pero sin sesión propia no se registra el consentimiento. */
+    pendingViaEmail: "Para activar las promociones por WhatsApp, entra a Mis tarjetas con el enlace que te enviamos al correo y acéptalas ahí.",
+    landlineHint: "Parece un teléfono fijo: es posible que no tenga WhatsApp.",
+    portal: {
+      title: "Promociones por WhatsApp",
+      granted: "Recibes promociones de {negocio} por WhatsApp al {telefono}.",
+      none: "No recibes promociones de {negocio} por WhatsApp.",
+      phoneChanged: "Cambiaste tu teléfono: vuelve a aceptar para recibir promociones en el número nuevo.",
+      withdraw: "Dejar de recibir",
+      withdrawn: "Listo: ya no recibirás promociones por WhatsApp.",
+      grant: "Aceptar",
+      grantedOk: "Listo: recibirás promociones por WhatsApp.",
+      phoneLabel: "Número de WhatsApp",
+    },
+    staff: {
+      title: "Consentimiento de marketing",
+      description: "Solo el cliente puede dar el alta (al registrarse o en Mis tarjetas). El personal registra las bajas que pide.",
+      history: "Historial",
+      noHistory: "Sin registros de consentimiento.",
+      withdraw: "Registrar baja de WhatsApp",
+      withdrawHint: "Úsalo cuando el cliente lo pide en persona o responde BAJA. Tiene efecto inmediato.",
+      noteLabel: "Nota (opcional)",
+      notePlaceholder: "Ej.: lo pidió en caja / respondió BAJA",
+      withdrawn: "Baja registrada",
+      alreadyWithdrawn: "El cliente no tenía consentimiento de WhatsApp vigente.",
+      contactable: "Contactable por WhatsApp",
+      notContactable: {
+        ANONYMIZED: "Datos eliminados",
+        NO_CONSENT: "Sin consentimiento de WhatsApp",
+        NO_PHONE: "Sin teléfono válido",
+        PHONE_CHANGED: "El teléfono cambió después del consentimiento",
+      },
+      phoneE164: "Teléfono normalizado",
+      columns: { date: "Fecha", channel: "Canal", action: "Acción", source: "Origen", phone: "Número", actor: "Registró", note: "Nota" },
+      actorCustomer: "Cliente",
+      actorSystem: "Sistema",
+    },
+  },
   subscription: {
     navTitle: "Suscripción",
     statusLabel: { TRIAL: "Prueba", ACTIVE: "Activa", EXPIRED: "Vencida" },
@@ -378,6 +430,16 @@ export const es = {
     paymentInstructionsHint: "Ej.: SINPE Móvil 8888-8888 a nombre de …, o datos de transferencia.",
   },
   enums: {
+    consentChannel: { GENERAL: "Novedades (general)", WHATSAPP: "WhatsApp" },
+    consentAction: { GRANTED: "Alta", WITHDRAWN: "Baja" },
+    consentSource: {
+      SIGNUP_FORM: "Formulario de registro",
+      CUSTOMER_PORTAL: "Mis tarjetas",
+      STAFF: "Personal",
+      MIGRATION: "Migración (opt-in anterior)",
+      ANONYMIZATION: "Eliminación de datos",
+      PHONE_CHANGED: "Cambio de teléfono",
+    },
     appointmentStatus: { PENDING: "Pendiente", CONFIRMED: "Confirmada", COMPLETED: "Atendida", CANCELLED: "Cancelada", NO_SHOW: "No asistió" },
     businessStatus: { ACTIVE: "Activo", SUSPENDED: "Suspendido", ARCHIVED: "Archivado" },
     category: {

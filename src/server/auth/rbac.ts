@@ -22,6 +22,10 @@ export const PERMISSIONS = [
   "appointment:manage",
   /** Barbería: anular una asistencia marcada por error (dentro de 24 h; CIT-RN-15). */
   "attendance:void",
+  /** Consentimiento de marketing: ver el estado y el historial (PRO-15). */
+  "consent:read",
+  /** Consentimiento de marketing: registrar la baja que pide el cliente (PRO-13). Nunca un alta (D5). */
+  "consent:withdraw",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -42,8 +46,18 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "schedule:manage",
     "appointment:manage",
     "attendance:void",
+    "consent:read",
+    "consent:withdraw",
   ]),
-  EMPLOYEE: new Set<Permission>(["customer:read", "card:read", "stamp:create", "reward:redeem", "appointment:read", "appointment:manage"]),
+  EMPLOYEE: new Set<Permission>([
+    "customer:read",
+    "card:read",
+    "stamp:create",
+    "reward:redeem",
+    "appointment:read",
+    "appointment:manage",
+    "consent:withdraw",
+  ]),
 };
 
 /** Permisos que el SUPER_ADMIN tiene sobre cualquier negocio (no opera en caja). */
@@ -58,6 +72,7 @@ const SUPER_ADMIN_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "audit:read",
   "appointment:read",
   "schedule:manage",
+  "consent:read",
 ]);
 
 export interface MembershipInfo {

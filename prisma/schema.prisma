@@ -153,6 +153,28 @@ enum ActorType {
   SYSTEM
 }
 
+/// Canal del consentimiento de marketing (INC-07). GENERAL = el opt-in genérico "novedades" (marketingOptIn).
+enum ConsentChannel {
+  GENERAL
+  WHATSAPP
+}
+
+enum ConsentAction {
+  GRANTED
+  WITHDRAWN
+}
+
+/// Origen del registro: alta pública, portal del cliente, personal (solo bajas en el MVP), migración del
+/// opt-in heredado, anonimización y cambio de teléfono (el consentimiento no pasa al número nuevo).
+enum ConsentSource {
+  SIGNUP_FORM
+  CUSTOMER_PORTAL
+  STAFF
+  MIGRATION
+  ANONYMIZATION
+  PHONE_CHANGED
+}
+
 // ─────────────────────── Identidad y acceso ───────────────────────
 
 /// Personal de la plataforma y de los negocios (no clientes finales).
@@ -309,6 +331,7 @@ model Business {
   profTimeOff       ProfessionalTimeOff[]
   appointments      Appointment[]
   appointmentEvents AppointmentEvent[]
+  consentRecords    ConsentRecord[]
 
   @@index([status])
   @@index([createdAt])
@@ -434,6 +457,8 @@ model CustomerBusinessProfile {
   customerId      String    @map("customer_id") @db.Uuid
   displayName     String    @map("display_name")
   phone           String?
+  /// Teléfono normalizado E.164 (INC-07). `phone` se conserva tal como lo escribió el cliente.
+  phoneE164       String?   @map("phone_e164")
   termsAcceptedAt DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
   termsVersion    String    @map("terms_version")
   marketingOptIn  Boolean   @default(false) @map("marketing_opt_in")
@@ -442,14 +467,16 @@ model CustomerBusinessProfile {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  business     Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer     Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
   cards        LoyaltyCard[]
   appointments Appointment[]
+  consents     ConsentRecord[]
 
   @@unique([businessId, customerId])
   @@unique([id, businessId])
   @@index([businessId, createdAt])
+  @@index([businessId, phoneE164])
   @@map("customer_business_profiles")
 }
 
@@ -785,4 +812,36 @@ model AppointmentEvent {
   @@index([appointmentId, createdAt])
   @@index([businessId, createdAt])
   @@map("appointment_events")
+}
+
+/// Libro mayor de consentimiento de marketing (INC-07). Solo se inserta: un trigger rechaza UPDATE y DELETE
+/// (salvo el borrado en cascada al purgar el negocio). Estado vigente = última fila por (perfil, canal).
+model ConsentRecord {
+  id          String         @id @default(uuid(7)) @db.Uuid
+  /// Orden de inserción: desempata registros con la misma created_at (misma transacción).
+  seq         BigInt         @default(autoincrement())
+  businessId  String         @map("business_id") @db.Uuid
+  profileId   String         @map("profile_id") @db.Uuid
+  channel     ConsentChannel
+  action      ConsentAction
+  source      ConsentSource
+  /// Número consentido (obligatorio en un alta WHATSAPP). Si el teléfono del perfil cambia, deja de ser contactable.
+  phoneE164   String?        @map("phone_e164")
+  /// Versión del texto que vio el cliente (obligatoria en un alta).
+  textVersion String?        @map("text_version")
+  /// Nota opcional del personal al registrar una baja (sin datos sensibles; máx. 200).
+  note        String?
+  actorType   ActorType      @map("actor_type")
+  actorId     String?        @map("actor_id") @db.Uuid
+  ip          String?
+  /// Anonimización (Ley 8968): se borraron phone_e164, ip y note. Es la única actualización que admite el trigger.
+  redactedAt  DateTime?      @map("redacted_at") @db.Timestamptz(3)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  profile  CustomerBusinessProfile @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@index([profileId, channel, createdAt])
+  @@index([businessId, createdAt])
+  @@map("consent_records")
 }

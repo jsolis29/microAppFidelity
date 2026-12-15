@@ -7,6 +7,7 @@ import { switchToTenant, withPlatform, withTenant, type Tx } from "@/server/db/t
 import { audit } from "@/server/lib/audit";
 import { isUniqueViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
+import { ipKey } from "@/server/lib/client-ip";
 import { enforceRateLimit } from "@/server/lib/rate-limit";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
@@ -66,7 +67,7 @@ export async function joinProgram(
   current: CustomerActor | null,
 ): Promise<JoinResult> {
   const data = parseInput(joinProgramSchema, input);
-  await enforceRateLimit(`join:ip:${ctx.ip ?? "unknown"}`, 15, 600);
+  await enforceRateLimit(`join:ip:${ipKey(ctx.ip)}`, 15, 600);
   await enforceRateLimit(`join:email:${data.email}`, 6, 3600);
 
   const program = await getPublicProgram(businessSlug, programId);
@@ -128,6 +129,10 @@ export async function joinProgram(
         await tx.customerBusinessProfile.update({ where: { id: profile.id }, data: { phone: data.phone } });
       }
     }
+    if (profile.anonymizedAt && !trusted) {
+      // Quien solo escribe un correo ajeno no debe enterarse de que su dueño pidió la eliminación: misma respuesta que siempre.
+      return { customerId: customer.id, isNew, trusted, cardId: null };
+    }
     if (profile.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
     if (trusted) {
       await applySignupConsentsTx(tx, {
@@ -165,14 +170,14 @@ export async function joinProgram(
     return { customerId: customer.id, isNew, trusted, cardId: card.id };
   });
 
-  if (outcome.isNew) {
+  if (outcome.isNew && outcome.cardId) {
     const session = await createSession({ kind: "CUSTOMER", customerId: outcome.customerId, verified: false }, ctx.userAgent);
     return { status: "SESSION_CREATED", cardId: outcome.cardId, session };
   }
-  if (outcome.trusted) return { status: "CARD_ISSUED", cardId: outcome.cardId };
+  if (outcome.trusted && outcome.cardId) return { status: "CARD_ISSUED", cardId: outcome.cardId };
 
   await revokeUnverifiedCustomerSessions(outcome.customerId);
-  // La tarjeta ya quedó emitida: no se dice "revisa tu correo" si el correo no salió.
+  // La tarjeta ya quedó emitida (salvo datos eliminados, que no se revela): no se dice "revisa tu correo" si el correo no salió.
   if (!(await sendCustomerLoginLink(outcome.customerId, data.email))) {
     throw errors.precondition("Tu tarjeta está lista, pero no pudimos enviarte el correo. Pide el enlace en unos minutos desde Mis tarjetas.");
   }
@@ -283,7 +288,8 @@ export async function getCustomerDetail(actor: StaffActor, businessId: string, p
       },
     });
     if (!profile) throw errors.notFound("El cliente");
-    return profile;
+    // El correo vive en la cuenta global del cliente: si pidió la eliminación, este negocio ya no lo ve.
+    return { ...profile, customer: { email: profile.anonymizedAt ? null : profile.customer.email } };
   });
 }
 

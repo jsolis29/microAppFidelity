@@ -130,6 +130,12 @@ y pon un proxy HTTPS delante del puerto 3000.
 ## 5. HTTPS, proxy y cabeceras
 
 - Termina TLS en un proxy (Caddy, nginx, el balanceador del proveedor) y reenvía `Host` y `X-Forwarded-*`.
+- **IP del visitante:** los límites de intentos y la auditoría usan la entrada de `X-Forwarded-For` que agregó el proxy,
+  contando desde la derecha. `TRUSTED_PROXY_HOPS` (por defecto `1`) dice cuántos proxies agregan una IP. Si el valor es
+  menor al real, todos los visitantes comparten la IP de un proxy y se bloquean entre sí; si es mayor, la IP se puede
+  falsificar. Compruébalo en cada alojamiento: abre `/api/wallet/apple/v1/x` con un `X-Forwarded-For` inventado y mira
+  que la clave `apple-ws:…` de `rate_limit_buckets` sea tu IP pública. Amplify no borra lo que envía el visitante
+  (comprobado el 2026-12-15); el valor correcto para Amplify está **pendiente de comprobar** en `preview`.
 - Las cookies de sesión en producción son `__Host-…; Secure; HttpOnly; SameSite=Lax`: **requieren HTTPS**.
 - La app ya envía CSP con nonce, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` y
   `Permissions-Policy` (cámara solo para el propio sitio, para escanear QR).

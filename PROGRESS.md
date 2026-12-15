@@ -290,6 +290,19 @@ No ejecutado aquí: `docker compose up --build` (no hay Docker en este equipo) n
 - Correo fallido: crear un negocio o invitar ya no da error; se guarda y se avisa que el correo no salió. Recuperar acceso responde siempre igual.
 - Migración `20261227000000_booking_link`: aplicarla antes de desplegar este código.
 
+## Revisión de seguridad (2026-12-15)
+
+Revisión enfocada del código (no una auditoría completa). Sin fugas entre negocios. Corregido:
+
+- IP del visitante: ya no se toma la que escribe el navegador (`TRUSTED_PROXY_HOPS`); IPv6 se limita por /64.
+- Login: 10 intentos por correo y conexión, y 100 por correo, cada 15 minutos. Antes cualquiera podía bloquear a otra persona con 10.
+- Enlace para agendar: máximo 40 citas en línea por negocio y hora.
+- Cliente con datos eliminados: el negocio ya no ve ni exporta su correo, y el registro público no revela la eliminación.
+- Cambiar la contraseña anula los demás enlaces de recuperación.
+- Cancelar o reemplazar una invitación exige poder asignar ese rol.
+
+Pendiente: comprobar `TRUSTED_PROXY_HOPS` en `preview` tras desplegar; base de datos en red privada; segundo factor para el super admin.
+
 ## Bloqueos (externos)
 
 | Bloqueo | Necesita | Estado mientras tanto |

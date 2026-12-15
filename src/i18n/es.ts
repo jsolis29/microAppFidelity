@@ -407,6 +407,7 @@ export const es = {
     donePending: "Queda por confirmar. Si necesitas cambiarla o cancelarla, comunícate con el negocio.",
     another: "Agendar otra cita",
     tooMany: "No se pueden agendar más citas en línea con este teléfono. Comunícate con el negocio.",
+    busy: "Este negocio recibió muchas citas en línea en la última hora. Intenta más tarde o comunícate con el negocio.",
     eventActor: "el cliente, en línea",
   },
   invitation: {

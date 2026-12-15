@@ -93,6 +93,12 @@ export async function inviteStaff(actor: StaffActor, businessId: string, input: 
     });
     if (existing) throw errors.conflict("Esa persona ya forma parte del equipo.");
     if (data.role === "OWNER") await assertNoActiveOwner(tx, businessId);
+    // Invitar de nuevo reemplaza la invitación pendiente: no puede pisar una de un rol que este usuario no asigna.
+    const pending = await tx.invitation.findFirst({
+      where: { businessId, email: data.email, acceptedAt: null, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { role: true },
+    });
+    if (pending && !assignableRoles(actorRoleIn(actor, businessId)).includes(pending.role)) throw errors.forbidden();
     const inv = await createInvitationTx(tx, {
       businessId,
       businessName: business.name,
@@ -117,8 +123,12 @@ export async function revokeInvitation(actor: StaffActor, businessId: string, in
   assertPermission(actor, "staff:manage", businessId);
   const id = parseInput(uuidSchema, invitationId);
   await withTenant(businessId, async (tx) => {
+    const pending = { id, businessId, acceptedAt: null, revokedAt: null };
+    const inv = await tx.invitation.findFirst({ where: pending, select: { role: true } });
+    if (!inv) throw errors.notFound("La invitación");
+    if (!assignableRoles(actorRoleIn(actor, businessId)).includes(inv.role)) throw errors.forbidden();
     const r = await tx.invitation.updateMany({
-      where: { id, businessId, acceptedAt: null, revokedAt: null },
+      where: pending,
       data: { revokedAt: new Date() },
     });
     if (r.count === 0) throw errors.notFound("La invitación");

@@ -77,16 +77,18 @@ export default async function TeamPage({ params }: PageProps<"/panel/[slug]/equi
               {invitations.map((i) => (
                 <li key={i.id} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-2">
                   <span><Email value={i.email} /> · {t.enums.role[i.role]} · vence {formatDate(i.expiresAt)}</span>
-                  <ConfirmAction
-                    action={revokeInvitationAction.bind(null, slug, i.id)}
-                    title="¿Cancelar la invitación?"
-                    description="El enlace enviado dejará de funcionar."
-                    confirmLabel="Cancelar invitación"
-                    successMessage="Invitación cancelada"
-                    variant="ghost"
-                  >
-                    Cancelar
-                  </ConfirmAction>
+                  {roles.includes(i.role) ? (
+                    <ConfirmAction
+                      action={revokeInvitationAction.bind(null, slug, i.id)}
+                      title="¿Cancelar la invitación?"
+                      description="El enlace enviado dejará de funcionar."
+                      confirmLabel="Cancelar invitación"
+                      successMessage="Invitación cancelada"
+                      variant="ghost"
+                    >
+                      Cancelar
+                    </ConfirmAction>
+                  ) : null}
                 </li>
               ))}
             </ul>

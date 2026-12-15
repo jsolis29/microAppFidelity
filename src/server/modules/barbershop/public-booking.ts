@@ -9,6 +9,7 @@ import type { CustomerActor } from "@/server/auth/rbac";
 import { withPlatform, withTenant } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors } from "@/server/lib/errors";
+import { ipKey } from "@/server/lib/client-ip";
 import { enforceRateLimit } from "@/server/lib/rate-limit";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput } from "@/server/lib/validation";
@@ -25,6 +26,9 @@ import { lockProfessional } from "./tx-helpers";
 
 /** Citas próximas que un mismo teléfono puede tener en el negocio reservando en línea. */
 export const MAX_ONLINE_APPOINTMENTS_PER_PHONE = 3;
+
+/** Citas que un negocio recibe por el enlace en una hora: frena a quien intente llenarle la agenda desde muchas conexiones. */
+export const MAX_ONLINE_APPOINTMENTS_PER_HOUR = 40;
 
 const LINK_NOT_FOUND = () => errors.notFound("El enlace para agendar");
 
@@ -65,7 +69,7 @@ export async function getPublicBooking(token: string, now: Date = new Date()) {
 /** Horarios libres. Nunca dice por qué falta un horario (ocupado, día libre…). */
 export async function findPublicSlots(token: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
   const q = parseInput(publicSlotsSchema, input);
-  await enforceRateLimit(`book-slots:ip:${ctx.ip ?? "unknown"}`, 120, 600);
+  await enforceRateLimit(`book-slots:ip:${ipKey(ctx.ip)}`, 120, 600);
   const b = await businessOfLink(token, now);
   if (!b) throw LINK_NOT_FOUND();
   const r = await withTenant(b.id, (tx) => findSlotsTx(tx, b.id, q, now));
@@ -79,7 +83,7 @@ export async function findPublicSlots(token: string, input: unknown, ctx: Reques
  */
 export async function createPublicBooking(token: string, input: unknown, ctx: RequestContext, customer: CustomerActor | null = null, now: Date = new Date()) {
   const data = parseInput(publicBookingSchema, input);
-  await enforceRateLimit(`book:ip:${ctx.ip ?? "unknown"}`, 10, 3600);
+  await enforceRateLimit(`book:ip:${ipKey(ctx.ip)}`, 10, 3600);
   const b = await businessOfLink(token, now);
   if (!b) throw LINK_NOT_FOUND();
   const phone = normalizePhone(data.phone, b.country);
@@ -103,6 +107,8 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
       },
     });
     if (upcoming >= MAX_ONLINE_APPOINTMENTS_PER_PHONE) throw errors.precondition(t.publicBooking.tooMany);
+    const lastHour = await tx.appointment.count({ where: { businessId: b.id, bookedOnline: true, createdAt: { gt: new Date(Date.now() - 3_600_000) } } });
+    if (lastHour >= MAX_ONLINE_APPOINTMENTS_PER_HOUR) throw errors.precondition(t.publicBooking.busy);
     await assertSlotBookable(tx, { businessId: b.id, professional, service, startsAt: data.startsAt, now });
     const appointment = await tx.appointment.create({
       data: {

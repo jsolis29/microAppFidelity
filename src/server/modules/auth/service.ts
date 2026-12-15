@@ -8,6 +8,7 @@ import { buttonEmail, trySendEmail } from "@/server/email";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors, fromZodError } from "@/server/lib/errors";
 import { parseInput as parse } from "@/server/lib/validation";
+import { ipKey } from "@/server/lib/client-ip";
 import { enforceRateLimit } from "@/server/lib/rate-limit";
 import type { RequestContext } from "@/server/lib/request-context";
 import { acceptInvitationSchema, loginSchema, passwordSchema, requestResetSchema, resetPasswordSchema, emailSchema } from "./schemas";
@@ -20,8 +21,11 @@ const CUSTOMER_LINK_TTL_MS = 20 * 60 * 1000;
 
 export async function loginStaff(input: unknown, ctx: RequestContext) {
   const { email, password } = parse(loginSchema, input);
-  await enforceRateLimit(`login:ip:${ctx.ip ?? "unknown"}`, 30, 600);
-  await enforceRateLimit(`login:email:${email}`, 10, 900);
+  await enforceRateLimit(`login:ip:${ipKey(ctx.ip)}`, 30, 600);
+  // Por correo Y conexión: si fuera solo por correo, cualquiera podría bloquear la entrada de otra persona.
+  await enforceRateLimit(`login:email-ip:${email}:${ipKey(ctx.ip)}`, 10, 900);
+  // Tope alto por correo, para frenar un ataque repartido entre muchas conexiones.
+  await enforceRateLimit(`login:email:${email}`, 100, 900);
 
   const user = await prismaBase().user.findUnique({ where: { email } });
   if (!user?.passwordHash) {
@@ -42,7 +46,7 @@ export async function loginStaff(input: unknown, ctx: RequestContext) {
 /** Siempre responde igual, exista o no la cuenta y aunque falle el correo (no permite enumerar usuarios). */
 export async function requestStaffPasswordReset(input: unknown, ctx: RequestContext): Promise<void> {
   const { email } = parse(requestResetSchema, input);
-  await enforceRateLimit(`reset:ip:${ctx.ip ?? "unknown"}`, 10, 900);
+  await enforceRateLimit(`reset:ip:${ipKey(ctx.ip)}`, 10, 900);
   await enforceRateLimit(`reset:email:${email}`, 3, 900);
 
   const user = await prismaBase().user.findUnique({ where: { email } });
@@ -80,13 +84,15 @@ async function consumeToken(token: string, purpose: "STAFF_PASSWORD_RESET" | "CU
 
 export async function resetStaffPassword(input: unknown, ctx: RequestContext): Promise<void> {
   const { token, password } = parse(resetPasswordSchema, input);
-  await enforceRateLimit(`reset-use:ip:${ctx.ip ?? "unknown"}`, 20, 900);
+  await enforceRateLimit(`reset-use:ip:${ipKey(ctx.ip)}`, 20, 900);
   const { user_id: userId } = await consumeToken(token, "STAFF_PASSWORD_RESET");
   if (!userId) throw errors.precondition("El enlace no es válido.");
   await prismaBase().user.update({
     where: { id: userId },
     data: { passwordHash: await hashPassword(password), passwordChangedAt: new Date() },
   });
+  // Los demás enlaces que se hayan pedido dejan de servir.
+  await prismaBase().authToken.updateMany({ where: { userId, purpose: "STAFF_PASSWORD_RESET", consumedAt: null }, data: { consumedAt: new Date() } });
   await deleteAllUserSessions(userId); // cierra sesiones abiertas en otros dispositivos
   await withPlatform((tx) =>
     audit(tx, { kind: "system" }, { businessId: null, action: "auth.password_reset", entityType: "user", entityId: userId, ip: ctx.ip }),
@@ -116,7 +122,7 @@ export async function getInvitationPreview(token: string) {
  */
 export async function acceptInvitation(input: unknown, ctx: RequestContext) {
   const data = parse(acceptInvitationSchema, input);
-  await enforceRateLimit(`invite:ip:${ctx.ip ?? "unknown"}`, 20, 900);
+  await enforceRateLimit(`invite:ip:${ipKey(ctx.ip)}`, 20, 900);
 
   const result = await withPlatform(async (tx) => {
     const rows = await tx.$queryRaw<{ id: string }[]>`
@@ -176,7 +182,7 @@ export async function acceptInvitation(input: unknown, ctx: RequestContext) {
 
 export async function requestCustomerLoginLink(input: unknown, ctx: RequestContext): Promise<void> {
   const email = parse(emailSchema, (input as { email?: unknown })?.email);
-  await enforceRateLimit(`clogin:ip:${ctx.ip ?? "unknown"}`, 10, 900);
+  await enforceRateLimit(`clogin:ip:${ipKey(ctx.ip)}`, 10, 900);
   await enforceRateLimit(`clogin:email:${email}`, 3, 900);
 
   const customer = await withPlatform((tx) => tx.customer.findUnique({ where: { email } }));
@@ -204,7 +210,7 @@ export async function sendCustomerLoginLink(customerId: string, email: string): 
 }
 
 export async function consumeCustomerLoginLink(token: string, ctx: RequestContext) {
-  await enforceRateLimit(`clogin-use:ip:${ctx.ip ?? "unknown"}`, 30, 900);
+  await enforceRateLimit(`clogin-use:ip:${ipKey(ctx.ip)}`, 30, 900);
   const { customer_id: customerId } = await consumeToken(token, "CUSTOMER_LOGIN");
   if (!customerId) throw errors.precondition("El enlace no es válido.");
   // Posesión del correo demostrada: se verifica y se revocan sesiones sin verificar (posible suplantación).

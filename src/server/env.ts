@@ -14,6 +14,9 @@ const schema = z.object({
   APP_URL: z.string().url().default("http://localhost:3000").transform((v) => v.replace(/\/$/, "")),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 
+  /** Proxies de confianza delante de la app que agregan una IP a X-Forwarded-For (ver docs/DEPLOYMENT.md). */
+  TRUSTED_PROXY_HOPS: optional.transform((v) => Number(v ?? 1)).pipe(z.number().int().min(1).max(5)),
+
   // Correo
   EMAIL_FROM: z.string().default("SelloClub <no-reply@localhost>"),
   /** smtp(s)://usuario:clave@host:puerto. Sin valor: en desarrollo los correos se registran en el log. */

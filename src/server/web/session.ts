@@ -4,6 +4,8 @@ import { cookies, headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { isSubscriptionBlocked, isSuperAdmin, type CustomerActor, type MembershipInfo, type StaffActor } from "@/server/auth/rbac";
 import { resolveCustomerActor, resolveStaffActor } from "@/server/auth/session-store";
+import { env } from "@/server/env";
+import { clientIp } from "@/server/lib/client-ip";
 import type { RequestContext } from "@/server/lib/request-context";
 
 const secure = process.env.NODE_ENV === "production";
@@ -93,7 +95,5 @@ export async function requireBusiness(slug: string, opts: { allowExpired?: boole
 
 export async function requestContext(): Promise<RequestContext> {
   const h = await headers();
-  // Tras un proxy de confianza (Vercel, Nginx, Fly) la IP real es la primera de X-Forwarded-For.
-  const forwarded = h.get("x-forwarded-for")?.split(",")[0]?.trim();
-  return { ip: forwarded || h.get("x-real-ip") || null, userAgent: h.get("user-agent") };
+  return { ip: clientIp(h.get("x-forwarded-for"), env().TRUSTED_PROXY_HOPS), userAgent: h.get("user-agent") };
 }

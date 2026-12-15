@@ -6,7 +6,7 @@ import { disconnectPrisma } from "@/server/db/client";
 import { withPlatform, withTenant } from "@/server/db/tenant";
 import { createAppointment, getAgendaDay } from "@/server/modules/barbershop/agenda-service";
 import { getBookingLink, setBookingLink } from "@/server/modules/barbershop/booking-link";
-import { createPublicBooking, findPublicSlots, getPublicBooking, MAX_ONLINE_APPOINTMENTS_PER_PHONE } from "@/server/modules/barbershop/public-booking";
+import { createPublicBooking, findPublicSlots, getPublicBooking, MAX_ONLINE_APPOINTMENTS_PER_HOUR, MAX_ONLINE_APPOINTMENTS_PER_PHONE } from "@/server/modules/barbershop/public-booking";
 import { addTimeOff, replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { createCatalogService, createProfessional, setCatalogServiceActive, setProfessionalActive } from "@/server/modules/barbershop/service";
@@ -218,4 +218,12 @@ describe("agendar desde el enlace", () => {
     expect(tries.slice(0, 10)).toEqual(Array(10).fill("VALIDATION"));
     expect(tries[10]).toBe("RATE_LIMITED");
   });
+
+  it("limita cuántas citas en línea recibe un negocio por hora, aunque cambien la conexión y el teléfono", async () => {
+    const flooded = await setup("CAR_WASH", "Lleno");
+    const book = (i: number) => createPublicBooking(flooded.token, form(flooded, at(day(2 + Math.floor(i / 20)), 8 + Math.floor((i % 20) / 2), (i % 2) * 30)), web());
+    for (let i = 0; i < MAX_ONLINE_APPOINTMENTS_PER_HOUR; i++) await book(i);
+    await expect(book(MAX_ONLINE_APPOINTMENTS_PER_HOUR)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+    await createPublicBooking(t.token, form(t, at(day(25), 10)), web()); // los demás negocios siguen recibiendo
+  }, 30_000);
 });

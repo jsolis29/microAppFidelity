@@ -175,6 +175,32 @@ enum ConsentSource {
   PHONE_CHANGED
 }
 
+/// Estado guardado de una promoción (INC-08). El estado que se muestra es `effectiveStatus` (promotions/domain.ts):
+/// ACTIVE o PAUSED con `ends_at` vencido se ven como ENDED sin cron (PRO-RN-02).
+enum PromotionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ENDED
+}
+
+/// Beneficio: PERCENT (1-100), FIXED_AMOUNT (centavos de la moneda del negocio, como catalog_services.price_cents)
+/// o CUSTOM (texto libre de hasta 120 caracteres).
+enum PromotionBenefitType {
+  PERCENT
+  FIXED_AMOUNT
+  CUSTOM
+}
+
+/// Tipo elegido en la UI (plantilla que preconfigura el beneficio). Cumpleaños es P2.
+enum PromotionTemplate {
+  PERCENT
+  FIXED
+  FREQUENCY
+  INACTIVE
+  CUSTOM
+}
+
 // ─────────────────────── Identidad y acceso ───────────────────────
 
 /// Personal de la plataforma y de los negocios (no clientes finales).
@@ -332,6 +358,7 @@ model Business {
   appointments      Appointment[]
   appointmentEvents AppointmentEvent[]
   consentRecords    ConsentRecord[]
+  promotions        Promotion[]
 
   @@index([status])
   @@index([createdAt])
@@ -844,4 +871,35 @@ model ConsentRecord {
   @@index([profileId, channel, createdAt])
   @@index([businessId, createdAt])
   @@map("consent_records")
+}
+
+// ─────────────────────────── Promociones ───────────────────────────
+
+/// Promoción del negocio (INC-08). Las reglas de valores (PRO-RN-04) son CHECKs en SQL a mano.
+/// `ends_at` es exclusivo (inicio del día siguiente al último día de vigencia, en la zona del negocio).
+model Promotion {
+  id           String               @id @default(uuid(7)) @db.Uuid
+  businessId   String               @map("business_id") @db.Uuid
+  name         String
+  description  String?
+  benefitType  PromotionBenefitType @map("benefit_type")
+  /// PERCENT: 1-100. FIXED_AMOUNT: centavos (> 0). CUSTOM: NULL.
+  benefitValue Int?                 @map("benefit_value")
+  /// Solo CUSTOM (obligatorio, máx. 120).
+  benefitText  String?              @map("benefit_text")
+  terms        String?
+  startsAt     DateTime             @map("starts_at") @db.Timestamptz(3)
+  endsAt       DateTime?            @map("ends_at") @db.Timestamptz(3)
+  status       PromotionStatus      @default(DRAFT)
+  template     PromotionTemplate
+  /// Usuario que la creó (sin FK, como appointments.created_by_id: el historial no depende del usuario).
+  createdById  String?              @map("created_by_id") @db.Uuid
+  createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([id, businessId])
+  @@index([businessId, status])
+  @@map("promotions")
 }

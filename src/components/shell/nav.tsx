@@ -32,6 +32,7 @@ const ICONS = {
   audit: Icons.ShieldCheck,
   barbershop: Icons.Scissors,
   agenda: Icons.CalendarDays,
+  promotions: Icons.BadgePercent,
 };
 
 function isActive(pathname: string, href: string, exact: boolean) {

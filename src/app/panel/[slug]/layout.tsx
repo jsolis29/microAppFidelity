@@ -43,6 +43,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     { href: `${base}/clientes`, label: t.nav.customers, icon: "customers" },
     { href: `${base}/tarjetas`, label: t.nav.cards, icon: "cards" },
     { href: `${base}/programas`, label: t.nav.programs, icon: "programs" },
+    ...(allowed("promotion:read") ? [{ href: `${base}/promociones`, label: t.nav.promotions, icon: "promotions" as const }] : []),
     ...(barbershop ? [{ href: `${base}/barberia`, label: t.nav.barbershop, icon: "barbershop" as const }] : []),
     ...(allowed("report:read") ? [{ href: `${base}/reportes`, label: t.nav.reports, icon: "reports" as const }] : []),
     ...(allowed("staff:manage") ? [{ href: `${base}/equipo`, label: t.nav.staff, icon: "staff" as const }] : []),

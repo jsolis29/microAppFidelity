@@ -26,6 +26,10 @@ export const PERMISSIONS = [
   "consent:read",
   /** Consentimiento de marketing: registrar la baja que pide el cliente (PRO-13). Nunca un alta (D5). */
   "consent:withdraw",
+  /** Promociones: ver la lista y el detalle (PO §0.1: OWNER, MANAGER y super admin en lectura). */
+  "promotion:read",
+  /** Promociones: crear, editar, activar, pausar, finalizar y duplicar (OWNER y MANAGER). */
+  "promotion:manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -48,6 +52,8 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "attendance:void",
     "consent:read",
     "consent:withdraw",
+    "promotion:read",
+    "promotion:manage",
   ]),
   EMPLOYEE: new Set<Permission>([
     "customer:read",
@@ -73,6 +79,7 @@ const SUPER_ADMIN_PERMISSIONS: ReadonlySet<Permission> = new Set<Permission>([
   "appointment:read",
   "schedule:manage",
   "consent:read",
+  "promotion:read",
 ]);
 
 export interface MembershipInfo {

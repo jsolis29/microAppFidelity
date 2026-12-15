@@ -27,11 +27,11 @@ aprueba antes de darlo por terminado.
 | INC-04 | P0 | Estados, transiciones y registro de asistencia (visita) | ✅ Hecho (pendiente de revisión del PO) |
 | INC-05 | P0 | Sello al completar la cita (un toque, idempotente por cita) + visitas por día | ✅ Hecho (pendiente de PR y revisión del PO) |
 | INC-06 | P0 | Dashboard de citas ("Hoy en la agenda" en el inicio + `/agenda/indicadores`) | ✅ Hecho (pendiente de PR y revisión del PO) |
-| INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | ✅ Hecho (pendiente de PR, revisión del PO y revisión legal del texto) |
+| INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | Aprobado (pendiente la revisión legal del texto) |
 | INC-08 | P0 | Promociones: CRUD y ciclo de vida | Aprobado |
 | INC-09 | P0 | Segmentos con conteo de contactables | Aprobado |
 | INC-10 | P0 | Redacción del mensaje, variables y vista previa | Aprobado |
-| INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | En revisión PO |
+| INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | Aprobado (B-1 a B-3 corregidos; falta E2E y prueba en teléfonos reales) |
 | INC-12+ | P1/P2 | Vista semanal, recordatorios, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
 
 ## Decisiones tomadas

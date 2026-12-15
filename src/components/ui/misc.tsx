@@ -97,6 +97,52 @@ export function GroupedList({ className, children, as: Tag = "ul", ...rest }: { 
   );
 }
 
+/**
+ * Chip seleccionable (filtros, servicio/barbero, hora): píldora de 44px; la seleccionada lleva borde de
+ * latón, fondo `brass-soft` y negrita (no solo color). Para <button> o <Link>.
+ */
+export function chipClassName(selected: boolean, className?: string) {
+  return cn(
+    "inline-flex min-h-11 items-center justify-center rounded-full border px-4 text-sm font-medium transition-colors",
+    selected ? "border-brass bg-brass-soft font-semibold text-foreground" : "border-border bg-surface hover:bg-muted",
+    className,
+  );
+}
+
+/**
+ * Selector segmentado por enlaces (vista día/semana, rangos de fechas): pista `muted` con el
+ * segmento activo en carbón. Cada segmento mide 44px de alto. `current` = "page" o "true" (aria-current).
+ */
+export function SegmentedNav({
+  label,
+  items,
+  current = "page",
+  className,
+}: {
+  label: string;
+  items: { key: string | number; href: string; label: React.ReactNode; active: boolean }[];
+  current?: "page" | "true";
+  className?: string;
+}) {
+  return (
+    <nav aria-label={label} className={cn("flex gap-1 rounded-lg border border-border bg-muted p-1", className)}>
+      {items.map((it) => (
+        <Link
+          key={it.key}
+          href={it.href}
+          aria-current={it.active ? current : undefined}
+          className={cn(
+            "flex min-h-11 flex-1 items-center justify-center whitespace-nowrap rounded-md px-3 text-sm font-medium transition-colors",
+            it.active ? "bg-primary font-semibold text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface hover:text-foreground",
+          )}
+        >
+          {it.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
 export function Alert({ tone = "info", children, className }: { tone?: "info" | "danger" | "warning" | "success"; children: React.ReactNode; className?: string }) {
   const tones = {
     info: "border-info/25 bg-info-soft text-info",

@@ -37,12 +37,12 @@ export default async function ProgramsPage({ params }: PageProps<"/panel/[slug]/
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {programs.map((p) => (
-            <Link key={p.id} href={`/panel/${slug}/programas/${p.id}`} className="rounded-lg border bg-surface p-5 transition-colors hover:border-primary">
+            <Link key={p.id} href={`/panel/${slug}/programas/${p.id}`} className="rounded-lg border border-border bg-surface p-5 transition-colors hover:border-input hover:bg-muted/40">
               <div className="flex items-start justify-between gap-2">
                 <span className="text-3xl" aria-hidden>{p.stampIcon}</span>
                 <StatusBadge status={p.status} label={t.enums.programStatus[p.status]} />
               </div>
-              <h2 className="type-title mt-3 text-lg">{p.name}</h2>
+              <h2 className="type-title mt-3 text-xl">{p.name}</h2>
               <p className="text-sm text-muted-foreground">{p.stampsRequired} sellos → {p.rewardDescription}</p>
               <div className="mt-4 flex gap-4 text-xs text-muted-foreground">
                 <span><strong className="text-foreground">{formatNumber(p._count.cards)}</strong> tarjetas</span>

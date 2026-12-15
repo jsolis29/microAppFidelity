@@ -96,12 +96,12 @@ export function ReminderButton({
 
       <AlertDialog.Root open={night} onOpenChange={(v) => !v && setNight(false)}>
         <AlertDialog.Portal>
-          <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
-          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border bg-white p-6 shadow-lg">
-            <AlertDialog.Title className="text-lg font-semibold">{r.night.title}</AlertDialog.Title>
+          <AlertDialog.Overlay className="fixed inset-0 z-40 bg-primary/50" />
+          <AlertDialog.Content className="fixed left-1/2 top-1/2 z-50 grid w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 gap-4 rounded-lg border border-border bg-surface p-6 shadow-xl">
+            <AlertDialog.Title className="type-title text-xl">{r.night.title}</AlertDialog.Title>
             <AlertDialog.Description className="text-sm text-muted-foreground">{r.night.body}</AlertDialog.Description>
             <label className="flex min-h-11 items-center gap-3 text-sm">
-              <input type="checkbox" className="size-5" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
+              <input type="checkbox" className="size-5 accent-primary" checked={dontAsk} onChange={(e) => setDontAsk(e.target.checked)} />
               {r.night.dontAsk}
             </label>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">

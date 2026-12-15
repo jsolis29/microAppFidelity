@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input, Label } from "@/components/ui/input";
+import { chipClassName, SegmentedNav } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { agendaHref, type AgendaView } from "@/server/modules/barbershop/agenda-week";
 import { agendaFilterParam, ALL_PROFESSIONALS_TOKEN, isMyAppointmentsFilter } from "@/server/modules/barbershop/links";
@@ -9,25 +10,15 @@ const a = t.agenda;
 
 /** Cambio entre vista de día y de semana; conserva fecha y barberos. */
 export function AgendaViewSwitch({ base, vista, fecha, barberos }: { base: string; vista: AgendaView; fecha: string; barberos: string[] }) {
-  const item = (v: AgendaView, label: string) => {
-    const current = v === vista;
-    return (
-      <Link
-        href={agendaHref(base, { vista: v, fecha, barberos })}
-        aria-current={current ? "page" : undefined}
-        className={`flex min-h-11 flex-1 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors ${
-          current ? "bg-primary font-semibold text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface hover:text-foreground"
-        }`}
-      >
-        {label}
-      </Link>
-    );
-  };
   return (
-    <nav aria-label={a.viewLabel} className="flex gap-1 rounded-lg border border-border bg-muted p-1 sm:max-w-xs">
-      {item("dia", a.viewDay)}
-      {item("semana", a.viewWeek)}
-    </nav>
+    <SegmentedNav
+      label={a.viewLabel}
+      className="sm:max-w-xs"
+      items={[
+        { key: "dia", href: agendaHref(base, { vista: "dia", fecha, barberos }), label: a.viewDay, active: vista === "dia" },
+        { key: "semana", href: agendaHref(base, { vista: "semana", fecha, barberos }), label: a.viewWeek, active: vista === "semana" },
+      ]}
+    />
   );
 }
 
@@ -61,10 +52,7 @@ export function AgendaFilter({
     : selectedIds.length
       ? a.filterShowing.replace("{n}", String(selectedIds.length)).replace("{total}", String(options.length))
       : a.filterAll;
-  const chip = (current: boolean) =>
-    `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
-      current ? "border-brass bg-brass-soft font-semibold text-foreground" : "border-border bg-surface hover:bg-muted"
-    }`;
+  const chip = (current: boolean) => chipClassName(current);
   return (
     <form method="get" action={base} className="grid gap-3">
       {vista === "semana" ? <input type="hidden" name="vista" value="semana" /> : null}

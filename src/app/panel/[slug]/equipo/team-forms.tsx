@@ -26,7 +26,7 @@ export function RoleSelect({ slug, membershipId, role, roles }: { slug: string; 
       aria-label="Rol"
       defaultValue={role}
       disabled={pending}
-      className="h-8 w-40"
+      className="w-40"
       onChange={(e) => {
         const form = new FormData();
         form.set("role", e.target.value);

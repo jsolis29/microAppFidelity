@@ -1,4 +1,4 @@
-import { Alert } from "@/components/ui/misc";
+import { Alert, GroupedList } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { EXCLUSION_REASONS, type ExclusionReason } from "@/server/modules/messaging/segments-domain";
 
@@ -20,14 +20,15 @@ export function ReachSummary({ reach, headingId }: { reach: Reach; headingId?: s
   const Heading = headingId ? "h2" : "h3";
   return (
     <div className="grid gap-4">
-      <dl className="grid grid-cols-2 gap-3">
-        <div className="rounded-md border p-3">
+      {/* Mismo aspecto que <StatGrid> claro, pero como lista de definiciones (dt/dd). */}
+      <dl className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-border bg-border">
+        <div className="bg-surface p-4">
           <dt className="text-sm text-muted-foreground">{s.segmentCount}</dt>
-          <dd className="text-2xl font-semibold tabular-nums">{reach.segment}</dd>
+          <dd className="type-display mt-2 text-[2rem] leading-none tabular-nums">{reach.segment}</dd>
         </div>
-        <div className="rounded-md border p-3">
+        <div className="bg-surface p-4">
           <dt className="text-sm text-muted-foreground">{s.contactableCount}</dt>
-          <dd className="text-2xl font-semibold tabular-nums">{reach.contactables}</dd>
+          <dd className="type-display mt-2 text-[2rem] leading-none tabular-nums text-brass">{reach.contactables}</dd>
         </div>
       </dl>
 
@@ -40,9 +41,9 @@ export function ReachSummary({ reach, headingId }: { reach: Reach; headingId?: s
           <Heading id={headingId} className="text-sm font-medium">
             {s.excludedTitle.replace("{n}", String(excludedTotal))}
           </Heading>
-          <ul className="divide-y rounded-md border">
+          <GroupedList>
             {EXCLUSION_REASONS.map((r) => (
-              <li key={r} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm">
+              <li key={r} className="flex min-h-11 items-center justify-between gap-3 px-4 py-2 text-sm">
                 <span className="grid gap-0.5">
                   <span>{s.reasons[r]}</span>
                   {r === "NO_CONSENT" && reach.noConsentWithdrawn > 0 ? (
@@ -52,7 +53,7 @@ export function ReachSummary({ reach, headingId }: { reach: Reach; headingId?: s
                 <span className="font-semibold tabular-nums">{reach.excluded[r]}</span>
               </li>
             ))}
-          </ul>
+          </GroupedList>
         </div>
       )}
 

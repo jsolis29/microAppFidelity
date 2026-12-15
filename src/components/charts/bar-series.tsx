@@ -53,7 +53,7 @@ export function BarSeries({
           </thead>
           <tbody>
             {data.map((d) => (
-              <tr key={d.x} className="border-t">
+              <tr key={d.x} className="border-t border-divider">
                 <td className="py-1">{fmt(d.x)}</td>
                 <td className="py-1 text-right tabular-nums text-foreground">{d.y}</td>
               </tr>

@@ -20,7 +20,7 @@ export default async function MyCardsPage() {
 
   return (
     <>
-      <h1 className="type-display mb-5 text-4xl">Mis tarjetas</h1>
+      <h1 className="type-display mb-5 text-[2.125rem]">Mis tarjetas</h1>
       {cards.length === 0 ? (
         <EmptyState title="Aún no tienes tarjetas" description="Escanea el código QR de un negocio participante para obtener la primera." />
       ) : (
@@ -48,7 +48,7 @@ export default async function MyCardsPage() {
       )}
       <WhatsAppConsents items={consents} />
       <form action={customerLogoutAction} className="mt-8 text-center">
-        <Button variant="link" size="sm" className="text-muted-foreground">
+        <Button variant="link" className="text-muted-foreground">
           Cerrar sesión en este dispositivo
         </Button>
       </form>

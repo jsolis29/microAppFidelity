@@ -1,5 +1,6 @@
 "use client";
 
+import { GroupedList } from "@/components/ui/misc";
 import * as React from "react";
 import { ActionForm, SubmitButton, useFieldErrors, type FormAction } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
@@ -45,11 +46,11 @@ export function ScheduleEditor({ action, initial, readOnly }: { action: FormActi
   return (
     <ActionForm action={action} successMessage={s.scheduleSaved} noticeLabel={s.viewAffected}>
       <input type="hidden" name="shifts" value={payload} />
-      <ul className="divide-y rounded-md border">
+      <GroupedList>
         {DISPLAY_ORDER.map((day) => {
           const ofDay = rows.filter((r) => r.weekday === day).sort((a, b) => a.start.localeCompare(b.start));
           return (
-            <li key={day} className="grid gap-2 p-3 sm:grid-cols-[7rem_1fr] sm:items-start">
+            <li key={day} className="grid gap-2 px-4 py-3 sm:grid-cols-[7rem_1fr] sm:items-start">
               <span className="pt-2 text-sm font-medium">{s.weekdays[day]}</span>
               <div className="grid gap-2">
                 {ofDay.length === 0 ? <span className="pt-2 text-sm text-muted-foreground">{s.dayOff}</span> : null}
@@ -92,7 +93,7 @@ export function ScheduleEditor({ action, initial, readOnly }: { action: FormActi
             </li>
           );
         })}
-      </ul>
+      </GroupedList>
       <ShiftErrors />
       {!readOnly ? <div><SubmitButton>{s.saveSchedule}</SubmitButton></div> : null}
     </ActionForm>

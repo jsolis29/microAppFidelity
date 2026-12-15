@@ -30,7 +30,7 @@ export default async function WalkInPage({ params, searchParams }: PageProps<"/p
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={agendaHref} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link href={agendaHref} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft className="size-4" /> {a.backToAgenda}
         </Link>
       </div>

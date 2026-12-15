@@ -17,10 +17,10 @@ export default function Landing() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
         <Logo />
         <nav className="flex items-center gap-1">
-          <Button asChild variant="ghost" size="sm">
+          <Button asChild variant="ghost">
             <Link href="/mis-tarjetas">Mis tarjetas</Link>
           </Button>
-          <Button asChild size="sm">
+          <Button asChild>
             <Link href="/entrar">Entrar</Link>
           </Button>
         </nav>
@@ -29,7 +29,7 @@ export default function Landing() {
       <main>
         <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-8 sm:px-8 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-16">
           <div>
-            <h1 className="type-display text-[3.4rem] sm:text-7xl lg:text-[5.5rem]">Tarjetas de sellos que no se pierden</h1>
+            <h1 className="type-display text-[2.625rem] sm:text-6xl lg:text-[4.25rem]">Tarjetas de sellos que no se pierden</h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-muted-foreground">
               “Compra 9 cafés y el décimo es gratis”, ahora en el teléfono de tus clientes. Para cafeterías, barberías,
               panaderías y cualquier negocio de mostrador.
@@ -62,11 +62,11 @@ export default function Landing() {
 
         <section aria-labelledby="como-funciona" className="border-t bg-surface">
           <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8">
-            <h2 id="como-funciona" className="type-display text-4xl sm:text-5xl">Así funciona</h2>
+            <h2 id="como-funciona" className="type-display text-[2rem] sm:text-[2.75rem]">Así funciona</h2>
             <ol className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
               {steps.map((s, i) => (
-                <li key={s.title} className="border-t-2 border-foreground pt-4">
-                  <span className="type-display block text-5xl text-primary" aria-hidden>
+                <li key={s.title} className="border-t border-border pt-4">
+                  <span className="type-display block text-5xl text-brass" aria-hidden>
                     {i + 1}
                   </span>
                   <h3 className="type-title mt-3 text-xl">{s.title}</h3>
@@ -78,10 +78,10 @@ export default function Landing() {
         </section>
       </main>
 
-      <footer className="mx-auto flex max-w-6xl flex-wrap gap-x-6 gap-y-2 px-5 py-8 text-sm text-muted-foreground sm:px-8">
+      <footer className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-5 py-6 text-sm text-muted-foreground sm:px-8">
         <span>© {new Date().getFullYear()} SelloClub</span>
-        <Link href="/legal/terminos" className="hover:text-foreground hover:underline">Términos</Link>
-        <Link href="/legal/privacidad" className="hover:text-foreground hover:underline">Privacidad</Link>
+        <Link href="/legal/terminos" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Términos</Link>
+        <Link href="/legal/privacidad" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Privacidad</Link>
       </footer>
     </div>
   );

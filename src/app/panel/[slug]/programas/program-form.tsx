@@ -53,7 +53,7 @@ export function ProgramForm<T>({
         />
         <TextField label="Recompensa" name="rewardDescription" defaultValue={defaults.rewardDescription} placeholder="1 café gratis" required />
       </section>
-      <section className="grid gap-4 border-t pt-4 sm:grid-cols-2">
+      <section className="grid gap-4 border-t border-divider pt-4 sm:grid-cols-2">
         <SelectField
           label="Estado"
           name="status"
@@ -76,9 +76,9 @@ export function ProgramForm<T>({
         <TextField label="Fecha de inicio" name="startsAt" type="date" defaultValue={defaults.startsAt ?? ""} />
         <TextField label="Fecha de fin (opcional)" name="endsAt" type="date" defaultValue={defaults.endsAt ?? ""} />
       </section>
-      <details className="rounded-md border p-4">
-        <summary className="cursor-pointer text-sm font-medium">Reglas avanzadas</summary>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+      <details className="rounded-md border border-border px-3 open:pb-3">
+        <summary className="cursor-pointer py-3 text-sm font-medium">Reglas avanzadas</summary>
+        <div className="mt-1 grid gap-4 sm:grid-cols-2">
           <TextField label="Máximo de sellos por día" name="maxStampsPerDay" type="number" min={1} defaultValue={defaults.maxStampsPerDay ?? ""} hint="Vacío = sin límite." />
           <TextField label="Límite de tarjetas" name="maxCards" type="number" min={1} defaultValue={defaults.maxCards ?? ""} hint="Vacío = ilimitadas." />
           <TextField label="La tarjeta vence tras N días sin visitas" name="cardExpiryDays" type="number" min={1} defaultValue={defaults.cardExpiryDays ?? ""} hint="Vacío = no vence." />

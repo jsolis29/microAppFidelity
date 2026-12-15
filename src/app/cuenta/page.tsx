@@ -2,6 +2,7 @@ import Link from "next/link";
 import { logoutAction, logoutEverywhereAction } from "@/app/(auth)/actions";
 import { Logo } from "@/components/brand/logo";
 import { Button } from "@/components/ui/button";
+import { GroupedList } from "@/components/ui/misc";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { t } from "@/i18n";
 import { requireStaff } from "@/server/web/session";
@@ -19,14 +20,20 @@ export default async function AccountPage() {
           <CardTitle>{actor.name}</CardTitle>
           <CardDescription><Email value={actor.email} />{actor.platformRole === "SUPER_ADMIN" ? " · Super admin" : ""}</CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-2 text-sm">
-          {actor.memberships.map((m) => (
-            <Link key={m.businessId} href={`/panel/${m.businessSlug}`} className="flex justify-between rounded-md border px-3 py-2 hover:bg-muted">
-              <span>{m.businessName}</span>
-              <span className="text-muted-foreground">{t.enums.role[m.role]}</span>
-            </Link>
-          ))}
-        </CardContent>
+        {actor.memberships.length ? (
+          <CardContent>
+            <GroupedList className="text-sm">
+              {actor.memberships.map((m) => (
+                <li key={m.businessId}>
+                  <Link href={`/panel/${m.businessSlug}`} className="flex min-h-12 items-center justify-between gap-3 px-4 py-2 font-medium hover:bg-muted">
+                    <span>{m.businessName}</span>
+                    <span className="font-normal text-muted-foreground">{t.enums.role[m.role]}</span>
+                  </Link>
+                </li>
+              ))}
+            </GroupedList>
+          </CardContent>
+        ) : null}
       </Card>
       <Card>
         <CardHeader>

@@ -1,6 +1,6 @@
 # Diseño visual
 
-## Rediseño visual: Barbería clásica (fase 1)
+## Rediseño visual: Barbería clásica (fases 1 y 2)
 
 Dirección elegida: **"B · Barbería clásica"**. Papel cálido, carbón como color principal y latón como
 acento; serif de rótulo (Fraunces) para titulares y cifras, Inter para leer. Mobile-first.
@@ -12,7 +12,11 @@ sellos del panel). Si cambias un color, cambia los dos y vuelve a medir el contr
 **Fuera del tema** (no tocar al restilizar): los colores de marca de cada negocio (formulario del
 negocio, `stamp-card.tsx`, la tinta de `ink-stamp.tsx` cuando la pasa la tarjeta del cliente), los
 colores de los pases de Apple/Google Wallet y la tarjeta de ejemplo de la portada (`src/app/page.tsx`,
-"Café La Esquina", que muestra los colores *de un negocio*).
+"Café La Esquina", que muestra los colores *de un negocio*). También quedan fuera, a propósito: el papel blanco
+y la etiqueta de estado negra translúcida de `stamp-card.tsx` (van sobre los colores del negocio), el negro de
+los botones "Agregar a Apple/Google Wallet" (`add-to-wallet.tsx`, el color de los distintivos oficiales), los
+colores por defecto del formulario de negocio (`#18181B`/`#F59E0B`, son la marca inicial *del negocio*) y el
+logo de Wallet de `api/brand/wallet-logo`.
 
 ### Tokens
 
@@ -29,7 +33,7 @@ colores de los pases de Apple/Google Wallet y la tarjeta de ejemplo de la portad
 | `charcoal-muted` / `charcoal-line` | `#C9CFD8` / `#3A4757` | Texto secundario y divisiones **sobre carbón** |
 | `brass` (= `accent`, `warning`) / `brass-hover` | `#8B5E14` / `#73500F` | Texto de latón sobre claro, botón `accent` (Escanear) con texto blanco |
 | `brass-light` | `#E8C887` | Latón claro: **solo sobre carbón** (activo de la navegación, cifra destacada, monograma) |
-| `brass-soft` (alias `ink-soft`) | `#F4E8D0` | Fondo de chip/filtro seleccionado, día de hoy |
+| `brass-soft` | `#F4E8D0` | Fondo de chip/filtro seleccionado, día de hoy |
 | `success` / `success-dot` / `success-soft` | `#1D6B40` / `#2E8B57` / `#E6F2EA` | Confirmada, sello dado |
 | `warning` / `warning-dot` / `warning-soft` | `#8B5E14` / `#C8901E` / `#F6EBD3` | Pendiente, avisos |
 | `danger` / `danger-soft` | `#B42318` / `#FBE9E6` | Errores, no asistió, cancelar |
@@ -54,7 +58,9 @@ los rellenos de latón usan `#8B5E14`.
 ### Componentes
 
 - **Botones** (`ui/button.tsx`): alto 44px por defecto (`icon` 44×44). `default` carbón, `accent` latón
-  (acción estrella), `outline` marfil con borde cálido, `ghost`, `danger`, `link`.
+  (acción estrella), `outline` marfil con borde cálido, `ghost`, `danger`, `link`. `size="sm"` se ve de 32px
+  (filas densas) pero su zona táctil llega a 44px con un pseudo-elemento `after:` (no apilar dos `sm` en
+  vertical con menos de 12px de separación).
 - **Tarjeta** (`ui/card.tsx`): 16px de radio, borde 1px `border`, fondo `surface`.
 - **Lista agrupada** (`GroupedList` en `ui/misc.tsx`): una tarjeta con filas y divisiones `divider`
   (estilo "menú"); úsala para listas de citas, clientes, etc.
@@ -72,6 +78,23 @@ los rellenos de latón usan `#8B5E14`.
   `charcoal-muted`, "Escanear" en círculo de latón al centro, foco en `brass-light`. Barra lateral de
   escritorio marfil con el elemento activo en carbón + latón claro.
 - **Gráficos** (`charts/bar-series.tsx`): barras latón, rejilla `divider`, ejes `muted-foreground`.
+- **Tablas** (`ui/table.tsx`): `<Table framed>` mete la tabla en la tarjeta marfil (mismo marco que
+  `GroupedList`); dentro de una `Card` con `CardContent className="p-0"` va sin `framed`.
+- **Selector segmentado** (`SegmentedNav` en `ui/misc.tsx`): enlaces en una pista `muted`, segmento activo
+  carbón, 44px de alto. Vista día/semana de la agenda, rangos de reportes e indicadores.
+- **Chips** (`chipClassName(selected)` en `ui/misc.tsx`): píldora de 44px; seleccionada = borde latón +
+  `brass-soft` + negrita. Filtro de barberos, servicio/barbero y horas de `booking-form`.
+- **Desplegables** (`<details>`): `rounded-md border border-border px-3 open:pb-3` y `<summary>` con
+  `py-3` (44px, conserva el triángulo nativo).
+- **Volver**: enlace `inline-flex min-h-11 … text-muted-foreground hover:text-foreground` con `ArrowLeft`.
+- **Etiquetas de campo de solo lectura** (detalle de promoción, campaña, logo/icono): `type-eyebrow`.
+- **Visor del escáner** (`qr-scanner.tsx`): fondo carbón con radio `card`, cuatro esquinas `brass-light`;
+  error sobre `primary/95` en blanco.
+- **Toasts** (`sonner`, `src/app/layout.tsx`): `richColors` con las variables de Sonner apuntando a los
+  tokens (`--success-bg` = `success-soft`, texto `success`, etc.; normal = marfil/carbón). Sonner pone el
+  icono de cada tipo, así que éxito y error se distinguen por icono + texto.
+- **Diálogos propios** (`reminder-button`, `prepare-button`, `recipient-list`): mismo velo, superficie y
+  título que `ui/confirm.tsx`; avisos internos con los tonos `warning`.
 
 ### Contraste (WCAG 2.x, medido con luminancia relativa)
 
@@ -101,24 +124,27 @@ los rellenos de latón usan `#8B5E14`.
 | borde de campo input `#9A8B74` | surface | 3.27 | sí (≥ 3:1 no textual) |
 | foco ring `#8B5E14` | background | 5.04 | sí (≥ 3:1) |
 | foco brass-light | primary (barra inferior) | 9.03 | sí |
+| foreground | success-soft `#E6F2EA` (burbuja de vista previa de WhatsApp) | 12.64 | sí |
+| muted-foreground | brass-soft (chip seleccionado, texto secundario) | 4.93 | sí |
+| brass | muted (iconos/cifras sobre fondo suave) | 4.61 | sí |
+| brass-light | primary (etiqueta SUPER ADMIN, esquinas del visor) | 9.03 | sí |
+| barra de progreso brass | pista border `#E2D7C5` | 3.98 | sí (≥ 3:1 no textual) |
 
 Decorativos (acompañan siempre a texto, no necesitan 3:1): puntos `success-dot` 4.18, `warning-dot`
 2.77 sobre marfil; círculo de latón de "Escanear" sobre carbón 2.57 (el icono blanco sobre latón da
 5.66). Bordes de tarjeta `border` (1.40) son decorativos: la tarjeta no es un control.
 
-### Pendiente (fase 2)
+### Fase 2 (hecha)
 
-Hecho en la fase 1: tokens, fuentes, `components/ui/*`, shell, inicio del panel y agenda (día, semana,
-filtro, detalle de cita). El resto hereda tokens y componentes, pero aún tiene clases de paleta fija de
-Tailwind (`zinc-*`, `amber-*`, `bg-white`…) o maquetación sin revisar:
+Todas las pantallas restantes usan los tokens y componentes de arriba, sin clases de paleta fija de Tailwind:
+portada (titulares re-calibrados para Fraunces: 42px / 60px / 68px), páginas públicas, legales, acceso,
+"Mis tarjetas" (lista, detalle con historial en `GroupedList`, acceso, consentimientos de WhatsApp),
+`cuenta`, selector de negocio, escanear (visor y estación), clientes y ficha, tarjetas, equipo, reportes
+(bloque de cifras carbón), agenda/indicadores, agenda/nueva y sin-cita, configuración (subida de imagen con
+botón de archivo de 44px), promociones (lista en `GroupedList`, nueva, detalle, segmentos, no contactar,
+compositor, preparar, envío con cifras en carbón), programas, barbería y horario, QR, actividad,
+suscripción (y pantalla de bloqueo), admin (inicio con cifras en carbón, negocios, usuarios, auditoría,
+configuración) y toasts.
 
-- Portada `src/app/page.tsx` (titulares calibrados para la Archivo condensada; con Fraunces quedan anchos)
-  y páginas públicas `(public)/n/[slug]`, `(auth)`, `(customer)` (mis tarjetas), `cuenta`.
-- Panel: `escanear` (scan-station, qr-scanner), `clientes` y ficha, `tarjetas`, `equipo`, `reportes`,
-  `agenda/indicadores`, `agenda/nueva` y `sin-cita` (booking-form), `configuracion` (image-upload),
-  `promociones` (composer, prepare-button, recipient-list), `programas`, `barberia`, `qr`, `actividad`,
-  `suscripcion`, selector `panel/page.tsx`.
-- Admin (`admin/negocios`, `admin/usuarios`), `components/audit/audit-table.tsx`,
-  `components/business/subscription.tsx`, `components/cards/add-to-wallet.tsx` (botones oficiales de
-  Wallet: respetar sus guías de marca).
-- Toasts de `sonner` (`richColors`): siguen con su paleta propia.
+Restos intencionados de color fuera del tema: ver "Fuera del tema" arriba. No queda morado (`#5a2d82`), ni
+el alias `ink-soft`, ni rastros de Archivo/`font-stretch` en la interfaz.

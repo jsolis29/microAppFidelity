@@ -8,7 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { ConfirmAction } from "@/components/ui/confirm";
 import { TextField } from "@/components/ui/form-fields";
 import { Input, Label, Select } from "@/components/ui/input";
-import { Alert, PageHeader } from "@/components/ui/misc";
+import { Alert, PageHeader, GroupedList } from "@/components/ui/misc";
 import { formatDate, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
@@ -66,7 +66,7 @@ export default async function ProfessionalSchedulePage({
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={`/panel/${slug}/barberia`} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link href={`/panel/${slug}/barberia`} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft className="size-4" /> {s.backToBarbershop}
         </Link>
       </div>
@@ -100,9 +100,9 @@ export default async function ProfessionalSchedulePage({
           {timeOff.length === 0 ? (
             <p className="text-sm text-muted-foreground">{s.noTimeOff}</p>
           ) : (
-            <ul className="divide-y rounded-md border">
+            <GroupedList>
               {timeOff.map((o) => (
-                <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 p-3">
+                <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3">
                   <div className="grid gap-0.5">
                     <span className="text-sm font-medium">{describeTimeOff(o.startsAt, o.endsAt, timezone)}</span>
                     {o.reason ? <span className="text-sm text-muted-foreground">{o.reason}</span> : null}
@@ -120,12 +120,12 @@ export default async function ProfessionalSchedulePage({
                   ) : null}
                 </li>
               ))}
-            </ul>
+            </GroupedList>
           )}
           {canManage ? (
-            <details className="rounded-md border p-3" open={timeOff.length === 0}>
-              <summary className="cursor-pointer text-sm font-medium">{s.addTimeOff}</summary>
-              <ActionForm action={addTimeOffAction.bind(null, slug, professional.id)} successMessage={s.timeOffSaved} noticeLabel={s.viewAffected} resetOnSuccess className="mt-3 sm:grid-cols-2">
+            <details className="rounded-md border border-border px-3 open:pb-3" open={timeOff.length === 0}>
+              <summary className="cursor-pointer py-3 text-sm font-medium">{s.addTimeOff}</summary>
+              <ActionForm action={addTimeOffAction.bind(null, slug, professional.id)} successMessage={s.timeOffSaved} noticeLabel={s.viewAffected} resetOnSuccess className="mt-1 sm:grid-cols-2">
                 <TextField label={s.startDate} name="startDate" type="date" defaultValue={today} required />
                 <TextField label={s.endDate} name="endDate" type="date" defaultValue={today} required />
                 <TextField label={s.startTime} name="startTime" type="time" step={300} />
@@ -175,7 +175,7 @@ export default async function ProfessionalSchedulePage({
                 </p>
                 <ul className="flex flex-wrap gap-2">
                   {availability.slots.map((slot) => (
-                    <li key={slot.toISOString()} className="rounded-full border px-3 py-1 text-sm tabular-nums">
+                    <li key={slot.toISOString()} className="rounded-full border border-border bg-surface px-3 py-1.5 text-sm font-medium tabular-nums">
                       {formatTimeOfDay(utcToZoned(slot, timezone).minute)}
                     </li>
                   ))}

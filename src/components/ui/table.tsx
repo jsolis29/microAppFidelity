@@ -1,9 +1,10 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-export function Table({ className, ...props }: React.TableHTMLAttributes<HTMLTableElement>) {
+/** `framed`: la tabla va dentro de una tarjeta marfil (mismo marco que `GroupedList`). */
+export function Table({ className, framed, ...props }: React.TableHTMLAttributes<HTMLTableElement> & { framed?: boolean }) {
   return (
-    <div className="w-full overflow-x-auto">
+    <div className={cn("w-full overflow-x-auto", framed && "rounded-lg border border-border bg-surface")}>
       <table className={cn("w-full text-sm", className)} {...props} />
     </div>
   );

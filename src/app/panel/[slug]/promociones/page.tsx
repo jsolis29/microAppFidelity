@@ -2,8 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BadgePercent, PhoneOff, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Alert, EmptyState, PageHeader } from "@/components/ui/misc";
+import { Alert, EmptyState, GroupedList, PageHeader } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
@@ -72,27 +71,23 @@ export default async function PromotionsPage({ params }: PageProps<"/panel/[slug
           }
         />
       ) : (
-        <ul className="grid gap-3">
+        <GroupedList>
           {data.items.map((p) => (
-            <li key={p.id}>
-              {/* Toda la tarjeta es el destino del enlace (enlace estirado): objetivo táctil amplio en el celular. */}
-              <Card className="relative transition-colors hover:bg-muted/50">
-                <CardContent className="grid gap-1 p-4">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <Link href={`${base}/${p.id}`} className="font-medium after:absolute after:inset-0 after:content-[''] hover:underline">
-                      {p.name}
-                    </Link>
-                    <PromotionStatusBadge status={p.effectiveStatus} />
-                  </div>
-                  <p className="text-sm">{p.benefitLabel}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {s.templates[p.template].title} · {periodLabel(p.startDate, p.endDate)}
-                  </p>
-                </CardContent>
-              </Card>
+            // Toda la fila es el destino del enlace (enlace estirado): objetivo táctil amplio en el celular.
+            <li key={p.id} className="relative grid gap-1 px-4 py-3.5 transition-colors hover:bg-muted">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <Link href={`${base}/${p.id}`} className="type-title text-lg after:absolute after:inset-0 after:content-[''] hover:underline">
+                  {p.name}
+                </Link>
+                <PromotionStatusBadge status={p.effectiveStatus} />
+              </div>
+              <p className="text-sm">{p.benefitLabel}</p>
+              <p className="text-xs text-muted-foreground">
+                {s.templates[p.template].title} · {periodLabel(p.startDate, p.endDate)}
+              </p>
             </li>
           ))}
-        </ul>
+        </GroupedList>
       )}
     </div>
   );

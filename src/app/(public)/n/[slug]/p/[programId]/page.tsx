@@ -32,12 +32,12 @@ export default async function ProgramJoinPage({ params }: PageProps<"/n/[slug]/p
         rewardDescription={program.rewardDescription}
       />
       <div className="mt-6">
-        <h1 className="type-display text-4xl">{program.name}</h1>
+        <h1 className="type-display text-[2.125rem]">{program.name}</h1>
         <p className="mt-2 text-muted-foreground">
           {program.description ?? `Junta ${program.stampsRequired} sellos y recibe: ${program.rewardDescription}.`}
         </p>
       </div>
-      <div className="mt-6 rounded-lg border bg-surface p-5">
+      <div className="mt-6 rounded-lg border border-border bg-surface p-5">
         {program.joinable ? (
           <JoinForm slug={slug} programId={program.id} businessName={business.name} terms={program.terms} accent={business.primaryColor} />
         ) : (

@@ -29,6 +29,7 @@ export function AddToWallet({
   }
   return (
     <div className={cn("grid gap-2", className)}>
+      {/* Negro: el de los distintivos oficiales de Apple/Google Wallet (fuera del tema, ver docs/DESIGN.md). */}
       {primary.map((w) => (
         <a
           key={w}
@@ -40,12 +41,12 @@ export function AddToWallet({
         </a>
       ))}
       {others.length ? (
-        <p className="text-center text-xs text-muted-foreground">
+        <p className="text-center text-sm text-muted-foreground">
           {primary.length ? "¿Otro celular? " : null}
           {others.map((w, i) => (
             <span key={w}>
               {i > 0 ? " · " : null}
-              <a href={LINKS[w].href(cardId)} data-testid={`add-to-${w}-wallet`} className="underline underline-offset-2">
+              <a href={LINKS[w].href(cardId)} data-testid={`add-to-${w}-wallet`} className="inline-flex min-h-11 items-center font-medium text-foreground underline underline-offset-4">
                 {LINKS[w].label}
               </a>
             </span>

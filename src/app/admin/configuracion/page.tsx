@@ -1,4 +1,5 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { StatusText } from "@/components/ui/badge";
 import { PageHeader } from "@/components/ui/misc";
 import { getPlatformSettings, integrationStatus } from "@/server/modules/platform/service";
 import { requireSuperAdmin } from "@/server/web/session";
@@ -26,16 +27,16 @@ export default async function PlatformSettingsPage() {
           <CardDescription>Las credenciales se configuran como variables de entorno del servidor (nunca en la base de datos ni en el navegador). Ver docs/WALLETS.md.</CardDescription>
         </CardHeader>
         <CardContent>
-          <ul className="divide-y text-sm">
+          <ul className="divide-y divide-divider text-sm">
             {INTEGRATIONS.map((i) => {
               const st = integ[i.key];
               return (
-                <li key={i.key} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <li key={i.key} className="flex min-h-12 flex-wrap items-center justify-between gap-2 py-2">
                   <span className="font-medium">{i.name}</span>
                   {st.configured ? (
-                    <span className="text-success">● Configurado</span>
+                    <StatusText tone="success">Configurado</StatusText>
                   ) : (
-                    <span className="text-xs text-warning">○ No configurado · falta {st.missing.join(", ")}</span>
+                    <StatusText tone="warning" className="font-medium">No configurado · falta {st.missing.join(", ")}</StatusText>
                   )}
                 </li>
               );

@@ -6,7 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
 import { CheckboxField, SelectField, TextAreaField, TextField } from "@/components/ui/form-fields";
-import { Alert, EmptyState, PageHeader } from "@/components/ui/misc";
+import { Alert, EmptyState, PageHeader, GroupedList } from "@/components/ui/misc";
 import { currencySymbol, formatMoney, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
@@ -103,14 +103,14 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
           {catalog.professionals.length === 0 ? (
             <EmptyState icon={<UserRound />} title={s.noProfessionals} description={s.noProfessionalsHint} />
           ) : (
-            <ul className="divide-y rounded-md border">
+            <GroupedList>
               {catalog.professionals.map((p) => (
-                <li key={p.id} className="grid gap-2 p-3">
+                <li key={p.id} className="grid gap-1 px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className={p.active ? "font-medium" : "font-medium text-muted-foreground line-through"}>{p.name}</span>
                       {p.linkedMemberName ? <span className="text-sm text-muted-foreground">{s.linkedTo.replace("{nombre}", p.linkedMemberName)}</span> : null}
-                      <Link href={`/panel/${slug}/barberia/${p.id}`} className="inline-flex items-center gap-1 text-sm underline">
+                      <Link href={`/panel/${slug}/barberia/${p.id}`} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium underline underline-offset-4">
                         <CalendarClock className="size-4" /> {s.schedule}
                       </Link>
                     </div>
@@ -144,8 +144,8 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                   </div>
                   {canManage ? (
                     <details>
-                      <summary className="cursor-pointer text-sm text-muted-foreground">{s.edit}</summary>
-                      <ActionForm action={updateProfessionalAction.bind(null, slug, p.id)} successMessage={s.saved} className="mt-3 sm:grid-cols-2">
+                      <summary className="cursor-pointer py-3 text-sm text-muted-foreground">{s.edit}</summary>
+                      <ActionForm action={updateProfessionalAction.bind(null, slug, p.id)} successMessage={s.saved} className="mt-1 sm:grid-cols-2">
                         <ProfessionalFields name={p.name} sortOrder={p.sortOrder} link={{ staff: catalog.staff, membershipId: p.membershipId }} />
                         <div className="sm:col-span-2"><SubmitButton>{s.save}</SubmitButton></div>
                       </ActionForm>
@@ -153,12 +153,12 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                   ) : null}
                 </li>
               ))}
-            </ul>
+            </GroupedList>
           )}
           {canManage ? (
-            <details className="rounded-md border p-3" open={catalog.professionals.length === 0}>
-              <summary className="cursor-pointer text-sm font-medium">{s.newProfessional}</summary>
-              <ActionForm action={createProfessionalAction.bind(null, slug)} successMessage={s.saved} resetOnSuccess className="mt-3 sm:grid-cols-2">
+            <details className="rounded-md border border-border px-3 open:pb-3" open={catalog.professionals.length === 0}>
+              <summary className="cursor-pointer py-3 text-sm font-medium">{s.newProfessional}</summary>
+              <ActionForm action={createProfessionalAction.bind(null, slug)} successMessage={s.saved} resetOnSuccess className="mt-1 sm:grid-cols-2">
                 <ProfessionalFields />
                 <div className="sm:col-span-2"><SubmitButton>{s.add}</SubmitButton></div>
               </ActionForm>
@@ -176,9 +176,9 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
           {catalog.services.length === 0 ? (
             <EmptyState icon={<Scissors />} title={s.noServices} description={s.noServicesHint} />
           ) : (
-            <ul className="divide-y rounded-md border">
+            <GroupedList>
               {catalog.services.map((svc) => (
-                <li key={svc.id} className="grid gap-2 p-3">
+                <li key={svc.id} className="grid gap-1 px-4 py-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="grid gap-0.5">
                       <span className={svc.active ? "font-medium" : "font-medium text-muted-foreground line-through"}>{svc.name}</span>
@@ -217,8 +217,8 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                   </div>
                   {canManage ? (
                     <details>
-                      <summary className="cursor-pointer text-sm text-muted-foreground">{s.edit}</summary>
-                      <ActionForm action={updateCatalogServiceAction.bind(null, slug, svc.id)} successMessage={s.saved} className="mt-3 sm:grid-cols-2">
+                      <summary className="cursor-pointer py-3 text-sm text-muted-foreground">{s.edit}</summary>
+                      <ActionForm action={updateCatalogServiceAction.bind(null, slug, svc.id)} successMessage={s.saved} className="mt-1 sm:grid-cols-2">
                         <ServiceFields
                           currency={catalog.currency}
                           name={svc.name}
@@ -233,12 +233,12 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                   ) : null}
                 </li>
               ))}
-            </ul>
+            </GroupedList>
           )}
           {canManage ? (
-            <details className="rounded-md border p-3" open={catalog.services.length === 0}>
-              <summary className="cursor-pointer text-sm font-medium">{s.newService}</summary>
-              <ActionForm action={createCatalogServiceAction.bind(null, slug)} successMessage={s.saved} resetOnSuccess className="mt-3 sm:grid-cols-2">
+            <details className="rounded-md border border-border px-3 open:pb-3" open={catalog.services.length === 0}>
+              <summary className="cursor-pointer py-3 text-sm font-medium">{s.newService}</summary>
+              <ActionForm action={createCatalogServiceAction.bind(null, slug)} successMessage={s.saved} resetOnSuccess className="mt-1 sm:grid-cols-2">
                 <ServiceFields currency={catalog.currency} />
                 <div className="sm:col-span-2"><SubmitButton>{s.add}</SubmitButton></div>
               </ActionForm>

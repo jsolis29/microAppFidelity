@@ -35,7 +35,7 @@ export default async function ProgramPage({ params }: PageProps<"/panel/[slug]/p
           <>
             <StatusBadge status={p.status} label={t.enums.programStatus[p.status]} />
             {p.status === "ACTIVE" ? (
-              <Link className="text-sm underline" href={`/n/${slug}/p/${p.id}`} target="_blank">Ver página pública</Link>
+              <Link className="inline-flex min-h-11 items-center text-sm font-medium underline underline-offset-4" href={`/n/${slug}/p/${p.id}`} target="_blank">Ver página pública</Link>
             ) : null}
           </>
         }

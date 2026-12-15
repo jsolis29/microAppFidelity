@@ -10,8 +10,8 @@ import { withdrawConsentAction } from "../../actions";
 export function WithdrawConsent({ slug, profileId }: { slug: string; profileId: string }) {
   const s = t.consent.staff;
   return (
-    <details className="rounded-md border p-3">
-      <summary className="cursor-pointer text-sm font-medium">{s.withdraw}</summary>
+    <details className="rounded-md border border-border px-3 open:pb-3">
+      <summary className="cursor-pointer py-3 text-sm font-medium">{s.withdraw}</summary>
       <p className="mt-2 text-xs text-muted-foreground">{s.withdrawHint}</p>
       <ActionForm<{ changed: boolean }>
         action={withdrawConsentAction.bind(null, slug, profileId)}

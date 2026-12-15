@@ -100,13 +100,13 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
 
   if (done) {
     return (
-      <div className="rounded-lg border bg-surface p-6 text-center" role="status" aria-live="polite">
+      <div className="rounded-lg border border-border bg-surface p-6 text-center" role="status" aria-live="polite">
         {done.kind === "stamp" ? (
           <>
             {/* El sello nuevo "cae" en su casilla: confirma qué cambió. */}
             <StampRow count={done.stampCount} required={done.required} icon={done.icon} landing={done.stampCount - 1} />
             <p className="type-display mt-6 text-3xl">Sello agregado</p>
-            <p className="type-display mt-1 text-6xl text-primary">
+            <p className="type-display mt-1 text-6xl text-brass">
               {done.stampCount} <span className="text-2xl text-muted-foreground">de {done.required}</span>
             </p>
             {done.unlocked ? <Alert tone="success" className="mt-4">🎉 ¡Tarjeta completa! La recompensa ya está disponible.</Alert> : null}
@@ -130,13 +130,13 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     const blocked = card.status !== "ACTIVE";
     return (
       <div className="grid gap-4">
-        <div className="rounded-lg border bg-surface p-5">
+        <div className="rounded-lg border border-border bg-surface p-5">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-sm text-muted-foreground">{card.program.name}</p>
-              <p className="type-display truncate text-3xl">{card.customerName}</p>
+              <p className="type-eyebrow">{card.program.name}</p>
+              <p className="type-display mt-1 truncate text-3xl">{card.customerName}</p>
             </div>
-            <Link href={`/panel/${slug}/clientes/${card.profileId}`} className="shrink-0 text-xs text-muted-foreground underline">
+            <Link href={`/panel/${slug}/clientes/${card.profileId}`} className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-foreground underline underline-offset-4">
               Ver cliente
             </Link>
           </div>
@@ -188,7 +188,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
     <div className="grid gap-4">
       {manual ? (
         <form
-          className="grid gap-3 rounded-lg border bg-surface p-5"
+          className="grid gap-3 rounded-lg border border-border bg-surface p-5"
           onSubmit={(e) => {
             e.preventDefault();
             if (code.trim()) lookup(code);

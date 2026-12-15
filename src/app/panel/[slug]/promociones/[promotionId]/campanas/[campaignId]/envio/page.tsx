@@ -56,7 +56,7 @@ export default async function CampaignSendPage({ params }: PageProps<"/panel/[sl
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={back} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+        <Link href={back} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
           <ArrowLeft className="size-4" aria-hidden /> {t.campaigns.backToPromotion}
         </Link>
       </div>
@@ -76,11 +76,11 @@ export default async function CampaignSendPage({ params }: PageProps<"/panel/[sl
         <h2 id="metrics-title" className="sr-only">
           {s.title}
         </h2>
-        <StatGrid className="sm:grid-cols-4">
-          <StatCard label={s.metrics.prepared} value={metrics.prepared} />
-          <StatCard label={s.metrics.opened} value={metrics.opened} />
-          <StatCard label={s.metrics.markedSent} value={metrics.markedSent} />
-          <StatCard label={s.metrics.skippedOrExcluded} value={metrics.skippedOrExcluded} />
+        <StatGrid tone="dark" className="sm:grid-cols-4">
+          <StatCard tone="dark" label={s.metrics.prepared} value={metrics.prepared} />
+          <StatCard tone="dark" label={s.metrics.opened} value={metrics.opened} />
+          <StatCard tone="dark" highlight label={s.metrics.markedSent} value={metrics.markedSent} />
+          <StatCard tone="dark" label={s.metrics.skippedOrExcluded} value={metrics.skippedOrExcluded} />
         </StatGrid>
         <div className="grid gap-1.5">
           <p className="text-sm font-medium" aria-live="polite">
@@ -92,9 +92,9 @@ export default async function CampaignSendPage({ params }: PageProps<"/panel/[sl
             aria-valuemax={metrics.prepared}
             aria-valuenow={metrics.markedSent}
             aria-valuetext={progress}
-            className="h-2 overflow-hidden rounded-full bg-muted"
+            className="h-2 overflow-hidden rounded-full bg-border"
           >
-            <div className="h-full rounded-full bg-primary transition-[width] motion-reduce:transition-none" style={{ width: `${percent}%` }} />
+            <div className="h-full rounded-full bg-brass transition-[width] motion-reduce:transition-none" style={{ width: `${percent}%` }} />
           </div>
           <p className="text-xs text-muted-foreground">{s.metrics.honestNote}</p>
         </div>
@@ -114,7 +114,7 @@ export default async function CampaignSendPage({ params }: PageProps<"/panel/[sl
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">{s.recipientsTitle}</CardTitle>
+          <CardTitle>{s.recipientsTitle}</CardTitle>
         </CardHeader>
         <CardContent>
           {!data.canSend ? (
@@ -140,7 +140,7 @@ export default async function CampaignSendPage({ params }: PageProps<"/panel/[sl
       </Card>
 
       {data.canSend && campaign.status === "PREPARED" ? (
-        <div className="border-t pt-6">
+        <div className="border-t border-divider pt-6">
           <ConfirmAction
             action={closeCampaignAction.bind(null, slug, campaign.id)}
             title={s.closeTitle}

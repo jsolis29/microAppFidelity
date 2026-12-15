@@ -38,9 +38,9 @@ export function JoinForm({ slug, programId, businessName, terms, accent }: { slu
       <TextField label="Correo electrónico" name="email" type="email" inputMode="email" autoComplete="email" hint="Para recuperar tu tarjeta si cambias de teléfono." required />
       <TextField label="Teléfono (opcional)" name="phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
       {terms ? (
-        <details className="rounded-md bg-muted/60 p-3 text-xs">
-          <summary className="cursor-pointer font-medium">Condiciones del programa</summary>
-          <p className="mt-2 whitespace-pre-line">{terms}</p>
+        <details className="rounded-md bg-muted px-3 text-xs">
+          <summary className="cursor-pointer py-3 font-medium">Condiciones del programa</summary>
+          <p className="whitespace-pre-line pb-3">{terms}</p>
         </details>
       ) : null}
       <CheckboxField

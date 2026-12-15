@@ -1,8 +1,6 @@
-import pg from "pg";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { disconnectPrisma, prismaBase } from "@/server/db/client";
-import { resetEnvCache } from "@/server/env";
-import { amplifyMigrations } from "../../scripts/amplify-migrations-lib";
+import { assertRlsEnforced, disconnectPrisma, poolConfig, prismaBase } from "@/server/db/client";
+import { env, resetEnvCache } from "@/server/env";
 
 afterEach(async () => {
   await disconnectPrisma();
@@ -18,41 +16,29 @@ describe("conexión en producción", () => {
     await disconnectPrisma();
     await expect(prismaBase().$queryRaw`SELECT 1 AS ok`).resolves.toEqual([{ ok: 1 }]);
   });
-});
 
-describe("migraciones generadas para Amplify", () => {
-  it("se aplican en una base vacía, cada archivo en una transacción, y dejan RLS forzada", async (ctx) => {
-    const admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
-    await admin.connect();
-    const name = `amplify_check_${Date.now()}`;
-    try {
-      const { rows } = await admin.query("SELECT rolcreatedb FROM pg_roles WHERE rolname = current_user");
-      if (!rows[0].rolcreatedb) return ctx.skip("el rol no puede crear bases");
-      await admin.query(`CREATE DATABASE ${name} ENCODING 'UTF8' TEMPLATE template0`);
-      const url = new URL(process.env.DATABASE_URL!);
-      url.pathname = `/${name}`;
-      const db = new pg.Client({ connectionString: url.toString(), options: "-c search_path=public,extensions" });
-      await db.connect();
-      try {
-        await db.query("CREATE SCHEMA extensions"); // en Amplify lo crea la plataforma
-        for (const [file, sql] of amplifyMigrations("prisma/migrations")) {
-          await db.query("BEGIN");
-          await db.query(sql).catch((e: Error) => {
-            throw new Error(`${file}: ${e.message}`);
-          });
-          await db.query("COMMIT");
-        }
-        const forced = `SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-          WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relforcerowsecurity ORDER BY 1`;
-        const generated = (await db.query(forced)).rows;
-        expect(generated.length).toBeGreaterThan(0);
-        expect(generated).toEqual((await admin.query(forced)).rows);
-      } finally {
-        await db.end();
-      }
-    } finally {
-      await admin.query(`DROP DATABASE IF EXISTS ${name}`);
-      await admin.end();
-    }
+  it("rechaza un rol que omite RLS, y también si no se puede comprobar", async () => {
+    const conn = (rows: unknown[][]) => ({ queryRaw: async () => ({ columnNames: ["x"], columnTypes: [], rows }) }) as never;
+    await expect(assertRlsEnforced(conn([[0]]))).resolves.toBeUndefined();
+    await expect(assertRlsEnforced(conn([[1]]))).rejects.toThrow("Row Level Security");
+    await expect(assertRlsEnforced(conn([]))).rejects.toThrow("Row Level Security");
+  });
+
+  it("con RDS verifica el certificado aunque la URL pida menos", () => {
+    const cfg = poolConfig("postgresql://u:p@x.abc.us-east-2.rds.amazonaws.com:5432/db?sslmode=no-verify");
+    expect(cfg).toMatchObject({ ssl: { rejectUnauthorized: true, ca: expect.stringContaining("BEGIN CERTIFICATE") } });
+    expect(cfg.connectionString).not.toContain("sslmode");
+  });
+
+  it("fuera de RDS usa la URL tal cual", () => {
+    const url = "postgresql://u:p@localhost:5432/db?sslmode=disable";
+    expect(poolConfig(url)).toEqual({ connectionString: url, options: "-c TimeZone=UTC" });
+  });
+
+  it("en Amplify exige el bucket: su disco es de solo lectura", () => {
+    vi.stubEnv("AMPLIFY_APP_NAME", "selloclub");
+    vi.stubEnv("BUCKET_NAME", "");
+    resetEnvCache();
+    expect(() => env()).toThrow("BUCKET_NAME");
   });
 });

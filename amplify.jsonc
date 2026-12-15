@@ -4,11 +4,5 @@
     "install": "npm ci",
     "build": "npx @aws-amplifygen3/adapter-nextjs",
     "output_directory": ".amplify"
-  },
-  "backend": {
-    // La app tiene su propio inicio de sesión: el registro público de Amplify queda cerrado.
-    "auth": {
-      "emailAndPassword": { "enabled": false }
-    }
   }
 }

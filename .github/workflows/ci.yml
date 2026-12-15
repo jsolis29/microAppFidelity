@@ -51,7 +51,7 @@ jobs:
       - name: Crear rol de la app
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE selloclub_app LOGIN NOSUPERUSER NOBYPASSRLS CREATEDB PASSWORD 'ci_app_password';
+          CREATE ROLE selloclub_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci_app_password';
           CREATE DATABASE selloclub_test OWNER selloclub_app ENCODING 'UTF8' TEMPLATE template0;
           SQL
       - run: npm test

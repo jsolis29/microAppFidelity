@@ -1,6 +1,7 @@
 import { PrismaPg } from "@prisma/adapter-pg";
 import { PrismaClient } from "@/generated/prisma/client";
 import { env } from "@/server/env";
+import { RDS_CA } from "./rds-ca";
 
 const globalForPrisma = globalThis as unknown as { __prisma?: PrismaClient };
 
@@ -11,17 +12,13 @@ const SESSION_OPTIONS = "-c TimeZone=UTC";
 
 type Adapter = Awaited<ReturnType<PrismaPg["connect"]>>;
 
-/**
- * En Amplify no hay DATABASE_URL: la contraseña es un token de AWS que caduca, y db-js entrega uno
- * vigente a cada conexión nueva. En el resto de entornos se usa DATABASE_URL.
- */
-async function pgAdapter(): Promise<PrismaPg> {
-  const e = env();
-  if (e.AMPLIFY_DATABASE_HOST) {
-    const { createDatabaseConnector } = await import("@aws-amplifygen3/db-js");
-    return new PrismaPg({ ...(await createDatabaseConnector().pgConfig()), options: SESSION_OPTIONS });
-  }
-  return new PrismaPg({ connectionString: e.DATABASE_URL, options: SESSION_OPTIONS });
+/** Conexión de DATABASE_URL. Con Amazon RDS se exige TLS y se verifica el certificado del servidor. */
+export function poolConfig(url: string) {
+  const u = new URL(url);
+  if (!u.hostname.endsWith(".rds.amazonaws.com")) return { connectionString: url, options: SESSION_OPTIONS };
+  u.search = ""; // un sslmode en la URL reemplazaría el objeto ssl
+  // max: cada instancia de Amplify abre su propio pool y la base admite pocas conexiones.
+  return { connectionString: u.toString(), options: SESSION_OPTIONS, ssl: { ca: RDS_CA, rejectUnauthorized: true }, max: 5 };
 }
 
 /** Falla cerrado: con SUPERUSER o BYPASSRLS PostgreSQL ignora RLS y un negocio podría ver datos de otro. */
@@ -41,9 +38,8 @@ function createClient() {
     adapter: {
       provider: "postgres",
       adapterName: "@prisma/adapter-pg",
-      // Perezoso: la configuración de Amplify es asíncrona y prismaBase() no lo es.
       async connect() {
-        const conn = await (await pgAdapter()).connect();
+        const conn = await new PrismaPg(poolConfig(env().DATABASE_URL)).connect();
         if (env().NODE_ENV === "production") {
           try {
             await assertRlsEnforced(conn);

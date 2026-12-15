@@ -7,10 +7,9 @@ const optional = z
 
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
-  /** Obligatoria salvo en Amplify (ver AMPLIFY_DATABASE_HOST). */
-  DATABASE_URL: z.string().url().optional(),
-  /** La define Amplify en cada despliegue con base de datos; el resto de su conexión la lee db-js. */
-  AMPLIFY_DATABASE_HOST: optional,
+  DATABASE_URL: z.string().url(),
+  /** La define Amplify en el código de servidor desplegado. */
+  AMPLIFY_APP_NAME: optional,
   /** URL pública canónica (sin barra final). Se usa en enlaces, QR y wallets. */
   APP_URL: z.string().url().default("http://localhost:3000").transform((v) => v.replace(/\/$/, "")),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
@@ -60,10 +59,7 @@ export function env(): Env {
       const issues = parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
       throw new Error(`Configuración inválida: ${issues}`);
     }
-    if (!parsed.data.DATABASE_URL && !parsed.data.AMPLIFY_DATABASE_HOST) {
-      throw new Error("Configuración inválida: falta DATABASE_URL");
-    }
-    if (parsed.data.AMPLIFY_DATABASE_HOST && !parsed.data.BUCKET_NAME) {
+    if (parsed.data.AMPLIFY_APP_NAME && !parsed.data.BUCKET_NAME) {
       // El disco de Amplify es de solo lectura: sin bucket, las imágenes subidas fallarían.
       throw new Error("Configuración inválida: en Amplify falta BUCKET_NAME (conecta la integración s3)");
     }

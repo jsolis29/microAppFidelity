@@ -7,7 +7,6 @@
     "node": ">=22"
   },
   "dependencies": {
-    "@aws-amplifygen3/db-js": "^1.0.0",
     "@aws-sdk/client-s3": "^3.1191.0",
     "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
@@ -78,7 +77,6 @@
     "db:migrate": "prisma migrate deploy",
     "db:generate": "prisma generate",
     "postinstall": "prisma generate",
-    "amplify:migrations": "tsx scripts/amplify-migrations.ts",
     "db:seed": "tsx prisma/seed.ts",
     "admin:create": "tsx scripts/create-admin.ts",
     "dev": "next dev",

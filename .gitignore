@@ -1,8 +1,6 @@
 node_modules/
 .next/
 .amplify/
-.secrets/
-amplify.local.json
 out/
 build/
 coverage/

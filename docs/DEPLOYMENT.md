@@ -65,7 +65,7 @@ Ver [.env.example](../.env.example). En producción:
 
 | Variable | Obligatoria | Notas |
 |---|---|---|
-| `DATABASE_URL` | sí, salvo en Amplify | rol sin superusuario/BYPASSRLS; en producción la app no conecta si lo tiene |
+| `DATABASE_URL` | sí | rol sin superusuario/BYPASSRLS; en producción la app no conecta si lo tiene |
 | `APP_URL` | sí | URL pública **HTTPS**; se usa en enlaces de correo, QR y wallets |
 | `SMTP_URL` | sí | `smtps://usuario:clave@host:465`; la app no arranca en producción sin ella |
 | `EMAIL_FROM` | sí | remitente verificado en el proveedor SMTP |
@@ -107,24 +107,23 @@ y pon un proxy HTTPS delante del puerto 3000.
 > Los archivos Docker no se han podido construir en el entorno donde se escribieron (sin Docker). Validar
 > con `docker compose up --build` antes del primer despliegue.
 
-## 4b. AWS Amplify (Gen 3)
+## 4b. AWS Amplify (Gen 3) + RDS
 
-> Estado (2026-12-15): el build, las 17 migraciones y las páginas sin base funcionan en `preview`. **La base
-> administrada de Amplify no sirve para esta app**: su único rol utilizable (`amplify_admin`) tiene `BYPASSRLS` y no
-> puede crear roles ni cambiar a uno restringido. La app se niega a conectar (`/api/health` → 503). Falta pasar a una
-> base externa con el rol restringido de la sección 1.
+`amplify.jsonc` define el build; la base es PostgreSQL en RDS.
 
-`amplify.jsonc` define el build y una base PostgreSQL 17 administrada. Diferencias con los otros despliegues:
-
-- **Base de datos:** no hay `DATABASE_URL`. La app detecta `AMPLIFY_DATABASE_HOST` y se conecta con un token
-  temporal ([src/server/db/client.ts](../src/server/db/client.ts)). En producción se niega a conectar si el rol
-  tiene `SUPERUSER` o `BYPASSRLS`, porque RLS no aplicaría. Si el rol de Amplify lo tuviera, usa una base externa
-  (p. ej. RDS) con el rol restringido de la sección 1, quita el bloque `backend` y define `DATABASE_URL`.
-- **Migraciones:** Amplify aplica `migrations/*.sql` en cada despliegue. Se **generan** desde `prisma/migrations`
-  con `npm run amplify:migrations`; no las edites a mano. Un test falla si no están al día.
+- **No uses la base administrada de Amplify:** su único rol utilizable (`amplify_admin`) tiene `BYPASSRLS` y no puede
+  crear roles (comprobado el 2026-12-15). En producción la app se niega a conectar con un rol así (`/api/health` → 503).
+- **RDS:** crea el rol de la sección 1 y usa ese en `DATABASE_URL`, nunca el administrador. Con un host
+  `*.rds.amazonaws.com` la app exige TLS y verifica el certificado con [rds-ca.ts](../src/server/db/rds-ca.ts), que
+  solo cubre **us-east-2**.
+- **Red de `preview`:** la instancia es accesible desde internet porque Amplify no tiene IP fija. Solo para pruebas:
+  con clientes reales, ponla en una red privada con un conector de Amplify y NAT.
+- **Migraciones:** Amplify no las aplica. Ejecuta `npx prisma migrate deploy` contra RDS **antes** de desplegar código
+  que las necesite.
 - **Archivos:** el disco es de solo lectura. Hace falta un bucket S3 conectado con
   `aws amplifygen3 integration connect s3`, que define `BUCKET_NAME` y `BUCKET_REGION`.
-- **Variables:** `aws amplifygen3 var set` para `APP_URL` y `EMAIL_FROM`; `--secret` para `SMTP_URL` y `CRON_SECRET`.
+- **Variables:** `aws amplifygen3 var set` para `APP_URL` y `EMAIL_FROM`; con `--secret` para `DATABASE_URL`,
+  `SMTP_URL` y `CRON_SECRET`. Se aplican en el siguiente despliegue.
 - **Worker:** no hay procesos permanentes ni cron. Para wallets, un programador externo debe llamar a
   `POST /api/cron/wallet-sync`.
 

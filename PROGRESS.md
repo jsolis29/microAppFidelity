@@ -301,7 +301,9 @@ Revisión enfocada del código (no una auditoría completa). Sin fugas entre neg
 - Cambiar la contraseña anula los demás enlaces de recuperación.
 - Cancelar o reemplazar una invitación exige poder asignar ese rol.
 
-Pendiente: comprobar `TRUSTED_PROXY_HOPS` en `preview` tras desplegar; base de datos en red privada; segundo factor para el super admin.
+Desplegado en `preview` con `TRUSTED_PROXY_HOPS=4`: las IP inventadas ya no cuentan. En `production` falta definir esa variable.
+
+Pendiente: base de datos en red privada; segundo factor para el super admin.
 
 ## Bloqueos (externos)
 

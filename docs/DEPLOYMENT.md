@@ -122,7 +122,7 @@ y pon un proxy HTTPS delante del puerto 3000.
   que las necesite.
 - **Archivos:** el disco es de solo lectura. Hace falta un bucket S3 conectado con
   `aws amplifygen3 integration connect s3`, que define `BUCKET_NAME` y `BUCKET_REGION`.
-- **Variables:** `aws amplifygen3 var set` para `APP_URL` y `EMAIL_FROM`; con `--secret` para `DATABASE_URL`,
+- **Variables:** `aws amplifygen3 var set` para `APP_URL`, `EMAIL_FROM` y `TRUSTED_PROXY_HOPS=4` (sección 5); con `--secret` para `DATABASE_URL`,
   `SMTP_URL` y `CRON_SECRET`. Se aplican en el siguiente despliegue.
 - **Worker:** no hay procesos permanentes ni cron. Para wallets, un programador externo debe llamar a
   `POST /api/cron/wallet-sync`.
@@ -134,8 +134,10 @@ y pon un proxy HTTPS delante del puerto 3000.
   contando desde la derecha. `TRUSTED_PROXY_HOPS` (por defecto `1`) dice cuántos proxies agregan una IP. Si el valor es
   menor al real, todos los visitantes comparten la IP de un proxy y se bloquean entre sí; si es mayor, la IP se puede
   falsificar. Compruébalo en cada alojamiento: abre `/api/wallet/apple/v1/x` con un `X-Forwarded-For` inventado y mira
-  que la clave `apple-ws:…` de `rate_limit_buckets` sea tu IP pública. Amplify no borra lo que envía el visitante
-  (comprobado el 2026-12-15); el valor correcto para Amplify está **pendiente de comprobar** en `preview`.
+  que la clave `apple-ws:…` de `rate_limit_buckets` sea tu IP pública. En **Amplify el valor es `4`**
+  (comprobado en `preview` el 2026-12-15: visitante, CloudFront, una IP privada y EC2; no borra lo que envía el
+  visitante). Defínelo también en `production` **antes** del primer despliegue: con el valor por defecto todos los
+  visitantes compartirían el límite. Si Amplify cambia su red, hay que volver a comprobarlo.
 - Las cookies de sesión en producción son `__Host-…; Secure; HttpOnly; SameSite=Lax`: **requieren HTTPS**.
 - La app ya envía CSP con nonce, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy` y
   `Permissions-Policy` (cámara solo para el propio sitio, para escanear QR).

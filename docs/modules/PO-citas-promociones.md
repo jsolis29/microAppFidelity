@@ -299,9 +299,9 @@ Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.
 
 **Compositor y variables**
 - PRO-RN-08: Variables permitidas: `{nombre_cliente}` (primer nombre de `displayName`), `{nombre_negocio}`, `{nombre_promocion}`, `{fecha_vencimiento}` (`endsAt` con formato `d 'de' MMMM` en la zona del negocio), `{beneficio}` (por ejemplo "15 % de descuento", "₡2 000 de descuento" o `benefitText`). Cualquier otra `{...}` es un **error de validación**.
-- PRO-RN-09: Si el mensaje usa `{fecha_vencimiento}` y la promoción no tiene `endsAt`, se produce un error: "Esta promoción no vence: quitá {fecha_vencimiento} o agregá una fecha de fin".
+- PRO-RN-09: Si el mensaje usa `{fecha_vencimiento}` y la promoción no tiene `endsAt`, se produce un error: "Esta promoción no vence: quita {fecha_vencimiento} o agrega una fecha de fin" (en "tú", revisión de INC-10).
 - PRO-RN-10: Largo máximo de 600 caracteres renderizados (margen para la URL de wa.me). No se permiten mensajes vacíos ni solo variables.
-- PRO-RN-11: Se agrega siempre un **pie no editable**: "Respondé BAJA si no querés recibir más promociones de {nombre_negocio}." (modo manual) o el botón de baja de la plantilla (modo API).
+- PRO-RN-11: Se agrega siempre un **pie no editable**: "Responde BAJA si no quieres recibir más promociones de {nombre_negocio}." (modo manual; en "tú", revisión de INC-10) o el botón de baja de la plantilla (modo API).
 - PRO-RN-12: La vista previa usa un cliente contactable real del segmento (o datos de ejemplo si hay 0) y muestra el contador de caracteres.
 - PRO-RN-13: Al renderizar se escapan los saltos de línea y los caracteres especiales para la URL (`encodeURIComponent`). El nombre del cliente se trunca a 40 caracteres y se quitan caracteres de control.
 
@@ -939,3 +939,59 @@ Fecha: 2026-12-15 · Rama `fix/promociones-revision` (sin commit) · Revisado co
 **Observaciones (no bloqueantes):**
 - Marcar "Sin fecha de fin" no pide confirmación aparte; se apoya en el aviso. Es suficiente para el MVP.
 - N-6 sigue pendiente para INC-11.
+
+## Revisión PO de INC-10 "Compositor, variables y vista previa"
+
+Fecha: 2026-12-15 · Rama `feature/compositor-mensajes` (cambios sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`messaging/composer-domain.ts`, `messaging/campaigns.ts`, migración `20261223000000_campaigns`, `/promociones/[promotionId]/campanas/**`, `tests/unit/messaging-composer.test.ts`, `tests/integration/campaigns.test.ts`, `es.ts`) contra PRO-06, PRO-07, PRO-RN-03, 06, 08 a 13 y 19, CA-PRO-05, CA-PRO-14, los casos de §2.6 y los fallos anteriores, y las "Notas de INC-10" del DEV. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, sin bloqueantes.** La división INC-10 (borrador) / INC-11 (preparar y enviar) es correcta y no hay envío posible. El renderizador es puro, de una sola pasada y seguro: una plantilla inválida, sin fin o demasiado larga **nunca** produce texto (`renderMessage` devuelve el problema). Las notas N-1 y N-2 son condiciones de entrada para INC-11. Se puede abrir el PR (con `npm test`, `lint` y `typecheck` en verde).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-06: redactar con variables y ver con un cliente real | ✔ | Chips que insertan en el cursor (`composer.tsx:73-85`), burbuja con `renderMessage` en cada tecla y el primer nombre de un contactable real (`sampleContactable`). |
+| PRO-07 y CA-PRO-05: variable inválida o dato faltante | ✔ | `checkTemplate` (`composer-domain.ts:80-90`): "Variable desconocida: {descuento}" (también mayúsculas, espacios y `{}`), llaves sueltas, solo variables. Error de campo en el servidor y en línea al salir del campo. Probado en unitarias e integración. |
+| PRO-RN-03: solo promociones en estado efectivo ACTIVE | ✔ | `lockActivePromotion` con `FOR SHARE` al crear y editar; programada, pausada, finalizada y borrador rechazadas (probado). Eliminar un borrador se permite en cualquier estado. |
+| PRO-RN-06: conteo en vivo | ✔ | `previewCampaign` reutiliza `previewSegment`; pausa de 400 ms y respuestas viejas descartadas; `aria-live` + `aria-busy`. El congelado es de INC-11. |
+| PRO-RN-08: las 5 variables | ✔ | `{fecha_vencimiento}` con `endsAt − 1 ms` en la zona del negocio ("24 de diciembre"), coherente con el fin exclusivo aprobado en INC-08 (c). `{beneficio}` = `benefitLabel`. |
+| PRO-RN-09: sin fin | ✔ | Error en "tú" y chip deshabilitado con la explicación. Actualicé el texto de la regla a "tú". |
+| PRO-RN-10: 600, ni vacío ni solo variables | ✔ (ver N-1, fallo 3) | Peor caso con un nombre de 40 unidades UTF-16 (`FIRST_NAME_MAX`, el mismo límite que aplica `firstName`), con el pie. CHECK en la base sobre la plantilla. |
+| PRO-RN-11: pie fijo | ✔ | "Responde BAJA si no quieres recibir más promociones de {nombre_negocio}." En "tú", tras una línea en blanco, no se guarda (se agrega siempre al renderizar) y la UI dice que no se edita. Actualicé el texto de la regla a "tú". |
+| PRO-RN-12: vista previa real o de ejemplo, con contador | ✔ | "Así lo vería {nombre}, un cliente contactable de este segmento." o "No hay clientes contactables: la vista previa usa datos de ejemplo." (María). Contador con el largo de peor caso y su explicación. |
+| PRO-RN-13: escape y nombre | ✔ | `waMeUrl` con `encodeURIComponent`; `firstName` quita control y formato (incluido el override bidireccional), trunca a 40 sin partir un emoji; vacío → "cliente". |
+| CA-PRO-14: enlace wa.me | ✔ | `https://wa.me/50688881234?text=…`; rechaza números que no son E.164. |
+| PRO-RN-19: etiquetas honestas | ✔ (n/a métricas) | No hay métricas en INC-10. Las etiquetas existentes son honestas: "Borrador", "Preparar envío" deshabilitado con su motivo, "datos de ejemplo" cuando lo son, y la sección dice "Por ahora se guardan como borradores". |
+| §2.6 "Segmento con 0 contactables" | ✔ | "Preparar" deshabilitado con "Invita a tus clientes…". |
+| Datos personales mínimos | ✔ | La vista previa devuelve solo el primer nombre (sin id ni apellidos: probado con `not.toContain`). Auditoría `campaign.created/updated/deleted` con promoción, segmento, parámetros y `messageChanged` (booleano): nunca el texto (probado). Etiquetas en `ACTION_LABELS`. |
+| Consentimiento v2 ("como máximo 2 mensajes al mes") | ✔ | INC-10 no envía nada, así que no lo contradice. El pie ("Responde BAJA") coincide con el "cómo" del texto v2. El límite se aplica al preparar (INC-11). |
+| Permisos, IDOR y RLS | ✔ | Lista con `promotion:read`; crear, editar, eliminar y vista previa con `promotion:manage`; EMPLOYEE → FORBIDDEN; otro negocio → NOT_FOUND; FK compuesta; RLS `FORCE`; CHECKs probados. |
+| Textos en "tú" | ✔ | Sin voseo en `es.ts` (campañas), ni en el pie ni en los errores. |
+| UI/UX móvil primero | ✔ (ver N-3, N-4) | Chips `h-11`, botones `lg`, "Volver" `min-h-11`, textarea de 16 px en el celular, una columna en el celular (`lg:grid-cols-2`), etiqueta visible y ayuda persistente, error debajo del campo, eliminar con confirmación, "Guardando…", color + texto en el contador. |
+
+**Fallos sobre las preguntas y decisiones del desarrollador**
+
+1. **¿Editar un borrador con la promoción pausada?** ✔ **Se mantiene: no se edita, solo se elimina.** Pausar significa "detener esta promoción"; si se reanuda, el borrador vuelve a ser editable sin perder nada, y el texto "Reanúdala para crear o editar campañas" lo dice con honestidad. Abrir la edición en pausa obliga a decidir qué pasa con la validación (`{fecha_vencimiento}`, vigencia) en un estado que no se puede preparar: no aporta en el MVP. **Pero** hoy, en pausa, la pantalla del borrador solo muestra el aviso y "Eliminar": el dueño no puede leer el mensaje completo antes de decidir borrarlo (N-3).
+2. **¿Bloquear "Guardar borrador" con 0 contactables?** ✔ **No. Se permite guardar.** El borrador no contacta a nadie, el consentimiento puede llegar después (y la sugerencia "Invita a tus clientes…" empuja a eso), y el alcance se recalcula y congela al preparar (PRO-RN-06). Bloquear el guardado haría perder el trabajo de redacción.
+3. **¿Contar caracteres visibles (un emoji = 1)?** ✘ **No. Se sigue contando en UTF-16.** El límite de 600 existe por el enlace de wa.me (PRO-RN-10), y ahí un emoji pesa **más** que una letra (4 bytes, 12 caracteres codificados); UTF-16 es la medida conservadora, coincide con `maxlength` del navegador y con el `FIRST_NAME_MAX` del peor caso. Contar grafemas permitiría mensajes con muchos emojis que sí se acercan a los límites de la URL. Para que no confunda, agregar la aclaración en el contador (N-4).
+4. **Peor caso de 600 con un nombre de 40.** ✔ **Correcto para el nombre** (es el máximo real de `firstName`, en las mismas unidades, y la prueba con nombres largos, emojis y caracteres de formato lo respalda). ✘ **Incorrecta la premisa** "los demás valores son fijos para la promoción": no lo son (N-1).
+5. **"Preparar envío" deshabilitado con "Disponible pronto".** ✔ **Aprobado.** Es honesto: el botón no hace nada, lo dice, y la sección aclara "Por ahora se guardan como borradores"; además enseña el flujo completo (F-PRO-1, paso 5). El módulo 2 no se lanza sin la revisión legal (D11) ni sin INC-11, así que no llega a un negocio real así. Ajuste de copy en N-4.
+6. **Modelo con `prepared_at`/`prepared_by_id` ya creados y el pie sin guardar.** ✔ **Aprobado.** El pie se agrega siempre al renderizar, así que no se puede editar ni olvidar. El texto renderizado de cada destinatario se congela en INC-11 (`CampaignRecipient.renderedMessage`).
+
+**Bloqueantes**
+
+Ninguno.
+
+**No bloqueantes**
+
+- **N-1. Un borrador válido puede dejar de serlo (condición de entrada de INC-11).** `{fecha_vencimiento}` cambia si se extiende `endsAt` (permitido en ACTIVE y PAUSED: "1 de mayo" → "30 de septiembre" suma 7 caracteres por uso), deja de existir si se marca "Sin fecha de fin", y `{nombre_negocio}` cambia si el negocio edita su nombre (`updateBusiness`). `renderMessage` falla de forma segura, pero hoy nada se lo dice al dueño.
+  **Corrección:**
+  1. En INC-11, "Preparar envío" vuelve a ejecutar `validateTemplate` con el contexto **actual** dentro de la transacción con la promoción bloqueada, y si falla devuelve el error del campo `messageTemplate` sin crear destinatarios.
+  2. En `listPromotionCampaigns`, calcular `problem` de cada DRAFT con `validateTemplate(c.messageTemplate, promotionContext(p, b))` y mostrar en la lista un `Alert tone="warning"` "Este borrador necesita cambios: {error}". En el compositor, mostrar ese error al cargar (no solo al salir del campo).
+  3. Corregir el comentario de `composer-domain.ts:11-12` y la nota del DEV: "los demás valores son fijos **al guardar**; se revalidan al preparar".
+  4. Prueba de integración: un borrador con `{fecha_vencimiento}` + "Sin fecha de fin" en la promoción → la lista lo marca y (INC-11) preparar responde VALIDATION.
+- **N-2. Para INC-11, el resto del orden de validación al preparar:** promoción con `FOR UPDATE` y `canPrepareCampaign` (INC-08 N-6), `campaign:send`, segmento re-validado con `campaignSegmentInput`, límite de 100, frecuencia por número y por perfil (INC-09, fallo 3) y el texto renderizado por destinatario con su `firstName`.
+- **N-3. Ver el borrador en solo lectura cuando la promoción no está vigente** (fallo 1). En `composer-page.tsx` (rama `!data.canCompose`), mostrar debajo del aviso el segmento con `segmentHint` y el mensaje completo (`whitespace-pre-wrap`, y mejor aún la burbuja con el ejemplo), antes de "Eliminar borrador".
+- **N-4. Copy.**
+  - `campaigns.counterHint`: "Incluye el pie de baja y un nombre de cliente de 40 caracteres, el más largo posible. Los emojis cuentan como 2." ("letras" no es exacto: son caracteres).
+  - `campaigns.prepareSoon`: "Aún no disponible: pronto podrás preparar el envío y abrir WhatsApp cliente por cliente." (no prometer "la próxima versión").
+  - Con 0 contactables, la nota bajo "Preparar envío" muestra solo la sugerencia: mostrar las dos líneas (la sugerencia y `prepareSoon`) para que no parezca que el único motivo es el alcance.
+- **N-5. Una campaña no DRAFT abierta por URL** (`/campanas/[campaignId]`) muestra el compositor editable y falla al guardar con "Solo se puede cambiar o eliminar un borrador". Hoy no hay campañas PREPARED; en INC-11, si `campaign.status !== "DRAFT"`, redirigir al detalle de la campaña preparada.

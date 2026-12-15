@@ -141,8 +141,17 @@ export function computeReach(members: readonly SegmentMember[], ctx: ReachContex
   return { segment: members.length, contactables: contactableProfileIds.length, excluded, noConsentWithdrawn, contactableProfileIds };
 }
 
-/** Primer nombre para la vista previa (INC-10): sin apellidos ni otros datos; máx. 40 caracteres (PRO-RN-13). */
+/** Largo máximo de {nombre_cliente} (PRO-RN-13), en unidades UTF-16 (las mismas que cuenta el límite de 600). */
+export const FIRST_NAME_MAX = 40;
+
+/**
+ * Primer nombre para la vista previa y {nombre_cliente} (INC-10): sin apellidos ni otros datos, sin caracteres de
+ * control ni de formato, y con máx. 40 caracteres (PRO-RN-13). El corte no parte un emoji por la mitad: un
+ * sustituto suelto rompería `encodeURIComponent` al armar el enlace de wa.me.
+ */
 export function firstName(displayName: string): string {
-  const clean = displayName.replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
-  return (clean.split(/\s+/)[0] ?? "").slice(0, 40);
+  // Los saltos de línea y tabuladores separan palabras; el resto de los caracteres de control se quita.
+  const clean = displayName.replace(/[\t\n\v\f\r]/g, " ").replace(/[\p{Cc}\p{Cf}]/gu, "").trim();
+  const first = (clean.split(/\s+/)[0] ?? "").slice(0, FIRST_NAME_MAX);
+  return /[\uD800-\uDBFF]$/.test(first) ? first.slice(0, -1) : first;
 }

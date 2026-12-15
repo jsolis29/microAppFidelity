@@ -2,12 +2,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Alert, PageHeader } from "@/components/ui/misc";
+import { PageHeader } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { AppError } from "@/server/lib/errors";
 import { previewSegment } from "@/server/modules/messaging/segments";
-import { EXCLUSION_REASONS } from "@/server/modules/messaging/segments-domain";
 import { requireBusiness } from "@/server/web/session";
+import { ReachSummary } from "./reach-summary";
 import { SegmentPicker } from "./segment-picker";
 import { segmentHint, type SegmentKindKey } from "./segment-labels";
 
@@ -40,7 +40,6 @@ export default async function SegmentsPage({ params, searchParams }: PageProps<"
     if (e instanceof AppError && e.code === "VALIDATION") fieldErrors = e.fieldErrors ?? {};
     else throw e;
   }
-  const excludedTotal = result ? EXCLUSION_REASONS.reduce((n, r) => n + result.excluded[r], 0) : 0;
 
   return (
     <div className="grid max-w-3xl gap-6">
@@ -73,41 +72,7 @@ export default async function SegmentsPage({ params, searchParams }: PageProps<"
               </p>
             </CardHeader>
             <CardContent className="grid gap-4">
-              <dl className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border p-3">
-                  <dt className="text-sm text-muted-foreground">{s.segmentCount}</dt>
-                  <dd className="text-2xl font-semibold tabular-nums">{result.segment}</dd>
-                </div>
-                <div className="rounded-md border p-3">
-                  <dt className="text-sm text-muted-foreground">{s.contactableCount}</dt>
-                  <dd className="text-2xl font-semibold tabular-nums">{result.contactables}</dd>
-                </div>
-              </dl>
-
-              {result.segment === 0 ? (
-                <Alert>{s.noMembers}</Alert>
-              ) : excludedTotal === 0 ? (
-                <p className="text-sm text-muted-foreground">{s.excludedNone}</p>
-              ) : (
-                <div className="grid gap-2">
-                  <h2 className="text-sm font-medium">{s.excludedTitle.replace("{n}", String(excludedTotal))}</h2>
-                  <ul className="divide-y rounded-md border">
-                    {EXCLUSION_REASONS.map((r) => (
-                      <li key={r} className="flex min-h-11 items-center justify-between gap-3 px-3 py-2 text-sm">
-                        <span className="grid gap-0.5">
-                          <span>{s.reasons[r]}</span>
-                          {r === "NO_CONSENT" && result.noConsentWithdrawn > 0 ? (
-                            <span className="text-xs text-muted-foreground">{s.noConsentWithdrawn.replace("{n}", String(result.noConsentWithdrawn))}</span>
-                          ) : null}
-                        </span>
-                        <span className="font-semibold tabular-nums">{result.excluded[r]}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {result.segment > 0 && result.contactables === 0 ? <Alert tone="warning">{s.emptySuggestion}</Alert> : null}
+              <ReachSummary reach={result} />
               <p className="text-xs text-muted-foreground">
                 {s.liveHint} {s.frequencyNote}
               </p>

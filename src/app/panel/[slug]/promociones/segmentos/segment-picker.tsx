@@ -9,8 +9,8 @@ import { segmentHint } from "./segment-labels";
 
 const s = t.segments;
 
-type Kind = keyof typeof s.kinds;
-type ParamName = "days" | "minDays" | "maxMissing";
+export type Kind = keyof typeof s.kinds;
+export type ParamName = "days" | "minDays" | "maxMissing";
 
 /** Parámetros que pide cada segmento, con su valor por defecto (PO §2.3). */
 const PARAMS: Record<Kind, { name: ParamName; def: number; min: number; max: number }[]> = {
@@ -39,19 +39,20 @@ function CalculateButton() {
 }
 
 /**
- * Selector de segmento con sus parámetros. Formulario GET: el conteo lo hace la página en el servidor, así que
- * la URL se puede compartir y el botón Atrás funciona. Solo se envían los parámetros del segmento elegido.
+ * Selector de segmento con sus parámetros (campos sin <form>). Lo usan la página de segmentos (formulario GET) y el
+ * compositor de campañas (INC-10), que lee los valores con FormData al cambiar. Solo se envían los parámetros del
+ * segmento elegido.
  */
-export function SegmentPicker({
+export function SegmentFields({
   segment,
   values,
   errors,
-  from,
+  onKindChange,
 }: {
   segment: Kind;
   values: Partial<Record<ParamName, string>>;
   errors: Partial<Record<ParamName | "segment", string[]>>;
-  from?: string;
+  onKindChange?: (kind: Kind) => void;
 }) {
   const [kind, setKind] = React.useState<Kind>(segment);
   const params = PARAMS[kind];
@@ -60,10 +61,17 @@ export function SegmentPicker({
     params.map((p) => [p.name, kind === segment && values[p.name] ? Number(values[p.name]) || p.def : p.def]),
   );
   return (
-    <form method="get" className="grid gap-4" noValidate>
-      {from ? <input type="hidden" name="from" value={from} /> : null}
+    <>
       <Field label={s.segmentLabel} name="segment" errors={errors.segment} hint={segmentHint(kind, defaults)}>
-        <Select className="h-11 text-base sm:text-sm" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+        <Select
+          className="h-11 text-base sm:text-sm"
+          value={kind}
+          onChange={(e) => {
+            const next = e.target.value as Kind;
+            setKind(next);
+            onKindChange?.(next);
+          }}
+        >
           {(Object.keys(s.kinds) as Kind[]).map((k) => (
             <option key={k} value={k}>
               {s.kinds[k].title}
@@ -89,6 +97,29 @@ export function SegmentPicker({
           ))}
         </fieldset>
       ) : null}
+    </>
+  );
+}
+
+/**
+ * Selector de segmento con sus parámetros. Formulario GET: el conteo lo hace la página en el servidor, así que
+ * la URL se puede compartir y el botón Atrás funciona.
+ */
+export function SegmentPicker({
+  segment,
+  values,
+  errors,
+  from,
+}: {
+  segment: Kind;
+  values: Partial<Record<ParamName, string>>;
+  errors: Partial<Record<ParamName | "segment", string[]>>;
+  from?: string;
+}) {
+  return (
+    <form method="get" className="grid gap-4" noValidate>
+      {from ? <input type="hidden" name="from" value={from} /> : null}
+      <SegmentFields segment={segment} values={values} errors={errors} />
       <div>
         <CalculateButton />
       </div>

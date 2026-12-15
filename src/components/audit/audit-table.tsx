@@ -70,6 +70,9 @@ export const ACTION_LABELS: Record<string, string> = {
   "promotion.duplicated": "Promoción duplicada",
   "contact_exclusion.added": "Número agregado a no contactar",
   "contact_exclusion.removed": "Número quitado de no contactar",
+  "campaign.created": "Borrador de campaña creado",
+  "campaign.updated": "Borrador de campaña editado",
+  "campaign.deleted": "Borrador de campaña eliminado",
   "wallet.apple_pass_issued": "Pase de Apple Wallet emitido",
   "wallet.google_pass_issued": "Pase de Google Wallet emitido",
 };

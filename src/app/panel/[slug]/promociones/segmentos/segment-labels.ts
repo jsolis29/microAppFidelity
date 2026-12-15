@@ -10,3 +10,8 @@ export function segmentHint(kind: SegmentKindKey, p: { days?: number; minDays?: 
     .replace("{d}", String(p.days ?? ""))
     .replace("{k}", String(p.maxMissing ?? ""));
 }
+
+/** Segmento sugerido por el tipo de promoción (PO §2.1): Frecuencia → Frecuentes, Te extrañamos → Inactivos. */
+export function suggestedSegment(template: string): SegmentKindKey {
+  return template === "FREQUENCY" ? "FREQUENT" : template === "INACTIVE" ? "INACTIVE" : "ALL";
+}

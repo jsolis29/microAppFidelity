@@ -211,6 +211,31 @@ enum ContactExclusionReason {
   OTHER
 }
 
+/// Segmento de una campaña (INC-10). Mismos valores que SEGMENT_KINDS (messaging/segments-domain.ts); los parámetros
+/// van en `campaigns.segment_params` y se validan con `segmentInputSchema`. Cumpleaños es P2.
+enum CampaignSegment {
+  ALL
+  FREQUENT
+  NEW
+  INACTIVE
+  MIN_VISITS
+  NEAR_REWARD
+  REWARD_AVAILABLE
+}
+
+/// Canal de la campaña. En el MVP solo WHATSAPP_MANUAL (wa.me, envío asistido); WHATSAPP_API es P2 (Cloud API).
+enum CampaignChannel {
+  WHATSAPP_MANUAL
+  WHATSAPP_API
+}
+
+/// DRAFT (borrador editable, INC-10) → PREPARED (destinatarios congelados, INC-11) → CLOSED.
+enum CampaignStatus {
+  DRAFT
+  PREPARED
+  CLOSED
+}
+
 // ─────────────────────── Identidad y acceso ───────────────────────
 
 /// Personal de la plataforma y de los negocios (no clientes finales).
@@ -370,6 +395,7 @@ model Business {
   consentRecords    ConsentRecord[]
   promotions        Promotion[]
   contactExclusions ContactExclusion[]
+  campaigns         Campaign[]
 
   @@index([status])
   @@index([createdAt])
@@ -908,7 +934,8 @@ model Promotion {
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business  Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaigns Campaign[]
 
   @@unique([id, businessId])
   @@index([businessId, status])
@@ -934,4 +961,34 @@ model ContactExclusion {
   @@unique([id, businessId])
   @@index([businessId, phoneE164])
   @@map("contact_exclusions")
+}
+
+/// Campaña de WhatsApp de una promoción (INC-10: borrador con segmento, parámetros y mensaje; INC-11: preparar y
+/// enviar). Solo se crean y editan borradores de promociones en estado efectivo ACTIVE (PRO-RN-03). El mensaje es la
+/// plantilla con variables ({nombre_cliente}, …); el pie de baja NO se guarda: se agrega siempre al renderizar
+/// (PRO-RN-11). CHECKs (largo del mensaje, params como objeto, datos de preparación) en la migración SQL.
+model Campaign {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  businessId      String          @map("business_id") @db.Uuid
+  promotionId     String          @map("promotion_id") @db.Uuid
+  segment         CampaignSegment
+  /// Parámetros del segmento sin la clave `segment` (p. ej. {"days": 45}); validados con segmentInputSchema.
+  segmentParams   Json            @default("{}") @map("segment_params")
+  messageTemplate String          @map("message_template")
+  channel         CampaignChannel @default(WHATSAPP_MANUAL)
+  status          CampaignStatus  @default(DRAFT)
+  /// Sin FK, como promotions.created_by_id: el historial no depende del usuario.
+  createdById     String?         @map("created_by_id") @db.Uuid
+  /// Se llenan al preparar el envío (INC-11). En un DRAFT son NULL (CHECK).
+  preparedAt      DateTime?       @map("prepared_at") @db.Timestamptz(3)
+  preparedById    String?         @map("prepared_by_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business  Business  @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  promotion Promotion @relation(fields: [promotionId, businessId], references: [id, businessId], onDelete: NoAction)
+
+  @@unique([id, businessId])
+  @@index([businessId, promotionId, createdAt])
+  @@map("campaigns")
 }

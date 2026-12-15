@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { es } from "@/i18n/es";
+import { normalizeTemplate, TEMPLATE_MAX } from "./composer-domain";
 
 const checkbox = z
   .union([z.boolean(), z.literal("on"), z.literal("true")])
@@ -79,3 +80,18 @@ export const addExclusionSchema = z.object({
 
 /** Alta rápida desde la ficha del cliente: usa el teléfono del perfil. */
 export const addProfileExclusionSchema = z.object({ reason: reasonSchema.default("CUSTOMER_REQUEST") });
+
+// ───────────────────────── Campañas (INC-10) ─────────────────────────
+
+const ce = es.campaigns.errors;
+
+/**
+ * Mensaje de la campaña (plantilla con variables). Se normaliza (saltos de línea, sin caracteres de control) antes de
+ * medirlo. Las variables, el pie y el largo renderizado se validan en el servicio con `validateTemplate`.
+ */
+export const campaignMessageSchema = z.object({
+  messageTemplate: z
+    .string({ error: () => ({ message: ce.empty }) })
+    .transform(normalizeTemplate)
+    .pipe(z.string().min(1, ce.empty).max(TEMPLATE_MAX, ce.templateTooLong)),
+});

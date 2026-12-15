@@ -15,9 +15,10 @@
 | **INC-04 Estados, asistencias y visitas** | ✅ Implementado el 2026-12-17, pendiente de PR y revisión del PO | Migración `20261217000000_barbershop_attendance` (columnas de asistencia, `appointment_events` de solo inserción, vista `customer_visits`); `barbershop/visits.ts`, `barbershop/attendance-hooks.ts`; UI `/agenda` (Completar, No asistió), `/agenda/sin-cita`, historial en `/agenda/[appointmentId]`, visitas en la ficha del cliente. |
 | **INC-05 Sello al completar la cita** | ✅ Implementado el 2026-12-18, pendiente de PR y revisión del PO | Migración `20261218000000_appointment_stamps`; `loyalty/service.ts` (`addStampTx`), `barbershop/appointment-stamps.ts` (puro), `barbershop/appointment-stamp-service.ts`; UI "Dar sello" en `/agenda` y `/agenda/[appointmentId]`, "Sello por cita" en `/barberia`. Ver "Diferencias de INC-05". |
 | **INC-06 Dashboard de citas** | ✅ Implementado el 2026-12-14, pendiente de PR y revisión del PO | Sin migración. `barbershop/stats.ts` (puro), `barbershop/stats-service.ts` (`getAppointmentStats`, `getAgendaTodaySummary`); UI "Hoy en la agenda" en `/panel/[slug]` y `/panel/[slug]/agenda/indicadores`. Ver "Notas de INC-06". |
-| **INC-08 Promociones: CRUD y ciclo de vida** | ✅ Implementado el 2026-12-14, en revisión del PO | Migración `20261221000000_promotions`; `promotions/domain.ts` (puro), `promotions/schemas.ts`, `promotions/service.ts`; UI `/panel/[slug]/promociones`, `/promociones/nueva`, `/promociones/[promotionId]`. Ver "Notas de INC-08". |
-| **INC-09 Segmentos y contactables + "no contactar"** | ✅ Implementado el 2026-12-14, en revisión del PO | Migración `20261222000000_contact_exclusions`; `messaging/segments-domain.ts` (puro), `messaging/segments.ts`, `messaging/exclusions.ts`; UI `/panel/[slug]/promociones/segmentos`, `/promociones/no-contactar` y "No contactar" en la ficha del cliente. Ver "Notas de INC-09". |
-| INC-10 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-08 Promociones: CRUD y ciclo de vida** | ✅ Implementado el 2026-12-14, aprobado por el PO | Migración `20261221000000_promotions`; `promotions/domain.ts` (puro), `promotions/schemas.ts`, `promotions/service.ts`; UI `/panel/[slug]/promociones`, `/promociones/nueva`, `/promociones/[promotionId]`. Ver "Notas de INC-08". |
+| **INC-09 Segmentos y contactables + "no contactar"** | ✅ Implementado el 2026-12-14, aprobado por el PO | Migración `20261222000000_contact_exclusions`; `messaging/segments-domain.ts` (puro), `messaging/segments.ts`, `messaging/exclusions.ts`; UI `/panel/[slug]/promociones/segmentos`, `/promociones/no-contactar` y "No contactar" en la ficha del cliente. Ver "Notas de INC-09". |
+| **INC-10 Compositor, variables y vista previa** | ✅ Implementado el 2026-12-15, en revisión del PO | Migración `20261223000000_campaigns`; `messaging/composer-domain.ts` (puro), `messaging/campaigns.ts`; UI "Campañas por WhatsApp" en `/promociones/[promotionId]`, `/[promotionId]/campanas/nueva` y `/[promotionId]/campanas/[campaignId]`. Ver "Notas de INC-10". |
+| INC-11 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -890,3 +891,70 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
 - **Preguntas originales al PO** (resueltas arriba): (1) ¿la anonimización debe quitar el número de la lista? Hoy se conserva (sirve para respetar la
   oposición; es un dato personal mínimo). (2) ¿NEAR_REWARD debe excluir al cliente si tiene una recompensa disponible en
   **otra** tarjeta? Hoy se mira por tarjeta. (3) El límite de frecuencia se aplica por número; ¿o por perfil?
+
+### Notas de INC-10 (compositor, variables y vista previa; PRO-06, PRO-07, PRO-RN-08 a 13, CA-PRO-05)
+
+- **División INC-10 / INC-11**: INC-10 = campaña en **DRAFT** (promoción + segmento + parámetros + mensaje). INC-11 =
+  preparar destinatarios (snapshot), wa.me, abrir/enviado/saltar, límite de frecuencia y `campaign:send`. No hay envío.
+- **Modelo** (migración `20261223000000_campaigns`, tabla `campaigns`; sigue el PO §2.1, no el `Campaign` + `MessageTemplate`
+  + `Segment` de §2.3 de este documento): `promotion_id` con FK compuesta `(promotion_id, business_id)` → `promotions`
+  (NO ACTION), `segment` (enum `CampaignSegment`, los 7 de INC-09) + `segment_params` JSONB (sin la clave `segment`; se
+  vuelven a validar con `segmentInputSchema` al leer), `message_template`, `channel` (`WHATSAPP_MANUAL`; el enum ya trae
+  `WHATSAPP_API`), `status` DRAFT | PREPARED | CLOSED, `created_by_id` sin FK, y **`prepared_at`/`prepared_by_id` ya
+  creados** (NULL en DRAFT) para que INC-11 no necesite otra migración. CHECKs: plantilla 1-600 (tras `btrim`), params
+  objeto JSON, DRAFT sin datos de preparación y PREPARED con `prepared_at`. RLS `FORCE`. El pie de baja **no** se guarda.
+- **Reglas**: crear y editar exigen la promoción en estado efectivo ACTIVE, leída con `FOR SHARE` (un cambio de estado
+  simultáneo, que toma `FOR UPDATE`, espera); una "Programada" no admite campañas (revisión de INC-08). Eliminar un
+  borrador se permite en cualquier estado de la promoción; una campaña que ya no es DRAFT no se edita ni se elimina.
+- **Permisos**: ver la lista con `promotion:read`; crear, editar, eliminar y la vista previa (muestra un primer nombre real)
+  con `promotion:manage`. EMPLOYEE → FORBIDDEN; super admin solo lectura; IDs de otro negocio → NOT_FOUND.
+- **Auditoría**: `campaign.created|updated|deleted` con `promotionId`, segmento y parámetros (y `messageChanged` al editar);
+  nunca el texto del mensaje. Etiquetas en `ACTION_LABELS`.
+- **Renderizador** (`composer-domain.ts`, puro, se usa también en el navegador): variables `{nombre_cliente}` (primer
+  nombre con `firstName`: tabuladores y saltos separan palabras, sin caracteres de control ni de formato, máx. 40 sin
+  partir un emoji; vacío → "cliente"), `{nombre_negocio}`, `{nombre_promocion}`, `{beneficio}` (`benefitLabel`) y
+  `{fecha_vencimiento}` (`endsAt − 1 ms` en la zona del negocio, "24 de diciembre"). Reemplazo en una sola pasada. Errores
+  en orden: vacío; `Variable desconocida: {x}` (CA-PRO-05; también mayúsculas, espacios o `{}`); llaves sueltas o dobles;
+  solo variables (sin letras ni números propios); `{fecha_vencimiento}` sin fin (PRO-RN-09 en "tú"); largo. Pie fijo en
+  "tú" tras una línea en blanco. `waMeUrl(e164, texto)` = `https://wa.me/<dígitos>?text=` + `encodeURIComponent`.
+- **Largo (PRO-RN-10) y peor caso**: 600 caracteres del mensaje renderizado **con el pie**, contados en unidades UTF-16
+  (`String.length`, como `maxlength`; un emoji cuenta 2: conservador para la URL). Al guardar se valida renderizando con
+  un `{nombre_cliente}` de 40 caracteres (`WORST_CASE_CUSTOMER_NAME`, el máximo que deja `firstName`; prueba unitaria con
+  nombres largos, emojis y caracteres de formato). Los demás valores son fijos **al guardar**, pero pueden cambiar
+  después (extender o quitar `endsAt`, renombrar el negocio): se **revalidan** con el contexto actual (ver la revisión de
+  abajo). El contador de la UI muestra el largo de peor caso.
+- **Vista previa (PRO-RN-12, PRO-RN-06)**: `previewCampaign` reutiliza `previewSegment` (conteo y desglose en vivo) y
+  `sampleContactable` (solo id y primer nombre; el id no sale del servidor); con 0 contactables usa "María". El navegador
+  vuelve a pedir el alcance al cambiar el segmento (pausa de 400 ms, descarta respuestas viejas) y renderiza el mensaje
+  localmente en cada tecla.
+- **UI**: tarjeta "Campañas por WhatsApp" en el detalle de la promoción (lista de borradores con segmento, fecha, extracto,
+  Editar y Eliminar con confirmación; "Nueva campaña" solo si está vigente; si no, el motivo). Compositor: segmento con el
+  selector de INC-09 (se extrajo `SegmentFields` de `SegmentPicker` y `ReachSummary` de la página de segmentos), chips
+  que insertan la variable en el cursor (`{fecha_vencimiento}` deshabilitado si no vence, con la explicación), textarea
+  con contador y error en línea (al salir del campo; el exceso de largo en vivo), burbuja tipo WhatsApp y "Guardar
+  borrador". **"Preparar envío" se muestra deshabilitado** con "Disponible pronto" (o, con 0 contactables, la sugerencia
+  del PO §2.6); guardar el borrador sí se permite con 0 contactables (el consentimiento puede llegar después).
+- **UI/UX aplicado** (skill ui-ux-pro-max): controles de 44 px o más y texto de 16 px en el celular, etiqueta visible y
+  ayuda persistente, error debajo del campo con `aria-describedby`, conteo en región `aria-live` y `aria-busy` mientras
+  recalcula, el exceso de largo se anuncia una sola vez (no en cada tecla), spinner con `motion-reduce`, color + texto
+  (nunca solo color), confirmación antes de eliminar, estado "Guardando…", íconos Lucide con `aria-hidden`, sin colores,
+  fuentes ni dependencias nuevas (`Textarea` ahora acepta `ref`).
+- **Abierto para el PO**: (1) ¿editar un borrador mientras la promoción está pausada? Hoy no (solo eliminarlo). (2) ¿Bloquear
+  también "Guardar borrador" con 0 contactables? Hoy solo se bloquea "Preparar". (3) Contar el largo en caracteres
+  visibles en vez de UTF-16 (un emoji cuenta 2 hoy).
+
+#### Revisión INC-10 aplicada (aprobado con observaciones)
+
+- **Fallos del PO**: en pausa el borrador solo se elimina (no se edita); se permite guardar con 0 contactables; el largo
+  se sigue contando en UTF-16.
+- **N-1**: `revalidateCampaignDraftTx(tx, businessId, campaign, promotion?)` en `campaigns.ts` vuelve a ejecutar
+  `validateTemplate` con la promoción y el negocio actuales y devuelve el error o null. **INC-11 debe llamarla al
+  preparar**, dentro de la transacción con la promoción bloqueada, y responder VALIDATION en `messageTemplate`.
+  `listPromotionCampaigns` y `getCampaignComposer` devuelven `problem` en cada DRAFT; la lista y el compositor muestran
+  "Este borrador necesita cambios: {error}" y el compositor muestra el error del campo al cargar. Pruebas: "Sin fecha de
+  fin" con `{fecha_vencimiento}` y un negocio renombrado que pasa de 600 quedan marcados.
+- **N-3**: con la promoción no vigente, la pantalla del borrador lo muestra en solo lectura (segmento, mensaje completo y
+  el aviso de N-1 si aplica) antes de "Eliminar borrador".
+- **N-4**: `counterHint` dice "40 caracteres… Los emojis cuentan como 2."; `prepareSoon` es "Aún no disponible: pronto
+  podrás…"; con 0 contactables se ven la sugerencia y `prepareSoon`.
+- **Pendiente para INC-11**: N-2 (orden de validación al preparar) y N-5 (campaña no DRAFT abierta por URL).

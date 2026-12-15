@@ -16,7 +16,7 @@ export function AgendaViewSwitch({ base, vista, fecha, barberos }: { base: strin
         href={agendaHref(base, { vista: v, fecha, barberos })}
         aria-current={current ? "page" : undefined}
         className={`flex min-h-11 flex-1 items-center justify-center rounded-md px-4 text-sm font-medium transition-colors ${
-          current ? "bg-surface text-foreground shadow-sm ring-1 ring-border" : "text-muted-foreground hover:text-foreground"
+          current ? "bg-primary font-semibold text-primary-foreground shadow-sm" : "text-muted-foreground hover:bg-surface hover:text-foreground"
         }`}
       >
         {label}
@@ -24,7 +24,7 @@ export function AgendaViewSwitch({ base, vista, fecha, barberos }: { base: strin
     );
   };
   return (
-    <nav aria-label={a.viewLabel} className="flex gap-1 rounded-lg bg-muted p-1 sm:max-w-xs">
+    <nav aria-label={a.viewLabel} className="flex gap-1 rounded-lg border border-border bg-muted p-1 sm:max-w-xs">
       {item("dia", a.viewDay)}
       {item("semana", a.viewWeek)}
     </nav>
@@ -63,7 +63,7 @@ export function AgendaFilter({
       : a.filterAll;
   const chip = (current: boolean) =>
     `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium transition-colors ${
-      current ? "border-primary bg-ink-soft text-primary" : "bg-surface hover:bg-muted"
+      current ? "border-brass bg-brass-soft font-semibold text-foreground" : "border-border bg-surface hover:bg-muted"
     }`;
   return (
     <form method="get" action={base} className="grid gap-3">
@@ -75,8 +75,8 @@ export function AgendaFilter({
       </div>
       {options.length ? (
         <fieldset className="grid gap-2">
-          <legend className="mb-1.5 text-sm font-medium">
-            {a.professionalsFilter} <span className="font-normal text-muted-foreground">· {summary}</span>
+          <legend className="type-eyebrow mb-1.5">
+            {a.professionalsFilter} <span className="font-normal normal-case tracking-normal text-muted-foreground">· {summary}</span>
           </legend>
           <div className="flex flex-wrap gap-2">
             {myProfessionalId ? (
@@ -94,9 +94,9 @@ export function AgendaFilter({
             {options.map((p) => (
               <label
                 key={p.id}
-                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border bg-surface px-4 text-sm transition-colors hover:bg-muted has-checked:border-primary has-checked:bg-ink-soft has-checked:text-primary has-focus-visible:outline-2 has-focus-visible:outline-ring"
+                className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-border bg-surface px-4 text-sm transition-colors hover:bg-muted has-checked:border-brass has-checked:bg-brass-soft has-checked:font-semibold has-focus-visible:outline-2 has-focus-visible:outline-ring"
               >
-                <input type="checkbox" name="barbero" value={p.id} defaultChecked={selected.has(p.id)} className="size-4 accent-primary" />
+                <input type="checkbox" name="barbero" value={p.id} defaultChecked={selected.has(p.id)} className="size-4 accent-brass" />
                 <span>
                   {p.name}
                   {!p.active ? <span className="text-muted-foreground"> ({a.inactiveProfessional.toLowerCase()})</span> : null}

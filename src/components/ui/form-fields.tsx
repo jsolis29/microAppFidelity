@@ -57,7 +57,7 @@ export function ColorField({ label, name, defaultValue }: { label: string; name:
           aria-label={`${label} (selector)`}
           value={/^#[0-9a-fA-F]{6}$/.test(value) ? value : "#000000"}
           onChange={(e) => setValue(e.target.value)}
-          className="h-10 w-12 cursor-pointer rounded-md border bg-white p-1"
+          className="h-11 w-12 cursor-pointer rounded-md border border-input bg-surface p-1"
         />
         <Input name={name} value={value} onChange={(e) => setValue(e.target.value)} maxLength={7} className="font-mono uppercase" />
       </div>
@@ -70,7 +70,7 @@ export function CheckboxField({ label, name, defaultChecked, hint }: { label: Re
   return (
     <div className="grid gap-1">
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-0.5 size-4 shrink-0 accent-zinc-900" aria-invalid={errors ? true : undefined} />
+        <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-0.5 size-4 shrink-0 accent-primary" aria-invalid={errors ? true : undefined} />
         <span>{label}</span>
       </label>
       {errors ? <p className="text-xs text-danger">{errors[0]}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}

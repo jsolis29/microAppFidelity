@@ -85,7 +85,7 @@ export function ActionForm<T>({
     <FieldErrorsContext.Provider value={fieldErrors}>
       <form ref={formRef} action={formAction} className={cn("grid gap-4", className)} noValidate {...rest}>
         {state && !state.ok && state.error.fieldErrors ? (
-          <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">
+          <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
             {state.error.message}
           </p>
         ) : null}

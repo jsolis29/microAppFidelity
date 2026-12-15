@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { InkStamp } from "@/components/cards/ink-stamp";
 import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
+import { THEME } from "@/lib/theme";
 import { addStampAction, lookupCardAction, redeemRewardAction, type StaffCardView } from "../actions";
 import { QrScanner } from "./qr-scanner";
 
@@ -16,8 +17,8 @@ const newKey = () => crypto.randomUUID().replace(/-/g, "");
 
 type Done = { kind: "stamp"; stampCount: number; required: number; unlocked: boolean; icon: string } | { kind: "redeem"; reward: string };
 
-/** Tinta del panel (la de la marca SelloClub): el empleado ve siempre el mismo color. */
-const PANEL_INK = "#5a2d82";
+/** Tinta del panel (latón del tema SelloClub, ver src/lib/theme.ts): el empleado ve siempre el mismo color. */
+const PANEL_INK = THEME.brass;
 
 function StampRow({ count, required, icon, landing }: { count: number; required: number; icon: string; landing?: number }) {
   return (
@@ -154,7 +155,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
         {reward && !blocked ? (
           canRedeem ? (
             confirmRedeem ? (
-              <div className="grid gap-2 rounded-lg border-2 border-primary bg-ink-soft p-4">
+              <div className="grid gap-2 rounded-lg border-2 border-brass bg-brass-soft p-4">
                 <p className="font-medium">¿Entregar “{reward.description}” a {card.customerName}?</p>
                 <div className="grid grid-cols-2 gap-2">
                   <Button variant="outline" size="lg" onClick={() => setConfirmRedeem(false)} disabled={pending}>Cancelar</Button>

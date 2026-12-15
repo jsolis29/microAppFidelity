@@ -84,7 +84,7 @@ export function ReminderButton({
       </div>
 
       {fallback ? (
-        <div className="grid gap-2 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">
+        <div className="grid gap-2 rounded-md border border-warning/25 bg-warning-soft p-3 text-sm text-warning" role="status">
           <p>{r.openFallback}</p>
           <Button asChild size="lg" variant="outline" className="w-full sm:w-auto">
             <a href={fallback} target="_blank" rel="noopener noreferrer" onClick={() => setFallback(null)}>

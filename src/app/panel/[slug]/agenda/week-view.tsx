@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { Badge, StatusText } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate, t } from "@/i18n";
 import { agendaHref } from "@/server/modules/barbershop/agenda-week";
@@ -41,11 +41,11 @@ export function WeekView({ base, week, barberos }: { base: string; week: Week; b
           </Link>
         </Button>
         <div className="grid justify-items-center gap-1 text-center">
-          <h2 id="week-title" className="font-medium">
+          <h2 id="week-title" className="type-title text-lg">
             {weekTitle(week.weekStart, week.weekEnd)}
           </h2>
           {!isCurrentWeek ? (
-            <Link href={nav(week.today)} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+            <Link href={nav(week.today)} className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-brass underline underline-offset-4">
               {a.thisWeek}
             </Link>
           ) : null}
@@ -64,18 +64,18 @@ export function WeekView({ base, week, barberos }: { base: string; week: Week; b
           return (
             <li
               key={day.date}
-              className={`flex min-w-0 flex-col rounded-lg border bg-surface ${day.isToday ? "border-primary ring-1 ring-primary" : ""}`}
+              className={`flex min-w-0 flex-col rounded-lg border bg-surface ${day.isToday ? "border-brass ring-1 ring-brass" : "border-border"}`}
             >
               <Link
                 href={agendaHref(base, { fecha: day.date, barberos })}
                 aria-label={`${a.openDay}: ${day.isToday ? `${a.todayBadge}, ` : ""}${label}, ${count}`}
                 aria-current={day.isToday ? "date" : undefined}
-                className="flex min-h-11 items-center justify-between gap-2 rounded-t-lg border-b px-3 py-2 hover:bg-muted lg:flex-col lg:items-start lg:gap-0.5 lg:px-2"
+                className={`flex min-h-11 items-center justify-between gap-2 rounded-t-lg border-b border-divider px-3 py-2 hover:bg-muted lg:flex-col lg:items-start lg:gap-0.5 lg:px-2 ${day.isToday ? "bg-brass-soft" : ""}`}
               >
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="font-medium first-letter:uppercase lg:hidden">{label}</span>
-                  <span className="hidden font-medium first-letter:uppercase lg:inline">{fmt(day.date, { weekday: "short", day: "numeric" })}</span>
-                  {day.isToday ? <Badge tone="info">{a.todayBadge}</Badge> : null}
+                  <span className="type-title text-base first-letter:uppercase lg:hidden">{label}</span>
+                  <span className="type-title hidden text-base first-letter:uppercase lg:inline">{fmt(day.date, { weekday: "short", day: "numeric" })}</span>
+                  {day.isToday ? <Badge className="bg-primary text-brass-light ring-primary">{a.todayBadge}</Badge> : null}
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count}</span>
               </Link>
@@ -94,25 +94,25 @@ export function WeekView({ base, week, barberos }: { base: string; week: Week; b
                 {day.appointments.length === 0 ? (
                   <p className="text-sm text-muted-foreground">{a.noAppointments}</p>
                 ) : (
-                  <ul className="grid gap-1.5">
+                  <ul className="divide-y divide-divider overflow-hidden rounded-md border border-border">
                     {day.appointments.map((x) => {
                       const dim = x.status === "CANCELLED" || x.attendanceVoided;
                       return (
                         <li key={x.id}>
                           <Link
                             href={`${base}/${x.id}`}
-                            className={`grid min-h-11 gap-0.5 rounded-md border px-2.5 py-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
+                            className={`grid min-h-11 gap-0.5 px-2.5 py-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
                           >
                             <span className="flex flex-wrap items-baseline justify-between gap-x-2">
-                              <span className={`font-medium tabular-nums ${x.status === "CANCELLED" ? "line-through" : ""}`}>{time(x.startsAt)}</span>
-                              <span className="min-w-0 break-words">{x.customerFirstName}</span>
+                              <span className={`type-title text-base tabular-nums ${x.status === "CANCELLED" ? "line-through" : ""}`}>{time(x.startsAt)}</span>
+                              <span className="min-w-0 break-words font-semibold">{x.customerFirstName}</span>
                             </span>
                             <span className="break-words text-xs text-muted-foreground">
                               {x.serviceName}
                               {showBarber ? ` · ${x.professionalName}` : ""}
                             </span>
-                            <span className="flex flex-wrap gap-1 pt-0.5">
-                              <Badge tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</Badge>
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+                              <StatusText tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</StatusText>
                               {x.isWalkIn ? <Badge>{a.walkInBadge}</Badge> : null}
                               {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
                             </span>

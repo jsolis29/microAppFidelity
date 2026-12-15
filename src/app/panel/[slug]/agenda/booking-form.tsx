@@ -30,7 +30,7 @@ function FieldError({ name }: { name: string }) {
   const errors = useFieldErrors(name);
   if (!errors?.length) return null;
   return (
-    <p role="alert" className="text-sm text-red-700">
+    <p role="alert" className="text-sm text-danger">
       {errors[0]}
     </p>
   );
@@ -316,7 +316,7 @@ export function BookingForm({
             {a.loadingSlots}
           </p>
         ) : error ? (
-          <p className="text-sm text-red-700">{error}</p>
+          <p className="text-sm text-danger">{error}</p>
         ) : chips.length === 0 ? (
           <p className="text-sm text-muted-foreground">{reason ? t.barbershop.unavailable[reason as keyof typeof t.barbershop.unavailable] : a.noSlots}</p>
         ) : (

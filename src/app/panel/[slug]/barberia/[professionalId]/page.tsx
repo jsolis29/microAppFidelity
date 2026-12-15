@@ -18,7 +18,7 @@ import { requireBusiness } from "@/server/web/session";
 import { addTimeOffAction, removeTimeOffAction, replaceWeeklyScheduleAction } from "../actions";
 import { ScheduleEditor } from "./schedule-editor";
 
-export const metadata = { title: "Horario del barbero" };
+export const metadata = { title: "Horario del profesional" };
 
 const s = t.barbershop;
 

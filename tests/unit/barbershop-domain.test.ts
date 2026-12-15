@@ -10,11 +10,13 @@ import {
 import { currencySymbol, formatMoney } from "@/i18n";
 
 describe("isAppointmentsEnabled", () => {
-  it("sin anulación: solo barberías", () => {
+  it("sin anulación: solo barberías, salones de belleza y lavacarros", () => {
     expect(isAppointmentsEnabled({ category: "BARBERSHOP", appointmentsEnabled: null })).toBe(true);
     expect(isAppointmentsEnabled({ category: "BARBERSHOP", appointmentsEnabled: undefined })).toBe(true);
     expect(isAppointmentsEnabled({ category: "CAFE", appointmentsEnabled: null })).toBe(false);
-    expect(isAppointmentsEnabled({ category: "BEAUTY_SALON", appointmentsEnabled: null })).toBe(false);
+    expect(isAppointmentsEnabled({ category: "BEAUTY_SALON", appointmentsEnabled: null })).toBe(true);
+    expect(isAppointmentsEnabled({ category: "CAR_WASH", appointmentsEnabled: null })).toBe(true);
+    expect(isAppointmentsEnabled({ category: "RESTAURANT", appointmentsEnabled: null })).toBe(false);
   });
 
   it("la anulación manda sobre la categoría", () => {

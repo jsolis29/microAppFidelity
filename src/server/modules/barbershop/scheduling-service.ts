@@ -27,7 +27,7 @@ export async function getProfessionalSchedule(actor: StaffActor, businessId: str
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const professional = await tx.professional.findFirst({ where: { id, businessId } });
-    if (!professional) throw errors.notFound("El barbero");
+    if (!professional) throw errors.notFound("El profesional");
     const timezone = await businessTimezone(tx, businessId);
     const shifts = await tx.professionalSchedule.findMany({
       where: { professionalId: id, businessId },
@@ -154,7 +154,7 @@ export async function getAvailability(actor: StaffActor, businessId: string, inp
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const professional = await tx.professional.findFirst({ where: { id: q.professionalId, businessId }, select: { id: true, active: true } });
-    if (!professional) throw errors.notFound("El barbero");
+    if (!professional) throw errors.notFound("El profesional");
     const service = await tx.catalogService.findFirst({ where: { id: q.serviceId, businessId }, select: { active: true, durationMinutes: true } });
     if (!service) throw errors.notFound("El servicio");
     const timezone = await businessTimezone(tx, businessId);

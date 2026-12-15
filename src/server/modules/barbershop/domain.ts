@@ -9,13 +9,16 @@ export const SERVICE_MINUTES_STEP = 5;
 /** Tope de precio (en centavos) para no acercarse al límite de INTEGER de PostgreSQL. */
 export const SERVICE_MAX_PRICE_CENTS = 1_000_000_000;
 
+/** Categorías con agenda y enlace para agendar por defecto. */
+export const APPOINTMENT_CATEGORIES: readonly BusinessCategory[] = ["BARBERSHOP", "BEAUTY_SALON", "CAR_WASH"];
+
 /**
  * ¿Está activo el módulo de citas para el negocio?
- * Sin anulación (null) se activa solo para barberías; true/false (fijado por el super admin) manda.
+ * Sin anulación (null) se activa solo para negocios que atienden con cita; true/false (fijado por el super admin) manda.
  */
 export function isAppointmentsEnabled(b: { category: BusinessCategory; appointmentsEnabled: boolean | null | undefined }): boolean {
   if (typeof b.appointmentsEnabled === "boolean") return b.appointmentsEnabled;
-  return b.category === "BARBERSHOP";
+  return APPOINTMENT_CATEGORIES.includes(b.category);
 }
 
 export type AppointmentsOverride = "auto" | "on" | "off";

@@ -59,7 +59,7 @@ test("barbería: cita → completar → dar sello → +1 sello en la tarjeta", a
 
   // 3. Barbero, servicio y horario
   await owner.goto(`/panel/${slug}/barberia`);
-  const newProfessional = owner.locator("details", { hasText: "Nuevo barbero" });
+  const newProfessional = owner.locator("details", { hasText: "Nuevo profesional" });
   await newProfessional.locator('input[name="name"]').fill("Bruno");
   await newProfessional.getByRole("button", { name: "Agregar" }).click();
   await expect(owner.getByRole("link", { name: "Horario" })).toBeVisible();

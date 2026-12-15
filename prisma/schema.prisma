@@ -430,7 +430,7 @@ model BusinessSettings {
   /// Tiempo mínimo entre dos sellos a la misma tarjeta (anti-abuso).
   stampCooldownSeconds     Int                  @default(60) @map("stamp_cooldown_seconds")
   locale                   String               @default("es")
-  /// Módulo de citas: null = activo solo si la categoría es BARBERSHOP; true/false = anulación
+  /// Módulo de citas: null = según la categoría (barbería, salón de belleza, lavacarros); true/false = anulación
   /// fijada por el super admin. Regla en src/server/modules/barbershop/domain.ts.
   appointmentsEnabled      Boolean?             @map("appointments_enabled")
   /// Sello al completar una cita (INC-05). Por defecto OFFER (un toque).
@@ -439,6 +439,8 @@ model BusinessSettings {
   appointmentProgramId     String?              @map("appointment_program_id") @db.Uuid
   /// Emitir una tarjeta al cliente que no tiene en ese programa (por defecto no).
   appointmentAutoIssueCard Boolean              @default(false) @map("appointment_auto_issue_card")
+  /// Código secreto del enlace para agendar (/agendar/<código>). null = enlace desactivado. Identifica a UN negocio.
+  bookingToken             String?              @unique @map("booking_token")
   updatedAt                DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business           Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
@@ -836,6 +838,8 @@ model Appointment {
   completedById        String?                @map("completed_by_id") @db.Uuid
   noShowAt             DateTime?              @map("no_show_at") @db.Timestamptz(3)
   isWalkIn             Boolean                @default(false) @map("is_walk_in")
+  /// La creó el cliente desde el enlace para agendar del negocio.
+  bookedOnline         Boolean                @default(false) @map("booked_online")
   /// Asistencia anulada por error (CIT-RN-15): la cita sigue COMPLETED pero deja de contar como visita.
   attendanceVoidedAt   DateTime?              @map("attendance_voided_at") @db.Timestamptz(3)
   attendanceVoidedById String?                @map("attendance_voided_by_id") @db.Uuid

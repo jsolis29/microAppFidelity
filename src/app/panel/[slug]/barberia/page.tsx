@@ -12,6 +12,7 @@ import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { centsToPriceInput } from "@/server/modules/barbershop/domain";
 import { getAppointmentStampSettings } from "@/server/modules/barbershop/appointment-stamp-service";
+import { getBookingLink } from "@/server/modules/barbershop/booking-link";
 import { getBarbershopCatalog } from "@/server/modules/barbershop/service";
 import { requireBusiness } from "@/server/web/session";
 import {
@@ -22,11 +23,14 @@ import {
   updateAppointmentStampSettingsAction,
   updateCatalogServiceAction,
   updateProfessionalAction,
+  setBookingLinkAction,
 } from "./actions";
+import { BookingLinkButtons } from "./booking-link-buttons";
 
-export const metadata = { title: "Barbería" };
+export const metadata = { title: "Servicios y horarios" };
 
 const s = t.barbershop;
+const l = t.bookingLink;
 
 /** Descripción del diálogo de desactivar, con aviso de citas próximas si las hay (no bloquea). */
 function withAffected(description: string, futureAppointments: number) {
@@ -85,6 +89,8 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
     if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
     throw e;
   });
+  const link = await getBookingLink(b.actor, b.businessId);
+  const bookable = catalog.professionals.some((p) => p.active) && catalog.services.some((x) => x.active);
   const canManage = can(b.actor, "schedule:manage", b.businessId);
   // Sello por cita: solo propietario o administrador (business:update) lo configuran.
   const stampSettings = can(b.actor, "business:update", b.businessId) ? await getAppointmentStampSettings(b.actor, b.businessId) : null;
@@ -93,6 +99,40 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
     <div className="grid max-w-3xl gap-6">
       <PageHeader title={s.title} description={s.description} />
       {!canManage ? <Alert>{s.readOnly}</Alert> : null}
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{l.title}</CardTitle>
+          <CardDescription>{l.description}</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {link.url && !bookable ? <Alert tone="warning">{l.needsCatalog}</Alert> : null}
+          {link.url ? (
+            <>
+              <BookingLinkButtons url={link.url} businessName={b.businessName} />
+              <p className="text-sm text-muted-foreground">{l.privacy}</p>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">{l.off}</p>
+          )}
+          {link.canManage ? (
+            link.url ? (
+              <div className="flex flex-wrap gap-2 border-t border-divider pt-4">
+                <ConfirmAction action={setBookingLinkAction.bind(null, slug, "rotate")} title={l.rotateTitle} description={l.rotateDescription} confirmLabel={l.rotate} successMessage={l.rotated}>
+                  {l.rotate}
+                </ConfirmAction>
+                <ConfirmAction action={setBookingLinkAction.bind(null, slug, "disable")} title={l.disableTitle} description={l.disableDescription} confirmLabel={l.disable} successMessage={l.disabled}>
+                  {l.disable}
+                </ConfirmAction>
+              </div>
+            ) : (
+              <ActionForm action={setBookingLinkAction.bind(null, slug, "enable")} successMessage={l.enabled}>
+                <div><SubmitButton>{l.enable}</SubmitButton></div>
+              </ActionForm>
+            )
+          ) : null}
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>

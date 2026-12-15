@@ -14,6 +14,8 @@ import {
 } from "@/server/modules/businesses/service";
 import { setAppointmentsOverride } from "@/server/modules/barbershop/service";
 import { resetUserAccess, setPlatformRole, setUserStatus, updatePlatformSettings, type PlatformSettingsSection } from "@/server/modules/platform/service";
+import type { ActionNotice } from "@/components/ui/action-form";
+import { t } from "@/i18n";
 import { inviteStaff } from "@/server/modules/staff/service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireSuperAdmin } from "@/server/web/session";
@@ -22,10 +24,11 @@ async function admin() {
   return { actor: await requireSuperAdmin(), ctx: await requestContext() };
 }
 
-export async function createBusinessAction(_: ActionResult<string> | null, form: FormData): Promise<ActionResult<string>> {
+export async function createBusinessAction(_: ActionResult<{ id: string } & ActionNotice> | null, form: FormData): Promise<ActionResult<{ id: string } & ActionNotice>> {
   return runAction("admin_create_business", async () => {
     const { actor, ctx } = await admin();
-    return (await createBusiness(actor, formToObject(form), ctx)).id;
+    const b = await createBusiness(actor, formToObject(form), ctx);
+    return { id: b.id, ...(b.invitationSent ? {} : { notice: t.invitation.businessCreatedNotSent, noticeOnly: true }) };
   });
 }
 
@@ -83,7 +86,8 @@ export async function purgeBusinessAction(id: string, form: FormData) {
 export async function inviteOwnerAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
   return runAction("admin_invite", async () => {
     const { actor, ctx } = await admin();
-    await inviteStaff(actor, id, formToObject(form), ctx);
+    const { emailSent } = await inviteStaff(actor, id, formToObject(form), ctx);
+    return emailSent ? {} : { notice: t.invitation.notSent, noticeOnly: true };
   });
 }
 

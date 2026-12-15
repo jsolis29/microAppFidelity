@@ -84,8 +84,9 @@ export async function createBusiness(actor: StaffActor, input: unknown, ctx: Req
     throw err;
   });
 
-  await sendInvitationEmail(ownerEmail, result.business.name, "OWNER", result.token);
-  return result.business;
+  // El negocio ya existe: si el correo falla no es un error, se avisa y se reenvía desde su ficha.
+  const invitationSent = await sendInvitationEmail(ownerEmail, result.business.name, "OWNER", result.token);
+  return { ...result.business, invitationSent };
 }
 
 export async function listBusinesses(actor: StaffActor, query: unknown) {

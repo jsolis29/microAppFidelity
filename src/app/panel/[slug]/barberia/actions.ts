@@ -13,6 +13,7 @@ import {
   updateProfessional,
 } from "@/server/modules/barbershop/service";
 import { updateAppointmentStampSettings } from "@/server/modules/barbershop/appointment-stamp-service";
+import { setBookingLink } from "@/server/modules/barbershop/booking-link";
 import { addTimeOff, removeTimeOff, replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import type { AffectedAppointments } from "@/server/modules/barbershop/tx-helpers";
 import { runAction } from "@/server/web/action";
@@ -34,6 +35,15 @@ function affectedNotice(slug: string, r: AffectedAppointments, professionalId?: 
     notice: t.barbershop.affectedNotice.replace("{n}", String(r.affectedAppointments)),
     noticeHref: `/panel/${slug}/agenda?${params.toString()}`,
   };
+}
+
+// ── Enlace para agendar ──
+
+export async function setBookingLinkAction(slug: string, mode: "enable" | "rotate" | "disable") {
+  return runAction("set_booking_link", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await setBookingLink(actor, businessId, { mode }, ctx);
+  });
 }
 
 // ── Barberos ──

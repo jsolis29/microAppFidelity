@@ -279,6 +279,17 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 No ejecutado aquí: `docker compose up --build` (no hay Docker en este equipo) ni el workflow de CI
 (se ejecutará al abrir el PR).
 
+## Enlace para agendar (2026-12-15)
+
+- El módulo de citas se activa solo en barberías, salones de belleza y lavacarros. Los textos son neutros ("profesional", "Servicios y horarios").
+- Cada negocio puede crear un enlace secreto `/agendar/<código>` en "Servicios y horarios" (propietario o administrador). El cliente agenda sin cuenta
+  y la cita entra **por confirmar**, marcada "En línea".
+- **Aislamiento:** el negocio sale solo del código (192 bits, único en la base) y lo demás corre en `withTenant`. Ninguna página pública ni
+  "Mis tarjetas" muestra el enlace. Quien reciba el enlace reenviado sí puede agendar: cambiarlo invalida el anterior.
+- Límites: 3 citas próximas por teléfono, 10 intentos por IP y hora, 6 por teléfono y día. No hay aviso por correo al negocio ni cancelación en línea.
+- Correo fallido: crear un negocio o invitar ya no da error; se guarda y se avisa que el correo no salió. Recuperar acceso responde siempre igual.
+- Migración `20261227000000_booking_link`: aplicarla antes de desplegar este código.
+
 ## Bloqueos (externos)
 
 | Bloqueo | Necesita | Estado mientras tanto |

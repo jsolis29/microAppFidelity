@@ -1,5 +1,6 @@
 "use server";
 
+import { t } from "@/i18n";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/server/lib/errors";
 import { AppError } from "@/server/lib/errors";
@@ -146,7 +147,8 @@ export async function updateSettingsAction(slug: string, _: ActionResult<unknown
 export async function inviteStaffAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
   return runAction("invite_staff", async () => {
     const { actor, businessId, ctx } = await scope(slug);
-    await inviteStaff(actor, businessId, formToObject(form), ctx);
+    const { emailSent } = await inviteStaff(actor, businessId, formToObject(form), ctx);
+    return emailSent ? {} : { notice: t.invitation.notSent, noticeOnly: true };
   });
 }
 

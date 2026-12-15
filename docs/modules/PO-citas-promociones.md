@@ -995,3 +995,82 @@ Ninguno.
   - `campaigns.prepareSoon`: "Aún no disponible: pronto podrás preparar el envío y abrir WhatsApp cliente por cliente." (no prometer "la próxima versión").
   - Con 0 contactables, la nota bajo "Preparar envío" muestra solo la sugerencia: mostrar las dos líneas (la sugerencia y `prepareSoon`) para que no parezca que el único motivo es el alcance.
 - **N-5. Una campaña no DRAFT abierta por URL** (`/campanas/[campaignId]`) muestra el compositor editable y falla al guardar con "Solo se puede cambiar o eliminar un borrador". Hoy no hay campañas PREPARED; en INC-11, si `campaign.status !== "DRAFT"`, redirigir al detalle de la campaña preparada.
+
+---
+
+## Revisión PO de INC-11 "Envío manual asistido (wa.me), frecuencia y deduplicación"
+
+Fecha: 2026-12-15 · Rama `feature/envio-whatsapp` (cambios sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`messaging/send-domain.ts`, `messaging/campaign-send.ts`, `segments.ts`, migración `20261224000000_campaign_recipients`, `cards/service.ts`, `/campanas/**` con `envio/page.tsx`, `recipient-list.tsx` y `prepare-button.tsx`, `tests/unit/messaging-send.test.ts`, `tests/integration/campaign-send.test.ts`, `es.ts`) contra PRO-08, 09, 10 y 14, PRO-RN-03, 05, 14 a 19 y 25 a 29, CA-PRO-06 a 10, 13 y 14, los casos de §2.6, los pendientes de INC-08 (N-6), INC-09 (fallo 3, N-6) e INC-10 (N-1, N-2, N-5), la promesa del texto de consentimiento v2 y las "Notas de INC-11" del DEV. No ejecuté las pruebas ni probé en un navegador o un teléfono: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON CAMBIOS (3 bloqueantes pequeños).** El flujo es el que pedí: snapshot con tope de 100, acciones individuales, "Lo envié" solo después de abrir, revalidación con bloqueo antes de abrir, auditoría sin número ni texto, métricas honestas y aviso nocturno que no bloquea. Los bloqueantes no son de seguridad: dos hacen que se cumpla de verdad la promesa al cliente ("como máximo 2 mensajes al mes") y el tercero corrige una instrucción que hoy no funciona. Con B-1 a B-3 corregidos y probados (más `npm test`, `lint` y `typecheck` en verde), se puede abrir el PR sin otra revisión del PO.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-08 y PRO-RN-14: preparar, snapshot y tope de 100 | ✔ | `prepareCampaign` (`campaign-send.ts:107-176`): promoción `FOR UPDATE`, campaña `FOR UPDATE`, borrador revalidado, contactables en la misma transacción, 100 más recientes, mensaje renderizado por destinatario. Idempotente y probado (también a la vez). Trigger que impide cambiar número o mensaje. |
+| PRO-RN-03: pausar o finalizar bloquea | ⚠ (B-1) | Abrir y marcar se bloquean con la fila de la promoción bloqueada (INC-08 N-6 ✔). Pero también bloquea "Lo envié" de un chat **ya abierto**: si se pausa entre abrir y confirmar, un mensaje que sí salió queda sin registrar y no cuenta para la frecuencia. |
+| PRO-RN-05: segmento ≠ contactables | ✔ | Misma fuente (`segmentReachTx`) para el conteo en vivo, la vista previa y preparar; la confirmación muestra "Segmento · Contactables". |
+| PRO-RN-15: abrir no es enviar | ✔ | OPENED con hora solo la primera vez; auditoría solo la primera. Ver N-2 sobre el botón de respaldo. |
+| PRO-RN-16: individual, sin "marcar todos", deshacer 10 min | ✔ | No existe ninguna acción masiva (servicio, acciones ni UI). Ventana [marca, marca + 10 min) con la hora de la base, probada en el borde. |
+| PRO-RN-17 y CA-PRO-06: "Lo envié" exige OPENED | ✔ | `canApply("MARK_SENT")` solo desde OPENED, CHECK en la base (`marked_sent_at ≥ opened_at`) y el botón solo aparece en OPENED. Probado. |
+| CA-PRO-07: abierto ≠ enviado | ✔ | Probado en unitaria e integración. |
+| PRO-RN-18 y CA-PRO-08: revalidar antes de abrir | ✔ | `recheckTx` con el destinatario `FOR UPDATE`, la misma `exclusionReasonOf` de INC-09 (INC-09 N-6 ✔) y "el número preparado sigue siendo el del perfil". Queda EXCLUDED, se audita, no se devuelve enlace y la pestaña en blanco se cierra. "Excluido: retiró el consentimiento". Probado. |
+| PRO-RN-19: etiquetas honestas | ✔ (ver N-1) | "Preparados", "Abiertos en WhatsApp", "Marcados como enviados (confirmado por ti)", "Saltados / excluidos", "N de M marcados como enviados". En "tú". "Entregó" y "leyó" solo aparecen negados en la nota honesta ("No sabemos si el mensaje se entregó o se leyó"), lo que es correcto. La insignia de estado "Lo enviaste" no cumple el espíritu de la regla (N-1). |
+| PRO-RN-25, CA-PRO-09 y promesa del consentimiento v2 | ⚠ (B-2) | La regla y la fuente real funcionan (2 en 30 días, 7 días entre envíos, unión por número y perfil, INC-09 fallo 3 ✔, probado). Pero solo cuenta MARKED_SENT: si el dueño abre el chat, envía y se olvida de tocar "Lo envié", el cliente puede recibir más de 2 mensajes al mes, y lo mismo si abre al mismo cliente en dos campañas antes de confirmar. |
+| PRO-RN-26 y CA-PRO-10: deduplicación | ✔ | Únicos `(campaign_id, profile_id)` y `(campaign_id, phone_e164)`, y el perfil más reciente gana. Probado. |
+| PRO-RN-27: anonimización y exportación | ✔ | PENDING y OPENED → EXCLUDED (ANONYMIZED); número y mensaje borrados en todas sus filas; métricas conservadas; `campaignMessages` en la exportación. Probado, también el trigger. |
+| PRO-RN-28: auditoría | ✔ | `campaign.prepared` y `closed` solo con conteos; `campaign_recipient.*` con campaña, perfil y estados, nunca el número ni el texto (probado). Etiquetas en `ACTION_LABELS`. |
+| PRO-RN-29: aviso nocturno | ✔ | Diálogo con "Abrir de todos modos" (abre dentro del toque), "Esperar" y "No volver a avisarme en esta sesión". No bloquea. Zona del negocio, probado en los bordes. |
+| CA-PRO-13: permisos e IDOR | ✔ | `campaign:send` solo OWNER y MANAGER; EMPLOYEE → FORBIDDEN; otro negocio → NOT_FOUND; super admin solo métricas; RLS `FORCE`. Probado. |
+| CA-PRO-14: enlace wa.me | ✔ | Ya aprobado en INC-10; `waMeUrl` con el E.164 y el mensaje preparado. |
+| §2.6 casos excepcionales | ✔ | Pestaña bloqueada → botón de respaldo; recordatorio "Si alguien responde BAJA, regístralo aquí" con enlaces; edición posterior no cambia el snapshot; 0 contactables → bloqueado con la sugerencia; promoción pausada → aviso y "Abrir" deshabilitado; legados no contactables (D4). |
+| INC-10 N-1, N-2 y N-5 | ✔ | Borrador revalidado al preparar (VALIDATION en `messageTemplate`, probado) y `problem` visible en el compositor; orden de validación de N-2; campaña no DRAFT → redirige a `/envio`. |
+| Datos personales mínimos | ✔ | Lista con primer nombre y número enmascarado (`+506 •••• 1234`, otros países `•••• 1234`) solo con `campaign:send`. El número completo solo viaja dentro del enlace wa.me tras revalidar. |
+| UI móvil primero | ✔ | Botones `lg` (48 px) a todo el ancho en el celular, nombre `min-h-11`, casilla `size-5` dentro de una etiqueta `min-h-11`, `touch-action: manipulation`, estado con texto y color, `role="progressbar"`, foco al siguiente. |
+| Pruebas | ✔ unitarias e integración · ✘ E2E | Cobertura completa de las reglas. Falta el E2E de §2.7, punto 7 (N-3). |
+
+**Fallos sobre las preguntas del desarrollador**
+
+1. **Anonimizar borra el número de los destinatarios, y un perfil nuevo con ese número no hereda el cupo de frecuencia.** ✔ **Aceptado.** Anonimizar es un pedido de supresión: conservar el número (o un hash, que sigue siendo dato personal) para el cupo no tiene base. El riesgo es bajo, porque el perfil nuevo necesita un consentimiento nuevo y expreso (un evento nuevo, PRO-RN-23), y eso es una relación nueva. Si la persona no quiere que la contacten, la herramienta es la lista "no contactar", que sí sobrevive (INC-09 fallo 1). La política de privacidad (D11) debe decirlo así.
+2. **¿"Abiertos en WhatsApp" cuenta a quienes después se saltaron o se excluyeron?** ✔ **Sí.** La métrica dice "se abrió el chat al menos una vez", y eso sigue siendo cierto. Es la lectura honesta: si un destinatario abierto y saltado desapareciera de "Abiertos", la suma parecería un error. Las cuatro cifras no tienen que sumar lo mismo, y ninguna afirma un envío.
+3. **Los que quedan fuera por el tope no se guardan (solo el diálogo, el aviso y la auditoría).** ✔ **Suficiente para el MVP**, con la corrección de copy de B-3: hoy la instrucción "prepáralos en otra campaña" no funciona si se sigue al pie de la letra. P1: al preparar, dejar fuera a quien ya está PENDING u OPENED en otra campaña en curso (motivo nuevo "en otra campaña en curso" en el desglose).
+4. **¿Saltar y deshacer con la promoción en pausa?** ✔ **Sí, y amplío:** también "Lo envié" de un chat **ya abierto** (B-1). La pausa detiene el contacto nuevo (abrir); registrar lo que ya pasó o corregir un error no contacta a nadie. Abrir sigue bloqueado.
+
+**Bloqueantes**
+
+- **B-1. "Lo envié" de un chat ya abierto debe poder registrarse con la promoción pausada o finalizada.** Hoy, si alguien abre el chat, envía y la promoción se pausa (u otro usuario la pausa, o llega `endsAt` a medianoche) antes de tocar "Lo envié", el envío real nunca se registra: la métrica miente por debajo y el cliente no gasta cupo. Corrección:
+  1. En `markRecipientSent` (`campaign-send.ts:268`), quitar la comprobación `canPrepareCampaign(promotion, now)`. Se mantienen: campaña PREPARED (`lockRecipient`) y estado OPENED (`canApply`). Abrir sigue exigiendo la promoción vigente.
+  2. En `recipient-list.tsx:224`, el botón "Lo envié" usa `canCorrect` en vez de `canOperate` ("Abrir de nuevo" sigue con `canOperate`).
+  3. Copy de `send.banner.PAUSED`: "La promoción está pausada. Reanúdala para seguir abriendo WhatsApp. Puedes confirmar o saltar los chats que ya abriste." y de `banner.ENDED`: "La promoción finalizó: ya no se pueden abrir chats. Puedes confirmar o saltar los que ya abriste."
+  4. Prueba: ajustar "PRO-RN-03 / INC-08 N-6" para que, en pausa y con la promoción finalizada, "Lo envié" de un OPENED **funcione** y abrir un PENDING siga dando PRECONDITION.
+  5. Actualizo PRO-RN-03: "Pausar o finalizar una promoción bloquea que se **abran** más chats en sus campañas preparadas. Lo ya abierto se puede confirmar o saltar."
+- **B-2. La frecuencia debe contar también los chats abiertos sin confirmar.** El texto que acepta el cliente promete "como máximo 2 mensajes al mes", y en el modo manual "abrir" es la mejor señal de que hubo un mensaje. Contar solo lo confirmado deja dos huecos: el olvido de "Lo envié" (muy común en el mostrador) y el mismo cliente abierto en dos campañas antes de confirmar en ninguna. Ante la duda, el sistema protege al cliente. Corrección:
+  1. En `campaignSendHistory.sendsByPhone` (`segments.ts`), contar las filas con `status IN ('MARKED_SENT', 'OPENED')`, con fecha `COALESCE(marked_sent_at, opened_at)` y el mismo filtro `> since` sobre esa fecha. SKIPPED (el dueño dijo que no lo envió) y EXCLUDED no cuentan.
+  2. En `recheckTx`, no contar la fila del propio destinatario (por ejemplo, un parámetro `excludeRecipientId` hasta `sendsByPhone`), para que "Abrir de nuevo" no lo excluya a sí mismo.
+  3. Pruebas de integración: (a) un OPENED sin confirmar hace 2 días en la campaña A deja al cliente fuera por "límite de frecuencia" al preparar la B y al abrirlo en la B; (b) "Abrir de nuevo" del mismo destinatario sigue funcionando; (c) abrir y saltar no cuenta; (d) cambiar "una marca deshecha no cuenta como envío" por "una marca deshecha vuelve a OPENED y sigue contando; saltar no cuenta".
+  4. Copy de `segments.frequencyNote`: "… Cuentan los que marcaste como enviados y los chats que abriste sin confirmar."
+  5. Actualizo PRO-RN-25: "Cuenta lo `MARKED_SENT` y lo `OPENED` sin confirmar (manual) o lo `sent` (API)."
+- **B-3. La instrucción para los que quedan fuera por el tope no funciona.** Como se eligen los 100 más recientes y la frecuencia solo cuenta lo abierto o confirmado, preparar "otra campaña" enseguida vuelve a elegir **a los mismos 100**. Corrección de copy (sin cambio de lógica):
+  - `send.prepareConfirmCap`: "Solo se preparan {max} por campaña: quedarán fuera {n}. Cuando termines esta, prepara otra con el mismo segmento: quienes ya recibieron el mensaje quedarán fuera por el límite de frecuencia."
+  - `send.preparedLeftOut`: "Envío preparado: {n} destinatarios. Quedaron fuera {fuera} por el tope de {max}: cuando termines esta campaña, prepara otra con el mismo segmento."
+  - Con B-2, "termines" incluye a los abiertos sin confirmar. La mejora real queda en P1 (fallo 3).
+
+**No bloqueantes**
+
+- **N-1. Insignia "Lo enviaste".** Es una afirmación que el sistema no puede verificar. Usar "Marcado como enviado" (`send.status.MARKED_SENT`), que coincide con la métrica y con PRO-RN-19.
+- **N-2. Botón de respaldo y OPENED.** §2.6 pedía OPENED solo al hacer clic en el respaldo. Hoy queda OPENED al tocar "Abrir WhatsApp", aunque el navegador haya bloqueado la pestaña. Se acepta: el toque fue la intención y "Saltar" corrige. Con B-2 cuenta para la frecuencia, que es lo conservador. Actualizo el caso en §2.6 en la próxima versión del documento.
+- **N-3. E2E de §2.7, punto 7** (registro con consentimiento → campaña → abrir → "Lo envié" → métricas). Es requisito del MVP del módulo 2, y lo exijo antes del lanzamiento, no para este PR. Además, hay que **probar a mano en teléfonos reales** (iPhone Safari, Android Chrome, la app instalada como PWA, WhatsApp y WhatsApp Business): la técnica "abrir `about:blank` y luego redirigir a wa.me" no está verificada en iOS. Nada de esto se puede dar por funcionando sin probarlo.
+- **N-4. Orden de la lista.** Hoy es por `id` (UUID, que en la práctica es aleatorio). Ordenar por el mismo criterio de la preparación (perfil más reciente primero) o por nombre, para que dos personas que se reparten la lista hablen de lo mismo.
+- **N-5. Cerrar con chats abiertos.** Si hay OPENED, `closeDescription` debe avisar: "Tienes {n} chats abiertos sin confirmar: cuentan para el límite de frecuencia aunque no los confirmes."
+- **N-6. PRO-RN-25 "configurable solo hacia abajo".** Sigue sin implementar: queda fijo (2 en 30, 7 días) en el MVP y la configuración pasa a P1. Actualizo la regla en la próxima versión.
+- **N-7. Texto del consentimiento.** `es.ts:342` dice "promociones **y novedades**", y la propuesta v2 (revisión de INC-07) decía solo "promociones". Llevarlo a la revisión legal (D11): si se quita, hay que publicarlo como una versión nueva del texto.
+
+**Módulo 2, MVP (P0): ¿completo desde el producto?**
+
+**Sí en funcionalidad, cuando se corrijan B-1 a B-3.** Con INC-07 a INC-11 están los 7 puntos de §2.7: consentimiento, promociones, segmentos, compositor, envío asistido con frecuencia y deduplicación, y métricas honestas. Falta el E2E del punto 7 (N-3).
+
+**Antes de lanzarlo a clientes reales** (no basta con que el código esté integrado):
+1. **Revisión legal (D11)**, Ley 8968 y PRODHAB. Incluye: actualizar `/legal/privacidad` (finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, derechos ARCO, conservación del número en la lista de supresión y el borrado al anonimizar, fallo 1); validar el texto del consentimiento (N-7); confirmar si los negocios deben inscribir su base; y un contrato o anexo de encargado para los negocios. Esto no es asesoría legal: lo decide un abogado.
+2. **D4 confirmado:** los clientes legados con `marketingOptIn` no son contactables por WhatsApp hasta que acepten con la casilla nueva.
+3. **E2E y prueba en dispositivos reales** (N-3), con `npm test`, `lint`, `typecheck` y el E2E en verde en la CI.
+4. **Aviso al dueño sobre su número.** Una línea en la primera preparación: el envío sale de su WhatsApp, y los envíos masivos a quien no lo espera provocan reportes y bloqueos de WhatsApp. El tope de 100 y la frecuencia ayudan, pero no lo garantizan. Revisar también las políticas de WhatsApp Business sobre mensajes de marketing.
+5. **Piloto** con 1 o 2 barberías y pocas campañas antes de abrirlo a todos, para validar el recorrido en el celular y que los clientes registran la baja (BAJA → panel).

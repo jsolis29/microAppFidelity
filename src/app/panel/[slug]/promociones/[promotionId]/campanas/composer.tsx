@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Loader2, MessageCircle, Send } from "lucide-react";
+import { Loader2, MessageCircle } from "lucide-react";
 import { ActionForm, SubmitButton, useFieldErrors, type FormAction } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -23,6 +23,7 @@ import {
 import { PROMO_FORM_CONTROLS } from "../../promotion-ui";
 import { ReachSummary, type Reach } from "../../segmentos/reach-summary";
 import { SegmentFields, type Kind, type ParamName } from "../../segmentos/segment-picker";
+import { PrepareButton, type PrepareProps } from "./prepare-button";
 
 const s = t.campaigns;
 
@@ -169,7 +170,8 @@ function PreviewBubble({ template, context, sampleFirstName }: { template: strin
 
 /**
  * Compositor de campañas (INC-10): segmento con conteo en vivo, mensaje con variables, vista previa con un cliente
- * real y guardado como borrador. El envío llega en INC-11: "Preparar envío" se muestra deshabilitado.
+ * real y guardado como borrador. "Preparar envío" (INC-11) prepara el borrador GUARDADO: con cambios sin guardar se
+ * deshabilita y lo explica.
  */
 export function CampaignComposer({
   action,
@@ -180,8 +182,9 @@ export function CampaignComposer({
   initialAudience,
   context,
   successMessage,
-  redirectTo,
+  createdBase,
   validateOnLoad = false,
+  prepare,
 }: {
   action: FormAction<{ id: string }>;
   previewAction: PreviewAction;
@@ -191,13 +194,18 @@ export function CampaignComposer({
   initialAudience: Audience;
   context: PromotionMessageContext;
   successMessage: string;
-  redirectTo?: string;
+  /** Al crear, se va a `${createdBase}/${id}` (la edición del borrador, donde se puede preparar el envío). */
+  createdBase?: string;
   validateOnLoad?: boolean;
+  /** null: sin permiso `campaign:send` (no se ofrece preparar). */
+  prepare: PrepareProps | null;
 }) {
   const [template, setTemplate] = React.useState(initialTemplate);
   const [audience, setAudience] = React.useState<Audience>(initialAudience);
   const [audienceError, setAudienceError] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
+  /** Hay cambios sin guardar: se prepara siempre el borrador guardado. */
+  const [dirty, setDirty] = React.useState(false);
   const formRef = React.useRef<HTMLFormElement>(null);
   const timer = React.useRef<ReturnType<typeof setTimeout>>(undefined);
   const seq = React.useRef(0);
@@ -230,10 +238,14 @@ export function CampaignComposer({
 
   React.useEffect(() => () => clearTimeout(timer.current), []);
 
-  const blocked = audience.reach.contactables === 0;
-
   return (
-    <ActionForm action={action} successMessage={successMessage} redirectTo={redirectTo} className={`gap-6 ${PROMO_FORM_CONTROLS}`}>
+    <ActionForm
+      action={action}
+      successMessage={successMessage}
+      redirectTo={createdBase ? (d) => `${createdBase}/${d.id}` : undefined}
+      onSuccess={() => setDirty(false)}
+      className={`gap-6 ${PROMO_FORM_CONTROLS}`}
+    >
       <Card>
         <CardHeader>
           <CardTitle className="text-base">{s.segmentStep}</CardTitle>
@@ -247,7 +259,10 @@ export function CampaignComposer({
             }}
             onChange={(e) => {
               const name = (e.target as HTMLInputElement).name;
-              if (["segment", "days", "minDays", "maxMissing"].includes(name)) refresh();
+              if (["segment", "days", "minDays", "maxMissing"].includes(name)) {
+                setDirty(true);
+                refresh();
+              }
             }}
           >
             <SegmentFieldsWithErrors segment={initialSegment} values={initialValues} />
@@ -277,7 +292,15 @@ export function CampaignComposer({
             <CardTitle className="text-base">{s.messageStep}</CardTitle>
           </CardHeader>
           <CardContent>
-            <MessageField value={template} onChange={setTemplate} context={context} validateOnLoad={validateOnLoad} />
+            <MessageField
+              value={template}
+              onChange={(v) => {
+                setTemplate(v);
+                setDirty(true);
+              }}
+              context={context}
+              validateOnLoad={validateOnLoad}
+            />
           </CardContent>
         </Card>
         <Card>
@@ -296,16 +319,7 @@ export function CampaignComposer({
         <SubmitButton size="lg" className="w-full sm:w-auto" pendingText={s.saving}>
           {s.saveDraft}
         </SubmitButton>
-        <div className="grid gap-1 sm:max-w-sm">
-          <Button type="button" size="lg" variant="outline" className="w-full sm:w-auto" disabled aria-describedby="prepare-note">
-            <Send aria-hidden /> {s.prepare}
-          </Button>
-          <div id="prepare-note" className="grid gap-1 text-xs text-muted-foreground">
-            {/* N-4: con 0 contactables se ven los dos motivos (el alcance y que el envío aún no existe). */}
-            {blocked ? <p>{t.segments.emptySuggestion}</p> : null}
-            <p>{s.prepareSoon}</p>
-          </div>
-        </div>
+        {prepare ? <PrepareButton {...prepare} dirty={dirty} reach={audience.reach} /> : null}
       </div>
     </ActionForm>
   );

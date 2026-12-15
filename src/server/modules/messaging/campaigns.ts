@@ -2,7 +2,7 @@
  * Campañas por WhatsApp: borradores (INC-10: PRO-06, PRO-07, PRO-RN-03, PRO-RN-06, PRO-RN-08 a 13).
  *
  * - Un borrador guarda la promoción, el segmento con sus parámetros y la plantilla del mensaje. Preparar los
- *   destinatarios y enviar llega en INC-11 (con `campaign:send`).
+ *   destinatarios y enviar está en `campaign-send.ts` (INC-11, con `campaign:send`).
  * - Solo se crean y editan borradores de promociones en estado efectivo ACTIVE (PRO-RN-03; una "Programada" no admite
  *   campañas, revisión de INC-08). Eliminar un borrador se permite siempre.
  * - Permisos: ver con `promotion:read`; crear, editar, eliminar y la vista previa (que muestra un primer nombre real)
@@ -57,12 +57,12 @@ function segmentColumns(s: SegmentInput): { segment: SegmentInput["segment"]; se
   return { segment, segmentParams: params };
 }
 
-async function businessInfo(tx: Tx, businessId: string) {
+export async function businessInfo(tx: Tx, businessId: string) {
   return tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { name: true, timezone: true, currency: true } });
 }
 
 /** Valores de las variables que dependen de la promoción y del negocio (todo menos el cliente). */
-function promotionContext(p: Promotion, b: { name: string; timezone: string; currency: string }): PromotionMessageContext {
+export function promotionContext(p: Promotion, b: { name: string; timezone: string; currency: string }): PromotionMessageContext {
   return {
     businessName: b.name,
     promotionName: p.name,
@@ -112,8 +112,8 @@ function assertTemplate(template: string, ctx: PromotionMessageContext) {
 /**
  * Revalida la plantilla de un borrador con el contexto ACTUAL (INC-10 N-1). Un borrador válido al guardarse puede dejar
  * de serlo: extender `endsAt` alarga {fecha_vencimiento}, "Sin fecha de fin" la elimina y renombrar el negocio cambia
- * {nombre_negocio} (y el pie). Devuelve el error en español o null. INC-11 debe llamarla al preparar, dentro de la
- * transacción con la promoción bloqueada, y responder VALIDATION en `messageTemplate` sin crear destinatarios.
+ * {nombre_negocio} (y el pie). Devuelve el error en español o null. `prepareCampaign` (INC-11) la llama dentro de la
+ * transacción con la promoción bloqueada y responde VALIDATION en `messageTemplate` sin crear destinatarios.
  */
 export async function revalidateCampaignDraftTx(
   tx: Tx,
@@ -211,7 +211,8 @@ export async function previewCampaign(
   businessId: string,
   promotionId: string,
   input: unknown,
-  now: Date = new Date(),
+  /** Sin valor: la hora de la base (los envíos previos los escribe la base). */
+  now?: Date,
 ) {
   assertPermission(actor, "promotion:manage", businessId);
   const pid = parseInput(uuidSchema, promotionId);

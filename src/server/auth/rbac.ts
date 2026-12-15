@@ -32,6 +32,8 @@ export const PERMISSIONS = [
   "promotion:manage",
   /** Lista "no contactar": bloquear o desbloquear un número aunque tenga consentimiento (PRO-RN-23: OWNER y MANAGER). */
   "contact:exclude",
+  /** Campañas: preparar el envío, abrir WhatsApp, marcar "Lo envié", saltar y deshacer (PO §0.1: OWNER y MANAGER). */
+  "campaign:send",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -57,6 +59,7 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "promotion:read",
     "promotion:manage",
     "contact:exclude",
+    "campaign:send",
   ]),
   EMPLOYEE: new Set<Permission>([
     "customer:read",

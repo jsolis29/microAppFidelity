@@ -346,7 +346,7 @@ describe("Contactables: CA-PRO-03, deduplicación, frecuencia y lista no contact
     expect(await sampleContactable(t2.manager, t2.business.id, { segment: "ALL" }, NOW)).toEqual({ profileId: newer.id, firstName: "Nuevo" });
   });
 
-  it("PRO-RN-25: con envíos previos el número queda en límite de frecuencia; hoy no hay envíos (TODO INC-11)", async () => {
+  it("PRO-RN-25: con envíos previos el número queda en límite de frecuencia; sin envíos marcados, nadie", async () => {
     const t3 = await crTenant();
     const a = await contactable(t3);
     await contactable(t3);

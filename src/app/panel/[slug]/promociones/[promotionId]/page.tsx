@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, MessageCircle, Plus, Users } from "lucide-react";
+import { ArrowLeft, MessageCircle, Plus, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
@@ -141,7 +141,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
               {campaigns.map((cp) => (
                 <li key={cp.id} className="grid gap-2 p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge tone="neutral">{c.status[cp.status]}</Badge>
+                    <Badge tone={cp.status === "PREPARED" ? "info" : "neutral"}>{c.status[cp.status]}</Badge>
                     <span className="text-sm font-medium">{t.segments.kinds[cp.segment.segment].title}</span>
                     <span className="text-xs text-muted-foreground">
                       {c.updatedOn.replace("{fecha}", formatDate(cp.updatedAt, { dateStyle: "medium" }, data.timezone))}
@@ -158,6 +158,16 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
                         </Button>
                       ) : null}
                       <DeleteCampaignButton action={deleteCampaignAction.bind(null, slug, cp.id)} />
+                    </div>
+                  ) : null}
+                  {cp.status !== "DRAFT" ? (
+                    /* INC-11: una campaña preparada o cerrada se ve en su detalle (métricas y destinatarios). */
+                    <div>
+                      <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+                        <Link href={`${base}/${p.id}/campanas/${cp.id}/envio`}>
+                          <Send aria-hidden /> {t.send.openDetail}
+                        </Link>
+                      </Button>
                     </div>
                   ) : null}
                 </li>

@@ -81,7 +81,7 @@ export interface SegmentMember {
 export interface ReachContext {
   /** Números con exclusión vigente. */
   excludedPhones: ReadonlySet<string>;
-  /** Envíos de marketing previos por número (hoy siempre vacío: ver `segments.ts`, TODO INC-11). */
+  /** Envíos de marketing previos (MARKED_SENT) por número, unidos con los de los perfiles que lo usan (`segments.ts`). */
   sendsByPhone: ReadonlyMap<string, readonly Date[]>;
   now: Date;
   limits?: FrequencyLimits;

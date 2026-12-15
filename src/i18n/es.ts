@@ -501,7 +501,7 @@ export const es = {
     noMembers: "Ningún cliente cumple este segmento ahora.",
     suggested: "Sugerido para este tipo de promoción",
     frequencyNote:
-      "El límite de frecuencia es de 2 mensajes cada 30 días por número de WhatsApp, con al menos 7 días entre uno y otro. Se aplica cuando empieces a enviar campañas.",
+      "El límite de frecuencia es de 2 mensajes cada 30 días por número de WhatsApp, con al menos 7 días entre uno y otro. Cuentan los que marcaste como enviados y los chats que abriste sin confirmar.",
     /** Línea secundaria bajo "Sin consentimiento" (no suma aparte). */
     noConsentWithdrawn: "de ellos, {n} se dieron de baja",
     kinds: {
@@ -536,7 +536,7 @@ export const es = {
   /** Campañas por WhatsApp (INC-10: borradores, compositor y vista previa; PRO-06, PRO-07, PRO-RN-08 a 13). */
   campaigns: {
     title: "Campañas por WhatsApp",
-    sectionHint: "Prepara el mensaje y elige a quién escribirle. Por ahora se guardan como borradores.",
+    sectionHint: "Prepara el mensaje, elige a quién escribirle y envíalo desde tu WhatsApp, uno por uno.",
     newCampaign: "Nueva campaña",
     editCampaign: "Editar campaña",
     composerDescription: "Elige a quién escribirle, redacta el mensaje y revísalo como lo vería un cliente real.",
@@ -590,7 +590,6 @@ export const es = {
     deleted: "Borrador eliminado",
     edit: "Editar",
     prepare: "Preparar envío",
-    prepareSoon: "Aún no disponible: pronto podrás preparar el envío y abrir WhatsApp cliente por cliente.",
     /** INC-10 N-1: el borrador dejó de ser válido con los datos actuales (fin extendido o quitado, negocio renombrado). */
     needsChanges: "Este borrador necesita cambios: {error}",
     readOnlyTitle: "Borrador guardado",
@@ -609,6 +608,112 @@ export const es = {
       templateTooLong: "El mensaje no puede pasar de 600 caracteres.",
       notActive: "Solo puedes crear o editar campañas de una promoción vigente.",
       notDraft: "Solo se puede cambiar o eliminar un borrador.",
+    },
+  },
+  /** Envío manual asistido por wa.me (INC-11: PRO-08 a 10, PRO-14, PRO-RN-14 a 19, 25 a 29). */
+  send: {
+    title: "Envío por WhatsApp",
+    description: "Abre WhatsApp cliente por cliente, envía el mensaje desde tu teléfono y marca lo que hiciste.",
+    openDetail: "Ver envío",
+    prepareTitle: "Preparar el envío",
+    prepareHint: "Se guarda la lista de destinatarios con su mensaje. Después abres WhatsApp uno por uno desde tu teléfono.",
+    prepareSaveFirst: "Guarda los cambios antes de preparar el envío.",
+    prepareNewFirst: "Guarda el borrador para poder preparar el envío.",
+    prepareConfirmTitle: "¿Preparar el envío a {n} clientes?",
+    prepareConfirmBody: "Se enviará desde tu WhatsApp, uno por uno. El mensaje y la lista quedan fijos: si cambias la promoción, prepara una campaña nueva.",
+    prepareConfirmCounts: "Segmento: {segmento} · Contactables: {contactables}",
+    prepareConfirmCap:
+      "Solo se preparan {max} por campaña: quedarán fuera {n}. Cuando termines esta, prepara otra con el mismo segmento: quienes ya recibieron el mensaje quedarán fuera por el límite de frecuencia.",
+    prepareConfirm: "Preparar envío",
+    preparing: "Preparando…",
+    prepared: "Envío preparado: {n} destinatarios",
+    preparedLeftOut:
+      "Envío preparado: {n} destinatarios. Quedaron fuera {fuera} por el tope de {max}: cuando termines esta campaña, prepara otra con el mismo segmento.",
+    preparedAlready: "Esta campaña ya estaba preparada.",
+    /** Métricas honestas (PRO-RN-19, en "tú"). Prohibido "entregados", "leídos" o "enviados" sin calificar. */
+    metrics: {
+      prepared: "Preparados",
+      opened: "Abiertos en WhatsApp",
+      markedSent: "Marcados como enviados (confirmado por ti)",
+      skippedOrExcluded: "Saltados / excluidos",
+      honestNote: "No sabemos si el mensaje se entregó o se leyó: solo contamos lo que confirmas tú.",
+    },
+    progress: "{n} de {total} marcados como enviados",
+    status: {
+      PENDING: "Pendiente",
+      OPENED: "WhatsApp abierto",
+      MARKED_SENT: "Marcado como enviado",
+      SKIPPED: "Saltado",
+      EXCLUDED: "Excluido",
+    },
+    /** Motivo de un destinatario excluido (los de la revalidación coinciden con el desglose de INC-09; CA-PRO-08). */
+    excludedReason: {
+      NO_CONSENT: "Excluido: retiró el consentimiento",
+      INVALID_PHONE: "Excluido: cambió o no tiene un teléfono válido",
+      EXCLUDED: "Excluido: no contactar",
+      FREQUENCY_LIMIT: "Excluido: límite de frecuencia",
+      ANONYMIZED: "Excluido: pidió eliminar sus datos",
+    },
+    open: "Abrir WhatsApp",
+    openAgain: "Abrir de nuevo",
+    opening: "Abriendo…",
+    markSent: "Lo envié",
+    skip: "Saltar",
+    undo: "Deshacer",
+    undoHint: "Puedes deshacerlo durante 10 minutos.",
+    sentQuestion: "¿Lo enviaste?",
+    openFallback: "Tu navegador bloqueó la pestaña nueva. Toca aquí para abrir el chat.",
+    openFallbackLink: "Abrir el chat de {nombre}",
+    excludedNow: "No se abrió WhatsApp. {motivo}.",
+    markedToast: "Marcado como enviado",
+    skippedToast: "Saltado",
+    undoneToast: "Deshecho",
+    recipientsTitle: "Destinatarios",
+    recipientsEmpty: "Esta campaña no tiene destinatarios.",
+    noPermission: "Solo el propietario o el administrador pueden ver los destinatarios y enviar.",
+    /** PO §2.6: la baja por WhatsApp no llega sola a SelloClub. */
+    bajaReminder: "Si alguien responde BAJA, regístralo aquí:",
+    bajaProfileOnly: "Toca su nombre en la lista y registra la baja en su ficha.",
+    bajaProfile: "o registra la baja en la ficha del cliente (toca su nombre en la lista).",
+    bajaList: "Lista no contactar",
+    viewCustomer: "Ficha de {nombre}",
+    /** PRO-RN-29: aviso que se puede ignorar. */
+    night: {
+      title: "Es tarde para escribir",
+      body: "Son más de las 20:00 o antes de las 8:00 en tu negocio. Muchos clientes prefieren no recibir promociones a esta hora.",
+      continue: "Abrir de todos modos",
+      wait: "Esperar",
+      dontAsk: "No volver a avisarme en esta sesión",
+    },
+    banner: {
+      PAUSED: "La promoción está pausada. Reanúdala para seguir abriendo WhatsApp. Puedes confirmar o saltar los chats que ya abriste.",
+      ENDED: "La promoción finalizó: ya no se pueden abrir chats. Puedes confirmar o saltar los que ya abriste.",
+      CLOSED: "Cerraste esta campaña. Las métricas quedan como estaban.",
+    },
+    close: "Cerrar campaña",
+    closeTitle: "¿Cerrar esta campaña?",
+    closeDescription: "Ya no podrás abrir chats ni marcar envíos en esta campaña. Las métricas se conservan.",
+    /** Revisión PO N-5: al cerrar con chats abiertos sin confirmar. */
+    closeOpenedWarning: "Tienes {n} chats abiertos sin confirmar: cuentan para el límite de frecuencia aunque no los confirmes.",
+    closed: "Campaña cerrada",
+    preparedOn: "Preparada el {fecha}",
+    errors: {
+      notFound: "La campaña",
+      recipientNotFound: "El destinatario",
+      noContactables: "No hay clientes contactables en este segmento. Invita a tus clientes a activar promociones por WhatsApp desde su tarjeta.",
+      notPrepared: "Esta campaña no está preparada.",
+      closed: "Esta campaña está cerrada.",
+      notDraftOrPrepared: "Solo se prepara un borrador.",
+      /** PRO-RN-03 y PO §2.6 ("Promoción PAUSED con campaña a medias"). */
+      promotionPaused: "La promoción está pausada",
+      promotionEnded: "La promoción finalizó: ya no se pueden abrir chats.",
+      promotionNotActive: "La promoción no está vigente.",
+      openNotAllowed: "Este cliente ya no está pendiente: no se abre WhatsApp.",
+      /** PRO-RN-17 / CA-PRO-06. */
+      markNeedsOpen: "Primero abre WhatsApp con este cliente.",
+      skipNotAllowed: "Solo se salta un cliente pendiente.",
+      notUndoable: "No hay nada que deshacer.",
+      undoWindowClosed: "Pasaron más de 10 minutos: ya no se puede deshacer.",
     },
   },
   exclusions: {

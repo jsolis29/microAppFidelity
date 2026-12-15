@@ -30,8 +30,8 @@ aprueba antes de darlo por terminado.
 | INC-07 | P0 | Consentimiento WhatsApp (historial, origen, retiro, E.164) | ✅ Hecho (pendiente de PR, revisión del PO y revisión legal del texto) |
 | INC-08 | P0 | Promociones: CRUD y ciclo de vida | Aprobado |
 | INC-09 | P0 | Segmentos con conteo de contactables | Aprobado |
-| INC-10 | P0 | Redacción del mensaje, variables y vista previa | En revisión PO |
-| INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | Pendiente |
+| INC-10 | P0 | Redacción del mensaje, variables y vista previa | Aprobado |
+| INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | En revisión PO |
 | INC-12+ | P1/P2 | Vista semanal, recordatorios, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
 
 ## Decisiones tomadas

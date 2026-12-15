@@ -1,13 +1,13 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Alert, PageHeader } from "@/components/ui/misc";
 import { t } from "@/i18n";
-import type { StaffActor } from "@/server/auth/rbac";
+import { can, type StaffActor } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getCampaignComposer, previewCampaign } from "@/server/modules/messaging/campaigns";
-import { createCampaignAction, deleteCampaignAction, previewCampaignAction, updateCampaignAction } from "../../actions";
+import { createCampaignAction, deleteCampaignAction, prepareCampaignAction, previewCampaignAction, updateCampaignAction } from "../../actions";
 import { formatDay } from "../../promotion-ui";
 import { segmentHint, suggestedSegment, type SegmentKindKey } from "../../segmentos/segment-labels";
 import { CampaignComposer } from "./composer";
@@ -39,6 +39,9 @@ export async function ComposerPage({
   const data = await getCampaignComposer(actor, businessId, promotionId, campaignId).catch(notFoundOn);
   const { promotion, campaign, context } = data;
   const back = `/panel/${slug}/promociones/${promotion.id}`;
+  // INC-10 N-5: una campaña preparada o cerrada ya no se edita: se ve en su detalle.
+  if (campaign && campaign.status !== "DRAFT") redirect(`${back}/campanas/${campaign.id}/envio`);
+  const canSend = can(actor, "campaign:send", businessId);
 
   const segment = (campaign?.segment.segment ?? suggestedSegment(promotion.template)) as SegmentKindKey;
   const params = campaign?.segment ?? { segment };
@@ -108,8 +111,19 @@ export async function ComposerPage({
         initialAudience={{ reach: preview.audience, sampleFirstName: preview.sample?.firstName ?? null }}
         context={context}
         successMessage={campaign ? s.saved : s.created}
-        redirectTo={campaign ? undefined : back}
+        createdBase={campaign ? undefined : `${back}/campanas`}
         validateOnLoad={!!campaign?.problem}
+        prepare={
+          canSend
+            ? campaign
+              ? {
+                  action: prepareCampaignAction.bind(null, slug, promotion.id, campaign.id),
+                  detailHref: `${back}/campanas/${campaign.id}/envio`,
+                  blockedReason: campaign.problem,
+                }
+              : { action: null, detailHref: null, blockedReason: null }
+            : null
+        }
       />
       {campaign ? (
         <div className="border-t pt-6">

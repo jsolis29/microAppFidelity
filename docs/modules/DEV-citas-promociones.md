@@ -17,8 +17,9 @@
 | **INC-06 Dashboard de citas** | ✅ Implementado el 2026-12-14, pendiente de PR y revisión del PO | Sin migración. `barbershop/stats.ts` (puro), `barbershop/stats-service.ts` (`getAppointmentStats`, `getAgendaTodaySummary`); UI "Hoy en la agenda" en `/panel/[slug]` y `/panel/[slug]/agenda/indicadores`. Ver "Notas de INC-06". |
 | **INC-08 Promociones: CRUD y ciclo de vida** | ✅ Implementado el 2026-12-14, aprobado por el PO | Migración `20261221000000_promotions`; `promotions/domain.ts` (puro), `promotions/schemas.ts`, `promotions/service.ts`; UI `/panel/[slug]/promociones`, `/promociones/nueva`, `/promociones/[promotionId]`. Ver "Notas de INC-08". |
 | **INC-09 Segmentos y contactables + "no contactar"** | ✅ Implementado el 2026-12-14, aprobado por el PO | Migración `20261222000000_contact_exclusions`; `messaging/segments-domain.ts` (puro), `messaging/segments.ts`, `messaging/exclusions.ts`; UI `/panel/[slug]/promociones/segmentos`, `/promociones/no-contactar` y "No contactar" en la ficha del cliente. Ver "Notas de INC-09". |
-| **INC-10 Compositor, variables y vista previa** | ✅ Implementado el 2026-12-15, en revisión del PO | Migración `20261223000000_campaigns`; `messaging/composer-domain.ts` (puro), `messaging/campaigns.ts`; UI "Campañas por WhatsApp" en `/promociones/[promotionId]`, `/[promotionId]/campanas/nueva` y `/[promotionId]/campanas/[campaignId]`. Ver "Notas de INC-10". |
-| INC-11 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-10 Compositor, variables y vista previa** | ✅ Aprobado por el PO | Migración `20261223000000_campaigns`; `messaging/composer-domain.ts` (puro), `messaging/campaigns.ts`; UI "Campañas por WhatsApp" en `/promociones/[promotionId]`, `/[promotionId]/campanas/nueva` y `/[promotionId]/campanas/[campaignId]`. Ver "Notas de INC-10". |
+| **INC-11 Envío manual asistido (wa.me), frecuencia y deduplicación** | ✅ Implementado el 2026-12-15, en revisión del PO | Migración `20261224000000_campaign_recipients`; `messaging/send-domain.ts` (puro), `messaging/campaign-send.ts`; "Preparar envío" en el compositor y detalle `/[promotionId]/campanas/[campaignId]/envio`. Ver "Notas de INC-11". |
+| INC-12 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -958,3 +959,89 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
 - **N-4**: `counterHint` dice "40 caracteres… Los emojis cuentan como 2."; `prepareSoon` es "Aún no disponible: pronto
   podrás…"; con 0 contactables se ven la sugerencia y `prepareSoon`.
 - **Pendiente para INC-11**: N-2 (orden de validación al preparar) y N-5 (campaña no DRAFT abierta por URL).
+
+### Notas de INC-11 (envío manual asistido por wa.me; PRO-08, PRO-09, PRO-10, PRO-14, PRO-RN-03, 05, 14 a 19, 25 a 29)
+
+- **Modelo** (migración `20261224000000_campaign_recipients`, tabla `campaign_recipients`): `campaign_id` y `profile_id` con
+  FKs compuestas `(…, business_id)`, `phone_e164` y `rendered_message` (snapshot, PRO-RN-06), `status` PENDING | OPENED |
+  MARKED_SENT | SKIPPED | EXCLUDED, `opened_at`, `marked_sent_at`, `marked_by_id`, `skipped_at`, `skipped_by_id` (para
+  deshacer), `excluded_at`, `excluded_reason` (enum: NO_CONSENT, INVALID_PHONE, EXCLUDED, FREQUENCY_LIMIT, ANONYMIZED) y
+  `redacted_at`. Únicos `(campaign_id, profile_id)` y `(campaign_id, phone_e164)`. CHECKs (con `COALESCE(…, false)`):
+  coherencia de cada estado (MARKED_SENT exige `opened_at`, `marked_sent_at ≥ opened_at` y `marked_by_id`; EXCLUDED exige
+  motivo y fecha), E.164 y mensaje de 1 a 600 salvo redactado (entonces ambos NULL). **Trigger** `campaign_recipients_snapshot_guard`:
+  la fila nace PENDING y sin redactar; campaña, perfil, número y mensaje no cambian, salvo la redacción de un perfil ya
+  anonimizado (reconocida por su forma, como `consent_records` en INC-07); DELETE solo en la cascada al purgar el negocio.
+  RLS `FORCE`. Permiso nuevo `campaign:send` (OWNER, MANAGER).
+- **Preparar** (`campaign-send.ts`, `prepareCampaign`): `assertPermission` primero (sin E/S), luego el orden de N-2:
+  promoción `FOR UPDATE` + `canPrepareCampaign`, campaña `FOR UPDATE` (DRAFT), `revalidateCampaignDraftTx` (VALIDATION en
+  `messageTemplate`), segmento y contactables con `segmentReachTx` en la misma transacción (precedencia y desglose de INC-09),
+  tope de **100** (los perfiles más recientes primero, el orden de la deduplicación), mensaje renderizado por destinatario con
+  su `firstName`, filas PENDING y campaña PREPARED con `prepared_at`/`prepared_by_id`. 0 contactables → PRECONDITION con la
+  sugerencia del PO. **Idempotente**: si ya está PREPARED devuelve `alreadyPrepared` sin crear ni auditar (dos "Preparar" a la
+  vez se ordenan en el bloqueo). Auditoría `campaign.prepared` solo con conteos (segmento, contactables, preparados, fuera por
+  el tope, desglose). Los que quedan fuera por el tope se informan en la confirmación y en el aviso final ("prepáralos en otra
+  campaña"); no se guardan.
+- **Límite de frecuencia real** (`campaignSendHistory`): cuenta los destinatarios **MARKED_SENT** de los últimos 30 días cuyo
+  número es el del cliente **o** cuyo perfil es alguno de los perfiles del segmento con ese número (unión sin duplicar;
+  INC-09 fallo 3). Una marca deshecha deja de contar. La interfaz `MarketingSendHistory` recibe ahora `profilesByPhone`
+  (opcional). Conteo en vivo, vista previa y preparar usan la misma fuente.
+- **Hora de la base**: todas las marcas (`opened_at`, `marked_sent_at`, `skipped_at`) y todas las comparaciones (estado
+  efectivo de la promoción al operar, ventana de frecuencia, ventana para deshacer) usan `clock_timestamp()` leído **después**
+  de los bloqueos. `previewSegment`, `sampleContactable` y `previewCampaign` usan la hora de la base si no reciben `now` (una
+  prueba fallaba de forma intermitente por el redondeo a milisegundos al mezclar relojes).
+- **Acciones por destinatario** (individuales; no hay "marcar todos"): bloqueo promoción `FOR SHARE` → campaña `FOR SHARE` →
+  destinatario `FOR UPDATE` (pausar toma `FOR UPDATE` y espera; el orden evita interbloqueos con preparar).
+  - **Abrir**: PENDING u OPENED; promoción vigente (si no, "La promoción está pausada" o el mensaje de finalizada); revalida con
+    `exclusionReasonOf` (consentimiento, teléfono, lista y frecuencia) más "el número preparado sigue siendo el del perfil". Si
+    falla, queda EXCLUDED con el motivo, se audita y se devuelve `{ opened: false }` **sin lanzar error** (un error desharía la
+    exclusión). Si pasa, OPENED (la hora solo la primera vez; se audita solo la primera) y se devuelve el enlace wa.me.
+  - **Lo envié**: solo desde OPENED (CA-PRO-06) y con la promoción vigente; repetir no cambia nada ni audita (dos a la vez →
+    una marca y una auditoría).
+  - **Saltar**: desde PENDING u OPENED. **Deshacer**: MARKED_SENT → OPENED, SKIPPED → OPENED o PENDING, durante [marca, marca +
+    10 min). Saltar y deshacer se permiten con la promoción pausada (no contactan a nadie; corrigen errores).
+  - **Cerrar** (opcional): PREPARED → CLOSED; después no se abre ni se marca. Auditoría `campaign.closed` con las métricas.
+  - Auditoría `campaign_recipient.opened|excluded|marked_sent|skipped|undone` con `campaignId`, `profileId` y los estados;
+    nunca el número ni el texto.
+- **Métricas** (`campaignMetrics`, PRO-RN-19 en "tú"): "Preparados", "Abiertos en WhatsApp" (filas con `opened_at`, aunque
+  después se saltaran o excluyeran), "Marcados como enviados (confirmado por ti)" y "Saltados / excluidos", más la barra
+  "N de M marcados como enviados" y la nota "No sabemos si el mensaje se entregó o se leyó". Con `promotion:read` se ven las
+  métricas; la lista de destinatarios (primer nombre y número enmascarado `+506 •••• 1234`) solo con `campaign:send`.
+- **Anonimización** (PRO-RN-27): después de marcar el perfil, `redactCampaignRecipientsForAnonymizationTx` pasa sus PENDING y
+  OPENED a EXCLUDED (ANONYMIZED) y borra número y mensaje de **todas** sus filas (las marcas y fechas se conservan para las
+  métricas). La auditoría `customer.anonymized` lleva `campaignRecipientsExcluded`. La exportación incluye `campaignMessages`
+  (promoción, estado, número, mensaje y fechas).
+- **UI**: en el compositor, "Preparar envío (N)" (con `campaign:send`) prepara el borrador **guardado**: deshabilitado con
+  cambios sin guardar, en un borrador nuevo (al crear se va a la edición) o con 0 contactables, cada caso con su motivo;
+  confirmación con "Segmento · Contactables", la advertencia "Se enviará desde tu WhatsApp, uno por uno" y el aviso del tope.
+  Una campaña no DRAFT abierta en el compositor redirige a `/campanas/[id]/envio` (INC-10 N-5). Detalle: aviso si la
+  promoción está pausada o finalizada o la campaña cerrada, métricas, progreso, recordatorio "Si alguien responde BAJA,
+  regístralo aquí" (lista no contactar y ficha del cliente desde su nombre) y tarjetas con "Abrir WhatsApp", "Lo envié",
+  "Saltar", "Abrir de nuevo" y "Deshacer". "Abrir WhatsApp" abre la pestaña **dentro del toque** (`window.open` en blanco) y
+  la dirige al enlace cuando el servidor responde; si el navegador la bloquea, aparece el enlace como botón de respaldo; si el
+  cliente quedó excluido, se cierra la pestaña y se avisa. Entre las 20:00 y las 8:00 del negocio, un diálogo que se puede
+  ignorar ("Abrir de todos modos", y "No volver a avisarme en esta sesión"). Tras marcar o saltar, el foco pasa al siguiente.
+- **UI/UX aplicado** (skill ui-ux-pro-max): botones de 48 px (`size="lg"`) a todo el ancho en el celular y separados 8 px,
+  `touch-action: manipulation`, estado "Abriendo…"/"Preparando…" con spinner `motion-reduce`, estado con texto + color
+  (nunca solo color), barra de progreso con `role="progressbar"` y `aria-valuetext`, región `aria-live` en el progreso,
+  diálogos con salida ("Esperar", "Cancelar") y velo al 40 %, íconos Lucide con `aria-hidden`, toasts de confirmación,
+  deshacer visible durante la ventana, sin colores, fuentes ni dependencias nuevas.
+- **Decisiones abiertas para el PO**: (1) tras anonimizar, el número se borra de los destinatarios: un perfil nuevo con ese
+  número ya no hereda el cupo de frecuencia (solo la lista "no contactar" sobrevive); (2) "Abiertos en WhatsApp" cuenta
+  también a quienes después se saltaron o excluyeron; (3) los que quedan fuera por el tope no se guardan (solo el aviso y
+  la auditoría); (4) saltar y deshacer se permiten con la promoción en pausa.
+
+#### Revisión INC-11 aplicada (aprobado con cambios)
+
+- **Fallos del PO**: las 4 decisiones abiertas se aprueban tal como están.
+- **B-1**: "Lo envié" ya no exige la promoción vigente (solo campaña PREPARED y estado OPENED); en la UI usa `canCorrect`.
+  Pausar o finalizar solo bloquea **abrir**. Avisos `banner.PAUSED/ENDED`: "Puedes confirmar o saltar los chats que ya
+  abriste". Prueba: en pausa y finalizada, marcar un OPENED funciona y abrir sigue en PRECONDITION.
+- **B-2**: `campaignSendHistory` cuenta MARKED_SENT **y OPENED**, con fecha `COALESCE(marked_sent_at, opened_at)`; una marca
+  deshecha vuelve a OPENED y sigue contando; SKIPPED y EXCLUDED no cuentan. `recheckTx` pasa `excludeRecipientId` para que
+  la fila propia no lo excluya ("Abrir de nuevo"). Pruebas: OPENED cuenta al preparar, OPENED en A bloquea abrir en B, la
+  fila propia no bloquea, 7 días entre abiertos (6 días fuera, 8 días dentro), deshacer sigue contando y saltar no.
+  `segments.frequencyNote` lo dice.
+- **B-3**: copy de `prepareConfirmCap` y `preparedLeftOut`: "cuando termines esta campaña, prepara otra con el mismo segmento".
+- **N-1**: insignia "Marcado como enviado". **N-4**: la lista se ordena como en la preparación (perfil más reciente primero,
+  luego id del perfil), sin reordenar por estado (una fila no salta al marcarla). **N-5**: al cerrar con OPENED, el diálogo
+  avisa "Tienes {n} chats abiertos sin confirmar…" (`metrics.openedUnconfirmed`).

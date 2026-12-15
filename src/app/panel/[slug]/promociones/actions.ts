@@ -5,6 +5,14 @@ import { redirect } from "next/navigation";
 import type { ActionResult } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { createCampaignDraft, deleteCampaignDraft, previewCampaign, updateCampaignDraft } from "@/server/modules/messaging/campaigns";
+import {
+  closeCampaign,
+  markRecipientSent,
+  openRecipient,
+  prepareCampaign,
+  skipRecipient,
+  undoRecipient,
+} from "@/server/modules/messaging/campaign-send";
 import { addContactExclusion, removeContactExclusion } from "@/server/modules/messaging/exclusions";
 import { PROMOTION_CLEARABLE_FIELDS } from "@/server/modules/promotions/schemas";
 import { changePromotionStatus, createPromotion, duplicatePromotion, updatePromotion } from "@/server/modules/promotions/service";
@@ -100,5 +108,53 @@ export async function deleteCampaignAction(slug: string, campaignId: string) {
     const { actor, businessId, ctx } = await scope(slug);
     const { promotionId } = await deleteCampaignDraft(actor, businessId, campaignId, ctx);
     redirect(`/panel/${slug}/promociones/${promotionId}`);
+  });
+}
+
+// ── Envío manual asistido (INC-11) ──
+
+/** Prepara el envío (congela destinatarios) y lleva al detalle de la campaña. */
+export async function prepareCampaignAction(slug: string, promotionId: string, campaignId: string) {
+  return runAction("prepare_campaign", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await prepareCampaign(actor, businessId, campaignId, ctx);
+    revalidatePath(`/panel/${slug}/promociones/${promotionId}`);
+    return r;
+  });
+}
+
+/** "Abrir WhatsApp": devuelve el enlace (el navegador lo abre) o el motivo de exclusión. */
+export async function openRecipientAction(slug: string, recipientId: string) {
+  return runAction("open_recipient", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return openRecipient(actor, businessId, recipientId, ctx);
+  });
+}
+
+export async function markRecipientSentAction(slug: string, recipientId: string) {
+  return runAction("mark_recipient_sent", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return markRecipientSent(actor, businessId, recipientId, ctx);
+  });
+}
+
+export async function skipRecipientAction(slug: string, recipientId: string) {
+  return runAction("skip_recipient", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return skipRecipient(actor, businessId, recipientId, ctx);
+  });
+}
+
+export async function undoRecipientAction(slug: string, recipientId: string) {
+  return runAction("undo_recipient", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    return undoRecipient(actor, businessId, recipientId, ctx);
+  });
+}
+
+export async function closeCampaignAction(slug: string, campaignId: string) {
+  return runAction("close_campaign", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await closeCampaign(actor, businessId, campaignId, ctx);
   });
 }

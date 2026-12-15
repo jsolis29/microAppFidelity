@@ -73,6 +73,13 @@ export const ACTION_LABELS: Record<string, string> = {
   "campaign.created": "Borrador de campaña creado",
   "campaign.updated": "Borrador de campaña editado",
   "campaign.deleted": "Borrador de campaña eliminado",
+  "campaign.prepared": "Envío de campaña preparado",
+  "campaign.closed": "Campaña cerrada",
+  "campaign_recipient.opened": "WhatsApp abierto con un cliente",
+  "campaign_recipient.excluded": "Cliente excluido del envío",
+  "campaign_recipient.marked_sent": "Marcado como enviado",
+  "campaign_recipient.skipped": "Cliente saltado en el envío",
+  "campaign_recipient.undone": "Marca de envío deshecha",
   "wallet.apple_pass_issued": "Pase de Apple Wallet emitido",
   "wallet.google_pass_issued": "Pase de Google Wallet emitido",
 };

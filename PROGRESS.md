@@ -91,8 +91,9 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-06 Dashboard de citas (indicadores) | ✅ Implementado (rama `feature/barberia-dashboard`, sin commit, pendiente de PR y revisión del PO) |
 | INC-07 Consentimiento WhatsApp (E.164, libro de consentimiento, alta, portal, baja, anonimización) | ✅ Implementado (rama `feature/consentimiento-whatsapp`, sin commit, pendiente de PR, revisión del PO y **revisión legal**) |
 | INC-09 Segmentos con conteo de contactables + lista "no contactar" | ✅ Aprobado por el PO |
-| INC-10 Compositor de mensajes, variables y vista previa (borradores de campaña) | ✅ Implementado (rama `feature/compositor-mensajes`, sin commit, en revisión del PO) |
-| INC-08 (promociones) e INC-11 en adelante (envío asistido) | INC-08 aprobado; el resto pendiente |
+| INC-10 Compositor de mensajes, variables y vista previa (borradores de campaña) | ✅ Aprobado por el PO |
+| INC-11 Envío manual asistido (wa.me): preparar, abrir, "Lo envié", saltar, deshacer, límite de frecuencia real y deduplicación | ✅ Implementado (rama `feature/envio-whatsapp`, sin commit, en revisión del PO) |
+| INC-08 (promociones) | ✅ Aprobado; INC-12 en adelante pendiente |
 
 > **Pendiente: revisión legal del texto de consentimiento (Ley 8968).** El texto de la casilla de WhatsApp
 > (`es.consent.whatsappText`, versión `wa-2026-12-v2`) y el texto "novedades" no tienen revisión legal. Si cambia una palabra,

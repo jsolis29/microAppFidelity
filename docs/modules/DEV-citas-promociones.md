@@ -15,7 +15,8 @@
 | **INC-04 Estados, asistencias y visitas** | ✅ Implementado el 2026-12-17, pendiente de PR y revisión del PO | Migración `20261217000000_barbershop_attendance` (columnas de asistencia, `appointment_events` de solo inserción, vista `customer_visits`); `barbershop/visits.ts`, `barbershop/attendance-hooks.ts`; UI `/agenda` (Completar, No asistió), `/agenda/sin-cita`, historial en `/agenda/[appointmentId]`, visitas en la ficha del cliente. |
 | **INC-05 Sello al completar la cita** | ✅ Implementado el 2026-12-18, pendiente de PR y revisión del PO | Migración `20261218000000_appointment_stamps`; `loyalty/service.ts` (`addStampTx`), `barbershop/appointment-stamps.ts` (puro), `barbershop/appointment-stamp-service.ts`; UI "Dar sello" en `/agenda` y `/agenda/[appointmentId]`, "Sello por cita" en `/barberia`. Ver "Diferencias de INC-05". |
 | **INC-06 Dashboard de citas** | ✅ Implementado el 2026-12-14, pendiente de PR y revisión del PO | Sin migración. `barbershop/stats.ts` (puro), `barbershop/stats-service.ts` (`getAppointmentStats`, `getAgendaTodaySummary`); UI "Hoy en la agenda" en `/panel/[slug]` y `/panel/[slug]/agenda/indicadores`. Ver "Notas de INC-06". |
-| INC-07 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-08 Promociones: CRUD y ciclo de vida** | ✅ Implementado el 2026-12-14, en revisión del PO | Migración `20261221000000_promotions`; `promotions/domain.ts` (puro), `promotions/schemas.ts`, `promotions/service.ts`; UI `/panel/[slug]/promociones`, `/promociones/nueva`, `/promociones/[promotionId]`. Ver "Notas de INC-08". |
+| INC-09 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -767,3 +768,61 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   llegadas sin cita. E2E de barbería en `tests/e2e/barbershop.spec.ts`.
 - **Límites**: las llegadas sin cita pueden caer fuera de turno, así que la ocupación puede pasar de 100 %. Los barberos listados son
   los activos más los que tuvieron citas en el rango. Sin serie de no asistencia a 30 días ni KPIs de campañas (INC-12).
+
+### Notas de INC-07 (consentimiento WhatsApp; cubre los incrementos técnicos 7 y 8)
+
+- **Migración** `20261220000000_whatsapp_consent`: `phone_e164` en `customer_business_profiles` y `consent_records`. Diferencias con
+  §2.3: sin `ConsentChannel.EMAIL`; orígenes `SIGNUP_FORM | CUSTOMER_PORTAL | STAFF | MIGRATION | ANONYMIZATION | PHONE_CHANGED`
+  (el retiro por cambio de teléfono de PRO-RN-24 es una fila más, no un `revokeSource`); columnas `phone_e164` (número consentido),
+  `text_version`, `note`, `actor_type`/`actor_id`, `ip` y `seq` (BIGSERIAL para desempatar filas de la misma transacción).
+  El trigger rechaza UPDATE **y** DELETE (salvo la cascada al purgar el negocio, como `appointment_events`). No hay tablas
+  `MarketingConsent` ni `ContactExclusion`: el estado vigente se calcula del libro (`currentConsent`).
+- **Permisos**: `consent:read` (OWNER, MANAGER, super admin) y `consent:withdraw` (OWNER, MANAGER, EMPLOYEE) en lugar de
+  `consent:manage`: el personal nunca registra altas (D5); un CHECK lo impide también en la BD.
+- **Backfills** en SQL dentro de la migración (idempotentes): teléfono E.164 con la misma regla que `normalizePhone` (probado contra
+  ella) y GENERAL GRANTED `MIGRATION` (`text_version = legacy-novedades`, `created_at` = alta del perfil) para `marketing_opt_in`.
+- **Alta**: solo con sesión de confianza se registran consentimientos; una casilla sin marcar no retira nada; marcar de nuevo tras
+  una baja crea un alta nueva (PRO-RN-23). `marketingOptIn` queda como proyección del canal GENERAL.
+- **Contactable** (`isWhatsAppContactable`): WHATSAPP vigente, `phone_e164` presente e igual al número consentido, sin anonimizar.
+  Falta (INC-09/INC-11): exclusión "no contactar", límites de frecuencia, deduplicación por número, revalidación al abrir.
+  `appointments.guest_phone` nunca entra en este cálculo (N-8).
+- **Redacción al anonimizar** (revisión PO B-1, migración `20261220000100_consent_redaction`): única excepción del trigger a
+  "solo inserción": poner en NULL `phone_e164`, `ip` y `note` (con `redacted_at`) de filas de un perfil anonimizado, sin tocar
+  ninguna otra columna. Se reconoce por la forma del cambio, no por una variable de sesión.
+- **Revisión legal pendiente** del texto (Ley 8968), versión `wa-2026-12-v2` en `src/i18n/es.ts`.
+
+### Notas de INC-08 (promociones: CRUD y ciclo de vida; PRO-01, PRO-02, PRO-03)
+
+- **Modelo** (sigue el PO §2.1, no el `Promotion` de §2.3 de este documento): `benefit_type` PERCENT | FIXED_AMOUNT | CUSTOM,
+  `benefit_value` entero (PERCENT 1-100; FIXED_AMOUNT en **centavos** de la moneda del negocio, igual que
+  `catalog_services.price_cents`, con el mismo parser `parsePriceToCents`), `benefit_text` solo en CUSTOM (máx. 120),
+  `template` PERCENT | FIXED | FREQUENCY | INACTIVE | CUSTOM (sin cumpleaños, P2), `created_by_id` sin FK (como en
+  `appointments`). Sin `FREE_SERVICE`, `service_id` ni `ARCHIVED`. `@@unique([id, business_id])` listo para la FK compuesta de
+  `campaigns` (INC-11).
+- **CHECKs** (PRO-RN-04): `promotions_benefit_chk` (forma exacta del beneficio por tipo, con `COALESCE(..., false)` para que un
+  NULL no pase), `promotions_dates_chk` (`starts_at < ends_at`), `promotions_text_chk` (nombre 1-80, descripción ≤ 500,
+  condiciones ≤ 1000). RLS `FORCE` con la política `tenant_isolation` de siempre.
+- **Fechas**: el formulario usa días de calendario en la zona del negocio. `starts_at` = 00:00 local del primer día; `ends_at` =
+  00:00 local del día **siguiente** al último (exclusivo). Crear o editar un borrador con el fin ya vencido da error de campo.
+- **Estado efectivo** (`effectiveStatus`, calculado al leer, sin cron; PRO-RN-02): ENDED guardado → ENDED; ACTIVE o PAUSED con
+  `ends_at <= now` → ENDED; **ACTIVE con `starts_at` futuro → SCHEDULED ("Programada")**: está publicada pero no vigente, así
+  que `canPrepareCampaign` (solo efectiva ACTIVE, PRO-RN-03) la rechaza hasta que empiece; **DRAFT sigue DRAFT aunque sus
+  fechas hayan pasado** (nunca se publicó y se puede corregir), pero activarlo con el fin vencido da `END_IN_PAST`.
+- **Transiciones**: la matriz del PO. Se validan contra el estado efectivo: una promoción vencida por fecha no se pausa,
+  reanuda ni finaliza (`ALREADY_ENDED`, CA-PRO-02). Repetir el estado actual no hace nada (doble clic). Fila bloqueada con
+  `FOR UPDATE`.
+- **Edición**: DRAFT todo (`promotionDraftSchema`); ACTIVE/PAUSED/programada solo descripción, condiciones y fin
+  (`promotionLiveSchema`; lo demás se ignora). El fin solo se extiende: quitarlo cuenta como extensión; poner fecha a una
+  promoción sin fin la acortaría y se rechaza (para cortarla está "Finalizar"). Finalizada (también por fecha): nada.
+- **Duplicar** se permite desde cualquier estado (el caso principal es ENDED): borrador nuevo "(copia)" que empieza hoy (o en su
+  inicio original si es futuro) y conserva la duración.
+- **Permisos** (PO §0.1): `promotion:read` (OWNER, MANAGER, super admin) y `promotion:manage` (OWNER, MANAGER). El EMPLOYEE no
+  ve la sección (FORBIDDEN en el servicio; la entrada de menú se oculta). El DEV §3 daba `manage` al super admin; manda el PO
+  (solo lectura).
+- **Auditoría** (PRO-RN-28): `promotion.created|updated|activated|paused|resumed|ended|duplicated` (metadatos sin texto libre).
+- **Etiqueta del beneficio** `benefitLabel` ("15 % de descuento", `formatMoney` + " de descuento", o el texto): la reutilizará
+  la variable `{beneficio}` de INC-10.
+- **UI**: lista con insignias de estado efectivo, alta en dos pasos (tarjetas de tipo → formulario con el beneficio
+  preconfigurado), detalle con acciones de ciclo de vida (con confirmación), edición según estado y "Duplicar como borrador".
+  Entrada "Promociones" en el menú (en el celular queda en "Más").
+- **Abierto para el PO**: ¿una promoción "Programada" debería admitir campañas de anuncio antes de empezar? Hoy no.

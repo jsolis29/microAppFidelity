@@ -9,9 +9,11 @@ import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getCustomerDetail } from "@/server/modules/cards/service";
 import { getCustomerVisits } from "@/server/modules/barbershop/visits";
+import { getConsentOverview } from "@/server/modules/messaging/consent";
 import { requireBusiness } from "@/server/web/session";
 import { anonymizeCustomerAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
+import { WithdrawConsent } from "./withdraw-consent";
 import { Email } from "@/components/ui/email";
 
 export const metadata = { title: "Cliente" };
@@ -27,6 +29,10 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
   const visits = await getCustomerVisits(b.actor, b.businessId, p.id);
   const canAdjust = can(b.actor, "stamp:adjust", b.businessId);
   const canPrivacy = can(b.actor, "customer:privacy", b.businessId);
+  const canWithdrawConsent = can(b.actor, "consent:withdraw", b.businessId) && !p.anonymizedAt;
+  // Estado e historial de consentimiento (PRO-15): solo OWNER y MANAGER.
+  const consent = can(b.actor, "consent:read", b.businessId) ? await getConsentOverview(b.actor, b.businessId, p.id) : null;
+  const cs = t.consent.staff;
 
   return (
     <div className="grid gap-6">
@@ -65,7 +71,74 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
           ) : null}
         </Card>
       ) : null}
-            {p.cards.map((c) => (
+      {consent || canWithdrawConsent ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{cs.title}</CardTitle>
+            <CardDescription>{cs.description}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4">
+            {consent ? (
+              <>
+                <div className="grid gap-1 text-sm sm:grid-cols-2">
+                  <p>
+                    {t.enums.consentChannel.WHATSAPP}:{" "}
+                    <span className="font-semibold">
+                      {consent.contactability.ok ? cs.contactable : cs.notContactable[consent.contactability.reason]}
+                    </span>
+                    {consent.whatsapp.since ? <span className="text-muted-foreground"> · {formatDateTime(consent.whatsapp.since)}</span> : null}
+                  </p>
+                  <p>
+                    {t.enums.consentChannel.GENERAL}:{" "}
+                    <span className="font-semibold">
+                      {consent.general.status === "GRANTED" ? t.enums.consentAction.GRANTED : consent.general.status === "WITHDRAWN" ? t.enums.consentAction.WITHDRAWN : "—"}
+                    </span>
+                  </p>
+                  <p>
+                    {cs.phoneE164}: <span className="font-mono">{consent.phoneE164 ?? "—"}</span>
+                  </p>
+                </div>
+                <div>
+                  <h3 className="mb-2 text-sm font-medium">{cs.history}</h3>
+                  <Table>
+                    <THead>
+                      <tr>
+                        <TH>{cs.columns.date}</TH>
+                        <TH>{cs.columns.channel}</TH>
+                        <TH>{cs.columns.action}</TH>
+                        <TH className="hidden sm:table-cell">{cs.columns.source}</TH>
+                        <TH className="hidden md:table-cell">{cs.columns.phone}</TH>
+                        <TH className="hidden md:table-cell">{cs.columns.actor}</TH>
+                        <TH className="hidden lg:table-cell">{cs.columns.note}</TH>
+                      </tr>
+                    </THead>
+                    <TBody>
+                      {consent.history.map((r) => (
+                        <TR key={r.id}>
+                          <TD className="whitespace-nowrap">{formatDateTime(r.createdAt)}</TD>
+                          <TD>{t.enums.consentChannel[r.channel]}</TD>
+                          <TD>{t.enums.consentAction[r.action]}</TD>
+                          <TD className="hidden sm:table-cell">{t.enums.consentSource[r.source]}</TD>
+                          <TD className="hidden md:table-cell font-mono">{r.phoneE164 ?? "—"}</TD>
+                          <TD className="hidden md:table-cell">
+                            {r.actorType === "USER" ? (r.actorName ?? "—") : r.actorType === "CUSTOMER" ? cs.actorCustomer : cs.actorSystem}
+                          </TD>
+                          <TD className="hidden lg:table-cell text-muted-foreground">{r.note ?? "—"}</TD>
+                        </TR>
+                      ))}
+                      {consent.history.length === 0 ? (
+                        <TR><TD colSpan={7} className="text-muted-foreground">{cs.noHistory}</TD></TR>
+                      ) : null}
+                    </TBody>
+                  </Table>
+                </div>
+              </>
+            ) : null}
+            {canWithdrawConsent ? <WithdrawConsent slug={slug} profileId={p.id} /> : null}
+          </CardContent>
+        </Card>
+      ) : null}
+      {p.cards.map((c) => (
         <Card key={c.id}>
           <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
             <div>

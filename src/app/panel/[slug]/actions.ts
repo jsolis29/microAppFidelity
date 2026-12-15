@@ -1,11 +1,13 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/server/lib/errors";
 import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/server/modules/businesses/service";
 import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointment-stamp-service";
 import { anonymizeCustomer } from "@/server/modules/cards/service";
+import { staffWithdrawConsent } from "@/server/modules/messaging/consent";
 import { addStamp, adjustStamps, lookupCard, redeemReward } from "@/server/modules/loyalty/service";
 import { archiveProgram, createProgram, updateProgram, uploadProgramImage } from "@/server/modules/programs/service";
 import { changeMemberRole, inviteStaff, revokeInvitation, revokeMember } from "@/server/modules/staff/service";
@@ -169,6 +171,16 @@ export async function revokeInvitationAction(slug: string, invitationId: string)
 }
 
 // ── Clientes / privacidad ──
+
+/** "Registrar baja" de WhatsApp a pedido del cliente (PRO-13). El personal no registra altas (D5). */
+export async function withdrawConsentAction(slug: string, profileId: string, _: ActionResult<{ changed: boolean }> | null, form: FormData) {
+  return runAction("staff_withdraw_consent", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await staffWithdrawConsent(actor, businessId, profileId, formToObject(form), ctx);
+    revalidatePath(`/panel/${slug}/clientes/${profileId}`);
+    return r;
+  });
+}
 
 export async function anonymizeCustomerAction(slug: string, profileId: string) {
   return runAction("anonymize_customer", async () => {

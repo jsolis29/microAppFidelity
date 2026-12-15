@@ -89,7 +89,12 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-04 Estados, asistencias y visitas | ✅ Implementado (rama `feature/barberia-asistencias`, pendiente de PR y revisión del PO) |
 | INC-05 Sello al completar la cita + visitas por día | ✅ Implementado (rama `feature/barberia-sello-citas`, sin commit, pendiente de PR y revisión del PO) |
 | INC-06 Dashboard de citas (indicadores) | ✅ Implementado (rama `feature/barberia-dashboard`, sin commit, pendiente de PR y revisión del PO) |
-| INC-07 en adelante (consentimiento, promociones, campañas) | Pendiente |
+| INC-07 Consentimiento WhatsApp (E.164, libro de consentimiento, alta, portal, baja, anonimización) | ✅ Implementado (rama `feature/consentimiento-whatsapp`, sin commit, pendiente de PR, revisión del PO y **revisión legal**) |
+| INC-08 en adelante (promociones, segmentos, campañas) | Pendiente |
+
+> **Pendiente: revisión legal del texto de consentimiento (Ley 8968).** El texto de la casilla de WhatsApp
+> (`es.consent.whatsappText`, versión `wa-2026-12-v2`) y el texto "novedades" no tienen revisión legal. Si cambia una palabra,
+> subir la versión. No lanzar campañas (módulo 2) sin esa revisión.
 
 **INC-01** (migración aditiva `20261214000000_barbershop_catalog`):
 - Activación: `business_settings.appointments_enabled` (anulable). `null` = activo solo si la categoría es Barbería;
@@ -196,11 +201,42 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
   E2E `tests/e2e/barbershop.spec.ts`. El E2E necesita un servidor sin `SMTP_URL` (el buzón `.data/dev-mail` solo se llena así).
 - Sin verificar a mano en el navegador.
 
+**INC-07** (migración aditiva `20261220000000_whatsapp_consent`):
+- `customer_business_profiles.phone_e164` (CHECK E.164, índice `(business_id, phone_e164)`); `phone` se conserva tal cual.
+  `messaging/phone.ts` `normalizePhone(raw, país del negocio)`: CR 8 dígitos (5/6/7/8 móvil, 2/4 fijo = "WhatsApp poco probable"),
+  tolera espacios, guiones, puntos, paréntesis, `+506`, `00506` y `506`; otros países solo E.164. Backfill en SQL dentro de la
+  migración (idempotente, misma regla; una prueba lo compara con `normalizePhone`).
+- `consent_records`: libro de solo inserción (canal GENERAL|WHATSAPP, GRANTED|WITHDRAWN, origen SIGNUP_FORM|CUSTOMER_PORTAL|STAFF|
+  MIGRATION|ANONYMIZATION|PHONE_CHANGED, número consentido, versión del texto, nota, actor, IP, `seq` para desempatar). FK compuesta
+  al perfil, RLS FORZADO, trigger que rechaza UPDATE/DELETE salvo la cascada al purgar el negocio, CHECKs (el personal solo registra
+  bajas, un alta WhatsApp exige número y versión). Backfill: `marketing_opt_in = true` → GENERAL GRANTED (MIGRATION), **no** WhatsApp.
+- `messaging/consent-domain.ts` (puro): `currentConsent`, `whatsAppContactability`/`isWhatsAppContactable` (consentimiento vigente,
+  `phone_e164` igual al número consentido, sin anonimizar). `messaging/consent.ts`: un único `recordConsentTx` (mantiene
+  `marketingOptIn` sincronizado con GENERAL y audita `consent.granted|withdrawn` sin teléfono).
+- Alta pública: casilla WhatsApp separada y desmarcada con texto versionado; con la casilla, el teléfono es obligatorio (CA-PRO-11) y
+  debe normalizarse. Los consentimientos solo se registran con sesión de confianza (cliente nuevo o su propia sesión); con un correo
+  existente sin sesión se ignoran las casillas (antes el perfil nuevo copiaba `marketingOptIn`). Volver a registrarse con otro
+  teléfono registra WITHDRAWN `PHONE_CHANGED` (PRO-RN-24).
+- "Mis tarjetas": estado por negocio, "Dejar de recibir" (un toque, efecto inmediato) y "Aceptar" con el número.
+- Panel (ficha del cliente): estado e historial (`consent:read`, OWNER y MANAGER) y "Registrar baja de WhatsApp" con nota
+  (`consent:withdraw`, también EMPLOYEE). El personal no puede dar altas (D5, también bloqueado por CHECK).
+- Anonimizar registra WITHDRAWN (ANONYMIZATION) en ambos canales y borra `phone_e164`; la exportación incluye `phoneE164` y `consents`.
+- Pruebas: `tests/unit/messaging-phone.test.ts`, `tests/unit/messaging-consent.test.ts`, `tests/unit/rbac.test.ts`,
+  `tests/integration/whatsapp-consent.test.ts` (24). Sin E2E en este incremento. Sin verificar a mano en el navegador.
+- Revisión PO (aprobado con observaciones): **B-1** migración `20261220000100_consent_redaction`: columna `redacted_at`; al
+  anonimizar se ponen en NULL `phone_e164`, `ip` y `note` de todas las filas del perfil. El trigger admite solo ese UPDATE (perfil
+  ya anonimizado, fila sin redactar, el resto de columnas idénticas); no usa una variable de sesión porque cualquier código con el rol
+  de la app podría fijarla. `actor_id` se conserva (seudónimo; el perfil ya enlaza al cliente). **B-2** texto `wa-2026-12-v2`
+  (quién, qué, canal y número, "como máximo 2 mensajes al mes" —INC-11 debe cumplirlo—, baja por BAJA o Mis tarjetas, enlace a
+  `/legal/privacidad`). **N-1** si marcó WhatsApp sin sesión propia, la confirmación dice que acepte en Mis tarjetas desde el enlace
+  del correo. **N-2** textos del cliente en "tú" como el resto de la app (CA-PRO-11 pasa a "Indica tu número…").
+- Fuera de alcance: exclusión "no contactar" (`ContactExclusion`), límites de frecuencia (INC-11), consentimiento verbal (P1).
+
 ## Pruebas ejecutadas
 
 | Suite | Resultado | Cubre |
 |---|---|---|
-| `npm test` (Vitest, PostgreSQL real) | **255/255** ✅ (25 archivos, 2026-12-14, INC-06 + correcciones del PO, pool por defecto) | ver abajo |
+| `npm test` (Vitest, PostgreSQL real) | **371/371** ✅ (31 archivos, 2026-12-14, INC-07 + revisión PO, pool por defecto `forks`) | ver abajo |
 | `npm run test:e2e` (Playwright, Pixel 7) | **2/2** ✅ (~50 s, 2026-12-14) | flujo completo + barbería (`barbershop.spec.ts`: cita → completar → dar sello → +1 sello) |
 | `npm run lint` · `npm run typecheck` | ✅ sin errores | |
 | `npm run build` (sin BD accesible) | ✅ | |
@@ -247,6 +283,7 @@ No ejecutado aquí: `docker compose up --build` (no hay Docker en este equipo) n
 | Tipo de push APNs | Prueba con un iPhone real | Se envía `apns-push-type: background`; verificar |
 | Correo en producción | Proveedor SMTP | Obligatorio en producción; en desarrollo se usa `.data/dev-mail` |
 | Textos legales | Revisión legal | `/legal/*` son borradores |
+| Texto de consentimiento WhatsApp (Ley 8968) | Revisión legal | Versión `wa-2026-12-v2` sin revisar; no lanzar campañas sin ella |
 | Imágenes Docker | Entorno con Docker | Archivos escritos pero no construidos |
 
 ## Pendiente (no bloqueado; fuera del MVP actual)

@@ -12,6 +12,8 @@ import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
 import { sendCustomerLoginLink } from "@/server/modules/auth/service";
 import { addDays, programAvailability, STAMP_DENIAL_MESSAGE } from "@/server/modules/loyalty/domain";
+import { applySignupConsentsTx, consentRecordsTx, requireWhatsAppPhone, setProfilePhoneTx, withdrawAllForAnonymizationTx } from "@/server/modules/messaging/consent";
+import { normalizePhone } from "@/server/modules/messaging/phone";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { getPublicProgram } from "@/server/modules/programs/service";
 import { customerListSchema, joinProgramSchema } from "./schemas";
@@ -19,7 +21,8 @@ import { customerListSchema, joinProgramSchema } from "./schemas";
 export type JoinResult =
   | { status: "SESSION_CREATED"; cardId: string; session: { token: string; expiresAt: Date } }
   | { status: "CARD_ISSUED"; cardId: string }
-  | { status: "CHECK_EMAIL" };
+  /** whatsappPending: marcó la casilla de WhatsApp, pero sin sesión propia no se registró (debe aceptar en Mis tarjetas). */
+  | { status: "CHECK_EMAIL"; whatsappPending: boolean };
 
 /** Crea una tarjeta ACTIVA con código único (reintenta ante la improbable colisión). */
 export async function issueCardTx(
@@ -69,12 +72,21 @@ export async function joinProgram(
   if (!program) throw errors.notFound("El programa");
   if (!program.joinable) throw errors.precondition(STAMP_DENIAL_MESSAGE[program.unavailableReason!]);
   const { security } = await getPlatformSettings();
+  // Teléfono E.164 según el país del negocio. Con la casilla de WhatsApp, el número tiene que ser válido.
+  const country = program.business.country;
+  const phoneE164 = data.whatsappOptIn
+    ? requireWhatsAppPhone(data.phone, country)
+    : (() => {
+        const n = normalizePhone(data.phone, country);
+        return n.ok ? n.e164 : null;
+      })();
 
   const outcome = await withPlatform(async (tx) => {
     let customer = await tx.customer.findUnique({ where: { email: data.email } });
     const isNew = !customer;
     customer ??= await tx.customer.create({ data: { email: data.email } });
     const trusted = isNew || current?.customerId === customer.id;
+    const customerActor = { kind: "customer" as const, customerId: customer.id, sessionId: current?.sessionId ?? "" };
 
     await switchToTenant(tx, program.businessId);
 
@@ -96,18 +108,37 @@ export async function joinProgram(
           customerId: customer.id,
           displayName: data.name,
           phone: data.phone,
+          phoneE164,
           termsAcceptedAt: new Date(),
           termsVersion: security.termsVersion,
-          marketingOptIn: data.marketingOptIn,
+          // Se sincroniza desde el libro de consentimiento (abajo), solo con sesión de confianza.
+          marketingOptIn: false,
         },
       });
     } else if (trusted && !profile.anonymizedAt) {
       profile = await tx.customerBusinessProfile.update({
         where: { id: profile.id },
-        data: { displayName: data.name, phone: data.phone ?? profile.phone, termsAcceptedAt: new Date(), termsVersion: security.termsVersion },
+        data: { displayName: data.name, termsAcceptedAt: new Date(), termsVersion: security.termsVersion },
       });
+      if (data.phone && phoneE164 !== profile.phoneE164) {
+        // Retira el consentimiento WhatsApp si era para otro número (PRO-RN-24).
+        await setProfilePhoneTx(tx, { businessId: program.businessId, profileId: profile.id, phone: data.phone, phoneE164, actor: customerActor, ip: ctx.ip });
+      } else if (data.phone && data.phone !== profile.phone) {
+        await tx.customerBusinessProfile.update({ where: { id: profile.id }, data: { phone: data.phone } });
+      }
     }
     if (profile.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
+    if (trusted) {
+      await applySignupConsentsTx(tx, {
+        businessId: program.businessId,
+        profileId: profile.id,
+        marketingOptIn: data.marketingOptIn,
+        whatsappOptIn: data.whatsappOptIn,
+        phoneE164,
+        actor: customerActor,
+        ip: ctx.ip,
+      });
+    }
 
     let card = await tx.loyaltyCard.findFirst({ where: { programId: program.id, profileId: profile.id, status: "ACTIVE" } });
     if (!card) {
@@ -121,7 +152,7 @@ export async function joinProgram(
         profileId: profile.id,
         cardExpiryDays: p.card_expiry_days,
       });
-      await audit(tx, { kind: "customer", customerId: customer.id, sessionId: current?.sessionId ?? "" }, {
+      await audit(tx, customerActor, {
         businessId: program.businessId,
         action: "card.issued",
         entityType: "card",
@@ -141,7 +172,7 @@ export async function joinProgram(
 
   await revokeUnverifiedCustomerSessions(outcome.customerId);
   await sendCustomerLoginLink(outcome.customerId, data.email);
-  return { status: "CHECK_EMAIL" };
+  return { status: "CHECK_EMAIL", whatsappPending: data.whatsappOptIn };
 }
 
 // ───────────────────────── Vistas del cliente ─────────────────────────
@@ -256,15 +287,17 @@ export async function getCustomerDetail(actor: StaffActor, businessId: string, p
 export async function exportCustomerData(actor: StaffActor, businessId: string, profileId: string, ctx: RequestContext) {
   assertPermission(actor, "customer:privacy", businessId);
   const profile = await getCustomerDetail(actor, businessId, profileId);
-  await withTenant(businessId, (tx) =>
-    audit(tx, actor, { businessId, action: "customer.data_exported", entityType: "customer_profile", entityId: profile.id, ip: ctx.ip }),
-  );
+  const consents = await withTenant(businessId, async (tx) => {
+    await audit(tx, actor, { businessId, action: "customer.data_exported", entityType: "customer_profile", entityId: profile.id, ip: ctx.ip });
+    return consentRecordsTx(tx, profile.id);
+  });
   return {
     exportedAt: new Date().toISOString(),
     profile: {
       name: profile.displayName,
       email: profile.customer.email,
       phone: profile.phone,
+      phoneE164: profile.phoneE164,
       termsAcceptedAt: profile.termsAcceptedAt,
       termsVersion: profile.termsVersion,
       marketingOptIn: profile.marketingOptIn,
@@ -278,6 +311,17 @@ export async function exportCustomerData(actor: StaffActor, businessId: string, 
       issuedAt: c.issuedAt,
       history: c.stampTransactions.map((t) => ({ type: t.type, delta: t.delta, at: t.createdAt })),
       rewards: c.rewards.map((r) => ({ description: r.description, status: r.status, earnedAt: r.earnedAt, redeemedAt: r.redeemedAt })),
+    })),
+    // Derecho de acceso (PRO-RN-27): historial completo de consentimiento de marketing.
+    consents: consents.map((r) => ({
+      channel: r.channel,
+      action: r.action,
+      source: r.source,
+      phoneE164: r.phoneE164,
+      textVersion: r.textVersion,
+      note: r.note,
+      actorType: r.actorType,
+      at: r.createdAt,
     })),
   };
 }
@@ -294,8 +338,10 @@ export async function anonymizeCustomer(actor: StaffActor, businessId: string, p
     if (!p) throw errors.notFound("El cliente");
     await tx.customerBusinessProfile.update({
       where: { id },
-      data: { displayName: "Cliente eliminado", phone: null, marketingOptIn: false, anonymizedAt: new Date() },
+      data: { displayName: "Cliente eliminado", phone: null, phoneE164: null, marketingOptIn: false, anonymizedAt: new Date() },
     });
+    // Baja de todos los canales de marketing (PRO-RN-27); el libro de consentimiento se conserva como constancia.
+    await withdrawAllForAnonymizationTx(tx, { businessId, profileId: id, actor, ip: ctx.ip });
     await tx.loyaltyCard.updateMany({ where: { profileId: id, status: { in: ["ACTIVE", "COMPLETED", "EXPIRED"] } }, data: { status: "REVOKED" } });
     await audit(tx, actor, { businessId, action: "customer.anonymized", entityType: "customer_profile", entityId: id, ip: ctx.ip });
   });

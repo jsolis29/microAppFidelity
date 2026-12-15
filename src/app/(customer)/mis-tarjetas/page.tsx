@@ -5,16 +5,18 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { listMyCards } from "@/server/modules/cards/service";
+import { listMyWhatsAppConsents } from "@/server/modules/messaging/consent";
 import { publicFileUrl } from "@/server/storage";
 import { getCustomerActor } from "@/server/web/session";
 import { customerLogoutAction } from "../actions";
+import { WhatsAppConsents } from "./whatsapp-consents";
 
 export const metadata = { title: "Mis tarjetas" };
 
 export default async function MyCardsPage() {
   const customer = await getCustomerActor();
   if (!customer) redirect("/mis-tarjetas/acceso");
-  const cards = await listMyCards(customer);
+  const [cards, consents] = await Promise.all([listMyCards(customer), listMyWhatsAppConsents(customer)]);
 
   return (
     <>
@@ -44,6 +46,7 @@ export default async function MyCardsPage() {
           ))}
         </ul>
       )}
+      <WhatsAppConsents items={consents} />
       <form action={customerLogoutAction} className="mt-8 text-center">
         <Button variant="link" size="sm" className="text-muted-foreground">
           Cerrar sesión en este dispositivo

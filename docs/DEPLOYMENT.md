@@ -65,11 +65,12 @@ Ver [.env.example](../.env.example). En producción:
 
 | Variable | Obligatoria | Notas |
 |---|---|---|
-| `DATABASE_URL` | sí | rol sin superusuario/BYPASSRLS |
+| `DATABASE_URL` | sí | rol sin superusuario/BYPASSRLS; en producción la app no conecta si lo tiene |
 | `APP_URL` | sí | URL pública **HTTPS**; se usa en enlaces de correo, QR y wallets |
 | `SMTP_URL` | sí | `smtps://usuario:clave@host:465`; la app no arranca en producción sin ella |
 | `EMAIL_FROM` | sí | remitente verificado en el proveedor SMTP |
 | `STORAGE_DIR` | sí | directorio **persistente** para logos/iconos (en Docker: volumen `/data/uploads`) |
+| `BUCKET_NAME`, `BUCKET_REGION` | solo con S3 | si están, los archivos van a S3 y `STORAGE_DIR` no se usa |
 | `CRON_SECRET` | si se usa el endpoint de cron | aleatorio largo |
 | `LOG_LEVEL` | no | `info` por defecto; logs JSON (pino) con datos sensibles redactados |
 | `WALLET_AUTH_SECRET`, `APPLE_*`, `GOOGLE_WALLET_*` | no | ver [WALLETS.md](WALLETS.md) |
@@ -106,6 +107,26 @@ y pon un proxy HTTPS delante del puerto 3000.
 > Los archivos Docker no se han podido construir en el entorno donde se escribieron (sin Docker). Validar
 > con `docker compose up --build` antes del primer despliegue.
 
+## 4b. AWS Amplify (Gen 3) + RDS
+
+`amplify.jsonc` define el build; la base es PostgreSQL en RDS.
+
+- **No uses la base administrada de Amplify:** su único rol utilizable (`amplify_admin`) tiene `BYPASSRLS` y no puede
+  crear roles (comprobado el 2026-12-15). En producción la app se niega a conectar con un rol así (`/api/health` → 503).
+- **RDS:** crea el rol de la sección 1 y usa ese en `DATABASE_URL`, nunca el administrador. Con un host
+  `*.rds.amazonaws.com` la app exige TLS y verifica el certificado con [rds-ca.ts](../src/server/db/rds-ca.ts), que
+  solo cubre **us-east-2**.
+- **Red de `preview`:** la instancia es accesible desde internet porque Amplify no tiene IP fija. Solo para pruebas:
+  con clientes reales, ponla en una red privada con un conector de Amplify y NAT.
+- **Migraciones:** Amplify no las aplica. Ejecuta `npx prisma migrate deploy` contra RDS **antes** de desplegar código
+  que las necesite.
+- **Archivos:** el disco es de solo lectura. Hace falta un bucket S3 conectado con
+  `aws amplifygen3 integration connect s3`, que define `BUCKET_NAME` y `BUCKET_REGION`.
+- **Variables:** `aws amplifygen3 var set` para `APP_URL` y `EMAIL_FROM`; con `--secret` para `DATABASE_URL`,
+  `SMTP_URL` y `CRON_SECRET`. Se aplican en el siguiente despliegue.
+- **Worker:** no hay procesos permanentes ni cron. Para wallets, un programador externo debe llamar a
+  `POST /api/cron/wallet-sync`.
+
 ## 5. HTTPS, proxy y cabeceras
 
 - Termina TLS en un proxy (Caddy, nginx, el balanceador del proveedor) y reenvía `Host` y `X-Forwarded-*`.
@@ -128,7 +149,7 @@ y pon un proxy HTTPS delante del puerto 3000.
 - Web: sin estado (sesiones y límites de tasa en PostgreSQL), escala horizontalmente.
 - Worker: puede haber varias réplicas; `SKIP LOCKED` evita procesar un evento dos veces.
 - **Archivos:** el almacenamiento es disco local. Con más de una réplica web, `STORAGE_DIR` debe ser un
-  volumen compartido (NFS/EFS) hasta que exista un driver S3 (pendiente).
+  volumen compartido (NFS/EFS), o usar S3 con `BUCKET_NAME`.
 
 ## 8. CI
 

@@ -295,7 +295,6 @@ No ejecutado aquí: `docker compose up --build` (no hay Docker en este equipo) n
 
 - **Planes y facturación**: existe el modelo `Plan`, pero no se aplica ningún límite. El cobro anual se registra a mano (ver "Suscripción").
 - **Transferencia de propiedad** del negocio (no hay flujo dedicado; solo puede haber un propietario activo).
-- **Driver S3** para archivos. Hoy es disco local, lo que exige un volumen compartido si hay varias réplicas web.
 - **Borrado de clientes a nivel plataforma**. Hoy cada negocio anonimiza o exporta sus propios clientes.
 - **Retención de `audit_logs`** y purga automática.
 - Otros idiomas: la estructura i18n existe, pero solo hay `es`.

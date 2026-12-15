@@ -12,7 +12,7 @@ import { availableSlots, localDayBounds, utcToZoned, weekdayOf, type Interval } 
 export async function lockProfessional(tx: Tx, businessId: string, professionalId: string) {
   const rows = await tx.$queryRaw<{ id: string }[]>`
     SELECT id FROM professionals WHERE id = ${professionalId}::uuid AND business_id = ${businessId}::uuid FOR UPDATE`;
-  if (rows.length === 0) throw errors.notFound("El barbero");
+  if (rows.length === 0) throw errors.notFound("El profesional");
 }
 
 /**

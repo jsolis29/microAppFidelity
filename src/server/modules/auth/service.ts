@@ -4,7 +4,7 @@ import { env } from "@/server/env";
 import { generateToken, hashToken } from "@/server/auth/crypto";
 import { burnPasswordCheck, hashPassword, verifyPassword } from "@/server/auth/password";
 import { createSession, deleteAllUserSessions, revokeUnverifiedCustomerSessions } from "@/server/auth/session-store";
-import { buttonEmail, sendEmail } from "@/server/email";
+import { buttonEmail, trySendEmail } from "@/server/email";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors, fromZodError } from "@/server/lib/errors";
 import { parseInput as parse } from "@/server/lib/validation";
@@ -39,7 +39,7 @@ export async function loginStaff(input: unknown, ctx: RequestContext) {
   return session;
 }
 
-/** Siempre responde igual, exista o no la cuenta (no permite enumerar usuarios). */
+/** Siempre responde igual, exista o no la cuenta y aunque falle el correo (no permite enumerar usuarios). */
 export async function requestStaffPasswordReset(input: unknown, ctx: RequestContext): Promise<void> {
   const { email } = parse(requestResetSchema, input);
   await enforceRateLimit(`reset:ip:${ctx.ip ?? "unknown"}`, 10, 900);
@@ -53,7 +53,7 @@ export async function requestStaffPasswordReset(input: unknown, ctx: RequestCont
     data: { tokenHash: hashToken(token), purpose: "STAFF_PASSWORD_RESET", userId: user.id, expiresAt: new Date(Date.now() + RESET_TTL_MS) },
   });
   const url = `${env().APP_URL}/recuperar/${token}`;
-  await sendEmail({
+  await trySendEmail({
     to: user.email,
     subject: "Restablece tu acceso a SelloClub",
     ...buttonEmail({
@@ -184,13 +184,13 @@ export async function requestCustomerLoginLink(input: unknown, ctx: RequestConte
   await sendCustomerLoginLink(customer.id, email);
 }
 
-/** Emite y envía un enlace mágico (uso interno; el llamador aplica rate limiting). */
-export async function sendCustomerLoginLink(customerId: string, email: string): Promise<void> {
+/** Emite y envía un enlace mágico (uso interno; el llamador aplica rate limiting). Devuelve si el correo salió. */
+export async function sendCustomerLoginLink(customerId: string, email: string): Promise<boolean> {
   const token = generateToken();
   await prismaBase().authToken.create({
     data: { tokenHash: hashToken(token), purpose: "CUSTOMER_LOGIN", customerId, expiresAt: new Date(Date.now() + CUSTOMER_LINK_TTL_MS) },
   });
-  await sendEmail({
+  return trySendEmail({
     to: email,
     subject: "Accede a tus tarjetas de SelloClub",
     ...buttonEmail({

@@ -2,7 +2,7 @@ import type { MembershipRole } from "@/generated/prisma/enums";
 import { generateToken, hashToken } from "@/server/auth/crypto";
 import { assertPermission, assignableRoles, isSuperAdmin, membershipFor, type StaffActor } from "@/server/auth/rbac";
 import { withTenant, type Tx } from "@/server/db/tenant";
-import { buttonEmail, sendEmail } from "@/server/email";
+import { buttonEmail, trySendEmail } from "@/server/email";
 import { env } from "@/server/env";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors } from "@/server/lib/errors";
@@ -43,8 +43,9 @@ export async function createInvitationTx(
   return { invitationId: inv.id, token };
 }
 
-export async function sendInvitationEmail(email: string, businessName: string, role: MembershipRole, token: string) {
-  await sendEmail({
+/** Devuelve false si el correo no salió: la invitación ya está guardada y se puede reenviar. */
+export async function sendInvitationEmail(email: string, businessName: string, role: MembershipRole, token: string): Promise<boolean> {
+  return trySendEmail({
     to: email,
     subject: `Invitación para unirte a ${businessName} en SelloClub`,
     ...buttonEmail({
@@ -79,7 +80,7 @@ function actorRoleIn(actor: StaffActor, businessId: string): MembershipRole | "S
   return isSuperAdmin(actor) ? "SUPER_ADMIN" : (membershipFor(actor, businessId)?.role ?? "EMPLOYEE");
 }
 
-export async function inviteStaff(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
+export async function inviteStaff(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext): Promise<{ emailSent: boolean }> {
   assertPermission(actor, "staff:manage", businessId);
   const data = parseInput(staffInviteSchema, input);
   if (!assignableRoles(actorRoleIn(actor, businessId)).includes(data.role)) throw errors.forbidden();
@@ -109,7 +110,7 @@ export async function inviteStaff(actor: StaffActor, businessId: string, input: 
     });
     return { token: inv.token, businessName: business.name };
   });
-  await sendInvitationEmail(data.email, businessName, data.role, token);
+  return { emailSent: await sendInvitationEmail(data.email, businessName, data.role, token) };
 }
 
 export async function revokeInvitation(actor: StaffActor, businessId: string, invitationId: string, ctx: RequestContext) {

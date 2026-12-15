@@ -36,11 +36,11 @@ export function BusinessForm<T>({
   showSlug?: boolean;
   showOwner?: boolean;
   submitLabel?: string;
-  /** Prefijo de redirección tras éxito: `${prefijo}${resultado}` (serializable desde el servidor). */
+  /** Prefijo de redirección tras éxito: `${prefijo}${id}` (serializable desde el servidor). La acción devuelve `{ id }`. */
   redirectPrefix?: string;
 }) {
   return (
-    <ActionForm action={action} successMessage="Cambios guardados" redirectTo={redirectPrefix ? (d: T) => `${redirectPrefix}${String(d)}` : undefined}>
+    <ActionForm action={action} successMessage="Cambios guardados" redirectTo={redirectPrefix ? (d: T) => `${redirectPrefix}${(d as { id: string }).id}` : undefined}>
       <div className="grid gap-4 sm:grid-cols-2">
         <TextField label="Nombre comercial" name="name" defaultValue={defaults.name} required />
         <TextField label="Nombre legal (opcional)" name="legalName" defaultValue={defaults.legalName ?? ""} />

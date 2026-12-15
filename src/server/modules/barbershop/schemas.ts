@@ -249,7 +249,7 @@ export const appointmentStampSettingsSchema = z.object({
 const professionalIdsSchema = z
   .preprocess(
     (v) => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]).filter((x) => x !== ""),
-    z.array(uuidSchema).max(MAX_PROFESSIONAL_FILTER, `Elige como máximo ${MAX_PROFESSIONAL_FILTER} barberos.`),
+    z.array(uuidSchema).max(MAX_PROFESSIONAL_FILTER, `Elige como máximo ${MAX_PROFESSIONAL_FILTER} profesionales.`),
   )
   .transform((ids) => [...new Set(ids.map((id) => id.toLowerCase()))]);
 
@@ -295,4 +295,20 @@ export const findSlotsSchema = z.object({
 
 export const customerSearchSchema = z.object({
   q: z.string().trim().min(2, "Escribe al menos 2 letras.").max(80),
+});
+
+// ───────────────────────── Enlace para agendar ─────────────────────────
+
+export const bookingLinkSchema = z.object({ mode: z.enum(["enable", "rotate", "disable"], { error: "Opción inválida." }) });
+
+/** Consulta pública: sin `excludeAppointmentId`, que solo usa el personal al reprogramar. */
+export const publicSlotsSchema = findSlotsSchema.omit({ excludeAppointmentId: true });
+
+export const publicBookingSchema = z.object({
+  professionalId: uuidSchema,
+  serviceId: uuidSchema,
+  startsAt: instantSchema,
+  name: nameSchema,
+  phone: z.string({ error: "Escribe tu teléfono." }).trim().min(1, "Escribe tu teléfono.").max(30, "Máximo 30 caracteres."),
+  acceptTerms: checkbox.refine((v) => v, "Debes aceptar los términos y la política de privacidad."),
 });

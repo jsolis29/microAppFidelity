@@ -132,7 +132,7 @@ export async function getAppointmentStats(actor: StaffActor, businessId: string,
 
     if (q.professionalId) {
       const exists = await tx.professional.count({ where: { id: q.professionalId, businessId } });
-      if (!exists) throw errors.notFound("El barbero");
+      if (!exists) throw errors.notFound("El profesional");
     }
 
     const { counts, revenueCents } = await statusCountsTx(tx, businessId, range, q.professionalId);

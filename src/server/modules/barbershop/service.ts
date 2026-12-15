@@ -11,7 +11,7 @@ import { professionalLinkProblem } from "./links";
 import { activeSchema, appointmentsOverrideSchema, catalogServiceSchema, professionalSchema, professionalUpdateSchema } from "./schemas";
 import { affectedAppointmentsTx, type AffectedAppointments } from "./tx-helpers";
 
-const MODULE_NOT_FOUND = () => errors.notFound("El módulo de barbería");
+const MODULE_NOT_FOUND = () => errors.notFound("El módulo de citas");
 const SERVICE_NAME_TAKEN = () =>
   new AppError("CONFLICT", "Ya existe un servicio con ese nombre.", { name: ["Ya existe un servicio con ese nombre."] });
 
@@ -127,12 +127,12 @@ export async function getBarbershopCatalog(actor: StaffActor, businessId: string
 // ───────────────────────── Barberos ─────────────────────────
 
 const PROFESSIONAL_NAME_TAKEN = () =>
-  new AppError("CONFLICT", "Ya hay un barbero activo con ese nombre. Usa un nombre distinto (por ejemplo, con la inicial del apellido).", {
-    name: ["Ya hay un barbero activo con ese nombre."],
+  new AppError("CONFLICT", "Ya hay un profesional activo con ese nombre. Usa un nombre distinto (por ejemplo, con la inicial del apellido).", {
+    name: ["Ya hay un profesional activo con ese nombre."],
   });
 
 const MEMBER_ALREADY_LINKED = () =>
-  new AppError("CONFLICT", "Esa persona ya está vinculada a otro barbero.", { membershipId: ["Ya está vinculada a otro barbero."] });
+  new AppError("CONFLICT", "Esa persona ya está vinculada a otro profesional.", { membershipId: ["Ya está vinculada a otro profesional."] });
 
 function rethrowProfessionalName(err: unknown): never {
   if (isUniqueViolation(err, "professionals_active_name_unique")) throw PROFESSIONAL_NAME_TAKEN();
@@ -176,7 +176,7 @@ export async function updateProfessional(actor: StaffActor, businessId: string, 
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const before = await tx.professional.findFirst({ where: { id, businessId }, select: { membershipId: true } });
-    if (!before) throw errors.notFound("El barbero");
+    if (!before) throw errors.notFound("El profesional");
     const linkChanged = membershipId !== undefined && membershipId !== before.membershipId;
     if (linkChanged && membershipId) await assertLinkableMembership(tx, businessId, membershipId, id);
     await tx.professional.update({ where: { id }, data: { ...data, ...(linkChanged ? { membershipId } : {}) } });
@@ -220,7 +220,7 @@ export async function setProfessionalActive(
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
     const current = await tx.professional.findFirst({ where: { id, businessId }, select: { active: true } });
-    if (!current) throw errors.notFound("El barbero");
+    if (!current) throw errors.notFound("El profesional");
     if (current.active !== active) {
       await tx.professional.update({ where: { id }, data: { active } });
       await audit(tx, actor, {

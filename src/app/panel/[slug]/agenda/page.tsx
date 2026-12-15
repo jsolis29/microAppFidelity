@@ -168,6 +168,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                                 {x.customerPhone ? <span className="font-normal text-muted-foreground"> · {x.customerPhone}</span> : null}
                                 {x.isGuest ? <Badge className="ml-2">{a.guest}</Badge> : null}
                                 {x.isWalkIn ? <Badge className="ml-2">{a.walkInBadge}</Badge> : null}
+                                {x.bookedOnline ? <Badge className="ml-2">{a.onlineBadge}</Badge> : null}
                               </p>
                               <p className="text-xs text-muted-foreground">{formatMoney(x.priceCents, currency)}</p>
                               {x.notes ? <p className="mt-1 whitespace-pre-line text-sm text-muted-foreground">{x.notes}</p> : null}

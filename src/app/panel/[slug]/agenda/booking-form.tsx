@@ -1,11 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import * as React from "react";
 import { ActionForm, SubmitButton, useFieldErrors, type FormAction } from "@/components/ui/action-form";
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Input, Label } from "@/components/ui/input";
+import { CheckboxField } from "@/components/ui/form-fields";
 import { Alert, chipClassName, GroupedList } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import type { ActionResult } from "@/server/lib/errors";
@@ -21,6 +23,7 @@ type SlotsResult = {
 };
 type CustomerHit = { id: string; displayName: string; phone: string | null; email: string };
 type Target = { date: string; professionalId: string };
+const pub = t.publicBooking;
 
 export type FindSlots = (input: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string }) => Promise<ActionResult<SlotsResult>>;
 export type SearchCustomers = (q: string) => Promise<ActionResult<CustomerHit[]>>;
@@ -219,8 +222,9 @@ export function CustomerPicker({
 /**
  * Nueva cita o reprogramación: servicio → barbero (o "cualquiera") → fecha → hora → (cliente → notas).
  * Los horarios vienen del servidor (findSlots) con la misma regla que valida el guardado.
+ * `public`: la usa el cliente desde el enlace para agendar (nombre, teléfono y términos; sin buscar clientes).
  */
-export function BookingForm({
+export function BookingForm<T = Target>({
   mode,
   action,
   findSlots,
@@ -233,19 +237,24 @@ export function BookingForm({
   agendaHref,
   initial,
   excludeAppointmentId,
+  onSaved,
+  submitStyle,
 }: {
-  mode: "create" | "reschedule";
-  action: FormAction<Target>;
+  mode: "create" | "reschedule" | "public";
+  action: FormAction<T>;
   findSlots: FindSlots;
-  searchCustomers: SearchCustomers | null;
+  searchCustomers?: SearchCustomers | null;
   services: { id: string; label: string }[];
   professionals: { id: string; name: string }[];
   timezone: string;
   minDate: string;
   maxDate: string;
-  agendaHref: string;
+  /** Agenda a la que se vuelve al guardar (solo el personal). */
+  agendaHref?: string;
   initial: { serviceId?: string; professionalId?: string; date: string };
   excludeAppointmentId?: string;
+  onSaved?: (data: T) => void;
+  submitStyle?: React.CSSProperties;
 }) {
   const [serviceId, setServiceId] = React.useState(initial.serviceId ?? "");
   const [professionalId, setProfessionalId] = React.useState(initial.professionalId ?? "");
@@ -288,14 +297,19 @@ export function BookingForm({
   const pickedName = slot ? professionals.find((p) => p.id === slot.professionalId)?.name : null;
 
   return (
-    <ActionForm action={action} successMessage={mode === "create" ? a.created : a.rescheduled} redirectTo={(d: Target) => `${agendaHref}?fecha=${d.date}`}>
+    <ActionForm
+      action={action}
+      successMessage={mode === "create" ? a.created : mode === "reschedule" ? a.rescheduled : undefined}
+      redirectTo={agendaHref ? (d: T) => `${agendaHref}?fecha=${(d as Target).date}` : undefined}
+      onSuccess={onSaved}
+    >
       <input type="hidden" name="serviceId" value={serviceId} />
       <input type="hidden" name="professionalId" value={slot?.professionalId ?? professionalId} />
       <input type="hidden" name="startsAt" value={slot?.startsAt ?? ""} />
 
       <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
       <ChipGroup
-        label={a.step.professional}
+        label={mode === "public" ? pub.professional : a.step.professional}
         name="professionalId"
         value={professionalId}
         onChange={setProfessionalId}
@@ -348,18 +362,39 @@ export function BookingForm({
 
       {mode === "create" ? (
         <>
-          <CustomerPicker searchCustomers={searchCustomers} />
+          <CustomerPicker searchCustomers={searchCustomers ?? null} />
           <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
           <label className="flex min-h-11 items-center gap-2 text-sm">
             <input type="checkbox" name="confirmed" defaultChecked className="size-4 accent-primary" />
             {a.confirmedOnCreate}
           </label>
         </>
+      ) : mode === "public" ? (
+        <fieldset className="grid gap-3">
+          <legend className="mb-2 text-sm font-medium">{pub.yourData}</legend>
+          <TextField label={pub.name} name="name" maxLength={80} autoComplete="name" required />
+          <TextField label={pub.phone} name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="tel" hint={pub.phoneHint} required />
+          <CheckboxField
+            name="acceptTerms"
+            label={
+              <>
+                Acepto los <Link href="/legal/terminos" className="underline" target="_blank">términos</Link> y la{" "}
+                <Link href="/legal/privacidad" className="underline" target="_blank">política de privacidad</Link>.
+              </>
+            }
+          />
+        </fieldset>
       ) : (
         <p className="text-sm text-muted-foreground">{a.rescheduleHint}</p>
       )}
 
-      <StickySubmit disabled={!slot}>{mode === "create" ? a.save : a.saveReschedule}</StickySubmit>
+      {mode === "public" ? (
+        <SubmitButton size="lg" className="w-full" style={submitStyle} disabled={!slot} pendingText={pub.submitting}>
+          {pub.submit}
+        </SubmitButton>
+      ) : (
+        <StickySubmit disabled={!slot}>{mode === "create" ? a.save : a.saveReschedule}</StickySubmit>
+      )}
     </ActionForm>
   );
 }

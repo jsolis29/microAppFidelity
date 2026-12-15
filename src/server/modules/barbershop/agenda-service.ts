@@ -49,7 +49,7 @@ function slotError(message: string) {
   return new AppError("VALIDATION", message, { startsAt: [message] });
 }
 
-function rethrowSlotTaken(err: unknown): never {
+export function rethrowSlotTaken(err: unknown): never {
   if (isExclusionViolation(err, "appointments_no_overlap")) throw SLOT_TAKEN();
   throw err;
 }
@@ -59,7 +59,8 @@ const STALE = () => new AppError("CONFLICT", "La cita cambió, recarga la agenda
 /** Historial visible (solo inserción). Se escribe en la misma transacción que el cambio. */
 export async function recordEvent(
   tx: Tx,
-  actor: StaffActor,
+  /** userId null = no fue el personal (p. ej. el cliente desde el enlace para agendar). */
+  actor: { userId: string | null; name: string },
   e: { businessId: string; appointmentId: string; type: AppointmentEventType; from?: AppointmentStatus | null; to?: AppointmentStatus | null; data?: Prisma.InputJsonValue },
 ) {
   await tx.appointmentEvent.create({
@@ -76,18 +77,18 @@ export async function recordEvent(
   });
 }
 
-async function professionalName(tx: Tx, businessId: string, professionalId: string) {
+export async function professionalName(tx: Tx, businessId: string, professionalId: string) {
   const p = await tx.professional.findFirst({ where: { id: professionalId, businessId }, select: { name: true } });
   return p?.name ?? null;
 }
 
 /** Barbero y servicio del negocio y activos; el servicio se devuelve completo para la copia en la cita. */
-async function loadBookable(tx: Tx, businessId: string, professionalId: string, serviceId: string) {
+export async function loadBookable(tx: Tx, businessId: string, professionalId: string, serviceId: string) {
   const professional = await tx.professional.findFirst({ where: { id: professionalId, businessId }, select: { id: true, active: true } });
-  if (!professional) throw errors.notFound("El barbero");
+  if (!professional) throw errors.notFound("El profesional");
   const service = await tx.catalogService.findFirst({ where: { id: serviceId, businessId } });
   if (!service) throw errors.notFound("El servicio");
-  if (!professional.active) throw new AppError("VALIDATION", "El barbero está inactivo.", { professionalId: ["El barbero está inactivo."] });
+  if (!professional.active) throw new AppError("VALIDATION", "El profesional está inactivo.", { professionalId: ["El profesional está inactivo."] });
   if (!service.active) throw new AppError("VALIDATION", "El servicio está inactivo.", { serviceId: ["El servicio está inactivo."] });
   return { professional, service };
 }
@@ -97,7 +98,7 @@ async function loadBookable(tx: Tx, businessId: string, professionalId: string, 
  * rejilla de 15 min, ventana de reserva) y no chocar con otra cita activa.
  * Ocupado → CONFLICT; cualquier otro motivo → VALIDATION. La EXCLUDE de la base cubre las carreras.
  */
-async function assertSlotBookable(
+export async function assertSlotBookable(
   tx: Tx,
   args: {
     businessId: string;
@@ -119,7 +120,7 @@ async function assertSlotBookable(
   if (free.slots.some((s) => s.getTime() === t)) return;
   const ignoringBusy = await computeAvailabilityTx(tx, { ...common, ignoreBusy: true });
   if (ignoringBusy.slots.some((s) => s.getTime() === t)) throw SLOT_TAKEN();
-  throw slotError("Ese horario no está disponible: fuera del horario del barbero o en un día libre.");
+  throw slotError("Ese horario no está disponible: fuera del horario del profesional o en un día libre.");
 }
 
 async function assertProfileOfBusiness(tx: Tx, businessId: string, profileId: string) {
@@ -612,6 +613,7 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
         guestName: a.guestName,
         guestPhone: a.guestPhone,
         isWalkIn: a.isWalkIn,
+        bookedOnline: a.bookedOnline,
         attendanceVoided: Boolean(a.attendanceVoidedAt),
         updatedAt: a.updatedAt,
         // Sello por la cita (INC-05): "Dar sello" si corresponde; el motivo si se negó.
@@ -733,20 +735,25 @@ export async function getBookingSetup(actor: StaffActor, businessId: string, now
   assertPermission(actor, "appointment:read", businessId);
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
-    const { timezone, currency } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { timezone: true, currency: true } });
-    const professionals = await tx.professional.findMany({
-      where: { businessId, active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true },
-    });
-    const services = await tx.catalogService.findMany({
-      where: { businessId, active: true },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, durationMinutes: true, priceCents: true },
-    });
-    const today = todayIn(timezone, now);
-    return { timezone, currency, today, maxDate: addDaysToDate(today, BOOKING_WINDOW_DAYS), professionals, services };
+    return bookingSetupTx(tx, businessId, now);
   });
+}
+
+/** Catálogo activo y ventana de reserva (dentro de withTenant del negocio). */
+export async function bookingSetupTx(tx: Tx, businessId: string, now: Date) {
+  const { timezone, currency } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { timezone: true, currency: true } });
+  const professionals = await tx.professional.findMany({
+    where: { businessId, active: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true },
+  });
+  const services = await tx.catalogService.findMany({
+    where: { businessId, active: true },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, durationMinutes: true, priceCents: true },
+  });
+  const today = todayIn(timezone, now);
+  return { timezone, currency, today, maxDate: addDaysToDate(today, BOOKING_WINDOW_DAYS), professionals, services };
 }
 
 /** Una cita (para reprogramarla o editarla). */
@@ -802,23 +809,33 @@ export async function findSlots(actor: StaffActor, businessId: string, input: un
   const q = parseInput(findSlotsSchema, input);
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
-    const service = await tx.catalogService.findFirst({ where: { id: q.serviceId, businessId }, select: { active: true, durationMinutes: true } });
-    if (!service) throw errors.notFound("El servicio");
-    const professionals = await tx.professional.findMany({
-      where: { businessId, ...(q.professionalId ? { id: q.professionalId } : { active: true }) },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-      select: { id: true, name: true, active: true },
-    });
-    if (q.professionalId && professionals.length === 0) throw errors.notFound("El barbero");
-    const timezone = await businessTimezone(tx, businessId);
-    const options = [];
-    for (const p of professionals) {
-      const a = await computeAvailabilityTx(tx, { businessId, timezone, professional: p, service, date: q.date, now, excludeAppointmentId: q.excludeAppointmentId });
-      const slots = a.slots.filter((s) => bookingWindowProblem(s, now) === null);
-      options.push({ professionalId: p.id, professionalName: p.name, slots, unavailableReason: a.unavailableReason });
-    }
-    return { date: q.date, timezone, durationMinutes: service.durationMinutes, options };
+    return findSlotsTx(tx, businessId, q, now);
   });
+}
+
+/** Misma consulta para el personal y para el enlace público (dentro de withTenant del negocio). */
+export async function findSlotsTx(
+  tx: Tx,
+  businessId: string,
+  q: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string },
+  now: Date,
+) {
+  const service = await tx.catalogService.findFirst({ where: { id: q.serviceId, businessId }, select: { active: true, durationMinutes: true } });
+  if (!service) throw errors.notFound("El servicio");
+  const professionals = await tx.professional.findMany({
+    where: { businessId, ...(q.professionalId ? { id: q.professionalId } : { active: true }) },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    select: { id: true, name: true, active: true },
+  });
+  if (q.professionalId && professionals.length === 0) throw errors.notFound("El profesional");
+  const timezone = await businessTimezone(tx, businessId);
+  const options = [];
+  for (const p of professionals) {
+    const a = await computeAvailabilityTx(tx, { businessId, timezone, professional: p, service, date: q.date, now, excludeAppointmentId: q.excludeAppointmentId });
+    const slots = a.slots.filter((s) => bookingWindowProblem(s, now) === null);
+    options.push({ professionalId: p.id, professionalName: p.name, slots, unavailableReason: a.unavailableReason });
+  }
+  return { date: q.date, timezone, durationMinutes: service.durationMinutes, options };
 }
 
 /** Busca clientes del negocio por nombre, teléfono o correo (máx. 8). */

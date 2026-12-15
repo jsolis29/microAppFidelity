@@ -34,6 +34,20 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
   await transporter.sendMail({ from: cfg.EMAIL_FROM, ...message });
 }
 
+/**
+ * Envía sin lanzar: para correos posteriores a algo que ya se guardó (o cuya falla no se debe revelar).
+ * Devuelve si el proveedor lo aceptó; la falla queda en los registros, sin el destinatario.
+ */
+export async function trySendEmail(message: EmailMessage): Promise<boolean> {
+  try {
+    await sendEmail(message);
+    return true;
+  } catch (err) {
+    logger.error({ err, subject: message.subject }, "email.failed");
+    return false;
+  }
+}
+
 const escape = (s: string) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 

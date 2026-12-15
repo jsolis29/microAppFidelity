@@ -172,7 +172,10 @@ export async function joinProgram(
   if (outcome.trusted) return { status: "CARD_ISSUED", cardId: outcome.cardId };
 
   await revokeUnverifiedCustomerSessions(outcome.customerId);
-  await sendCustomerLoginLink(outcome.customerId, data.email);
+  // La tarjeta ya quedó emitida: no se dice "revisa tu correo" si el correo no salió.
+  if (!(await sendCustomerLoginLink(outcome.customerId, data.email))) {
+    throw errors.precondition("Tu tarjeta está lista, pero no pudimos enviarte el correo. Pide el enlace en unos minutos desde Mis tarjetas.");
+  }
   return { status: "CHECK_EMAIL", whatsappPending: data.whatsappOptIn };
 }
 

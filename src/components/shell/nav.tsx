@@ -30,7 +30,7 @@ const ICONS = {
   businesses: Icons.Store,
   users: Icons.UsersRound,
   audit: Icons.ShieldCheck,
-  barbershop: Icons.Scissors,
+  barbershop: Icons.ListChecks,
   agenda: Icons.CalendarDays,
   promotions: Icons.BadgePercent,
 };

@@ -13,7 +13,12 @@ import { Button, type ButtonProps } from "./button";
  * Aviso opcional en la respuesta de una acción exitosa (p. ej. "hay 2 citas afectadas"),
  * con un enlace para revisarlo. Se muestra como toast de advertencia.
  */
-export type ActionNotice = { notice?: string; noticeHref?: string };
+export type ActionNotice = {
+  notice?: string;
+  noticeHref?: string;
+  /** El aviso sustituye al mensaje de éxito (p. ej. se guardó, pero el correo no salió). */
+  noticeOnly?: boolean;
+};
 
 export function showNotice(data: unknown, push: (href: string) => void, label: string = t.common.view): boolean {
   if (!data || typeof data !== "object" || !("notice" in data)) return false;
@@ -67,7 +72,7 @@ export function ActionForm<T>({
   React.useEffect(() => {
     if (!state) return;
     if (state.ok) {
-      if (successMessage) toast.success(successMessage);
+      if (successMessage && !(state.data as ActionNotice | undefined)?.noticeOnly) toast.success(successMessage);
       showNotice(state.data, router.push, noticeLabel);
       onSuccess?.(state.data);
       if (resetOnSuccess) formRef.current?.reset();

@@ -32,7 +32,8 @@ aprueba antes de darlo por terminado.
 | INC-09 | P0 | Segmentos con conteo de contactables | Pendiente |
 | INC-10 | P0 | Redacción del mensaje, variables y vista previa | Pendiente |
 | INC-11 | P0 | Envío manual asistido (wa.me), límites de frecuencia y deduplicación | Pendiente |
-| INC-12+ | P1/P2 | Vista semanal, recordatorios, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
+| INC-12 | P1 | Agenda: vista de semana y filtro de varios barberos (extensión de CIT-05) | En revisión PO |
+| INC-13+ | P1/P2 | Recordatorios, sello automático, cumpleaños, Cloud API, reserva online | Ver documento del PO, §3 |
 
 ## Decisiones tomadas
 

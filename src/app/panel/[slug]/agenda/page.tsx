@@ -6,49 +6,74 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
-import { Input, Label, Select } from "@/components/ui/input";
+import { Input, Label } from "@/components/ui/input";
 import { Alert, EmptyState, PageHeader } from "@/components/ui/misc";
 import { formatDate, formatMoney, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
-import { getAgendaDay } from "@/server/modules/barbershop/agenda-service";
+import { getAgendaDay, getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
+import { agendaHref, readProfessionalFilter } from "@/server/modules/barbershop/agenda-week";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
-import type { AppointmentStatus } from "@/generated/prisma/enums";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
+import { AgendaFilter, AgendaViewSwitch } from "./agenda-filter";
+import { STATUS_TONE } from "./status-tone";
+import { WeekView } from "./week-view";
 
 export const metadata = { title: "Agenda" };
 
 const a = t.agenda;
-
-const STATUS_TONE: Record<AppointmentStatus, "warning" | "success" | "neutral" | "info" | "danger"> = {
-  PENDING: "warning",
-  CONFIRMED: "success",
-  COMPLETED: "info",
-  CANCELLED: "neutral",
-  NO_SHOW: "danger",
-};
 
 function asNotFound(e: unknown): never {
   if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
   throw e;
 }
 
+/**
+ * Agenda: vista de día (por defecto) o de semana (`?vista=semana`, INC-12), misma ruta para que el filtro
+ * (`?barbero=<id>&barbero=<id>`) y la fecha se conserven al cambiar de vista.
+ */
 export default async function AgendaPage({ params, searchParams }: PageProps<"/panel/[slug]/agenda">) {
   const { slug } = await params;
   const sp = await searchParams;
   const b = await requireBusiness(slug);
   const fecha = typeof sp.fecha === "string" && parseLocalDate(sp.fecha) ? sp.fecha : undefined;
-  const barbero = typeof sp.barbero === "string" && /^[0-9a-f-]{36}$/i.test(sp.barbero) ? sp.barbero : undefined;
-  const day = await getAgendaDay(b.actor, b.businessId, { date: fecha, professionalId: barbero }).catch(asNotFound);
-  const all = barbero ? await getAgendaDay(b.actor, b.businessId, { date: day.date }).catch(asNotFound) : day;
+  const requested = readProfessionalFilter(sp.barbero);
   const canManage = can(b.actor, "appointment:manage", b.businessId);
+  const base = `/panel/${slug}/agenda`;
+
+  if (sp.vista === "semana") {
+    const week = await getAgendaWeek(b.actor, b.businessId, { date: fecha, professionalIds: requested }).catch(asNotFound);
+    const barberos = week.selectedIds;
+    const one = barberos.length === 1 ? barberos[0] : undefined;
+    const selectedDate = fecha ?? week.today;
+    return (
+      <div className="grid gap-6">
+        <PageHeader
+          title={a.title}
+          description={a.weekDescription}
+          actions={<AgendaActions base={base} canManage={canManage} newDate={week.today > week.weekStart ? week.today : week.weekStart} one={one} from={week.weekStart} to={week.weekEnd} />}
+        />
+        {!canManage ? <Alert>{a.readOnly}</Alert> : null}
+        <Card>
+          <CardContent className="grid gap-4 pt-6">
+            <AgendaViewSwitch base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
+            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={barberos} />
+          </CardContent>
+        </Card>
+        {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} />}
+      </div>
+    );
+  }
+
+  const day = await getAgendaDay(b.actor, b.businessId, { date: fecha, professionalIds: requested }).catch(asNotFound);
+  const barberos = day.selectedIds;
+  const one = barberos.length === 1 ? barberos[0] : undefined;
   const canStamp = can(b.actor, "stamp:create", b.businessId);
   const currency = day.currency;
 
-  const base = `/panel/${slug}/agenda`;
-  const href = (date: string) => `${base}?fecha=${date}${barbero ? `&barbero=${barbero}` : ""}`;
+  const href = (date: string) => agendaHref(base, { fecha: date, barberos });
   const time = (d: Date) => formatTimeOfDay(utcToZoned(d, day.timezone).minute);
   const title = formatDate(`${day.date}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, "UTC");
 
@@ -57,86 +82,39 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
       <PageHeader
         title={a.title}
         description={a.description}
-        actions={
-          <div className="flex flex-wrap gap-2">
-            {canManage ? (
-              <>
-                <Button asChild>
-                  <Link href={`${base}/nueva?fecha=${day.date < day.today ? day.today : day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
-                    <Plus className="size-4" /> {a.newAppointment}
-                  </Link>
-                </Button>
-                <Button asChild variant="outline">
-                  <Link href={`${base}/sin-cita${barbero ? `?barbero=${barbero}` : ""}`}>
-                    <DoorOpen className="size-4" /> {a.walkIn}
-                  </Link>
-                </Button>
-              </>
-            ) : null}
-            <Button asChild variant="outline">
-              <Link href={`${base}/indicadores?desde=${day.date}&hasta=${day.date}${barbero ? `&barbero=${barbero}` : ""}`}>
-                <ChartColumn className="size-4" /> {t.agendaStats.link}
-              </Link>
-            </Button>
-          </div>
-        }
+        actions={<AgendaActions base={base} canManage={canManage} newDate={day.date < day.today ? day.today : day.date} one={one} from={day.date} to={day.date} />}
       />
 
       {!canManage ? <Alert>{a.readOnly}</Alert> : null}
       <Card>
-        <CardContent className="grid gap-3 pt-6">
+        <CardContent className="grid gap-4 pt-6">
+          <AgendaViewSwitch base={base} vista="dia" fecha={day.date} barberos={barberos} />
           <div className="flex items-center justify-between gap-2">
-            <Button asChild variant="outline" size="sm">
+            <Button asChild variant="outline" size="icon" className="size-11">
               <Link href={href(addDaysToDate(day.date, -1))} aria-label={a.previousDay}>
                 <ChevronLeft className="size-4" />
               </Link>
             </Button>
-            <p className="text-center font-medium first-letter:uppercase">{title}</p>
-            <Button asChild variant="outline" size="sm">
+            <div className="grid justify-items-center gap-1 text-center">
+              <p className="font-medium first-letter:uppercase">{title}</p>
+              {day.date !== day.today ? (
+                <Link href={href(day.today)} className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                  {a.today}
+                </Link>
+              ) : null}
+            </div>
+            <Button asChild variant="outline" size="icon" className="size-11">
               <Link href={href(addDaysToDate(day.date, 1))} aria-label={a.nextDay}>
                 <ChevronRight className="size-4" />
               </Link>
             </Button>
           </div>
-          <form method="get" className="flex flex-wrap items-end gap-3">
-            <div className="grid gap-1.5">
-              <Label htmlFor="agenda-fecha">{t.barbershop.date}</Label>
-              <Input id="agenda-fecha" type="date" name="fecha" defaultValue={day.date} />
-            </div>
-            <div className="grid gap-1.5">
-              <Label htmlFor="agenda-barbero">{t.barbershop.professional}</Label>
-              <Select id="agenda-barbero" name="barbero" defaultValue={barbero ?? ""}>
-                <option value="">{a.allProfessionals}</option>
-                {all.professionals.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-              </Select>
-            </div>
-            <Button type="submit" variant="outline">
-              {a.filter}
-            </Button>
-            {day.date !== day.today ? (
-              <Button asChild variant="ghost">
-                <Link href={href(day.today)}>{a.today}</Link>
-              </Button>
-            ) : null}
-          </form>
+          <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={barberos} />
         </CardContent>
       </Card>
 
       {day.professionals.length === 0 ? (
-        <EmptyState
-          icon={<CalendarDays className="size-6" />}
-          title={a.noProfessionals}
-          description={a.setupCatalog}
-          action={
-            <Button asChild variant="outline">
-              <Link href={`/panel/${slug}/barberia`}>{a.goToBarbershop}</Link>
-            </Button>
-          }
-        />
+        <NoProfessionals slug={slug} />
       ) : (
         day.professionals.map((p) => {
           const list = day.appointments.filter((x) => x.professionalId === p.id);
@@ -302,5 +280,48 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
         })
       )}
     </div>
+  );
+}
+
+/** Acciones de la cabecera. Nueva cita, llegada sin cita e indicadores reciben el barbero solo si hay uno elegido. */
+function AgendaActions({ base, canManage, newDate, one, from, to }: { base: string; canManage: boolean; newDate: string; one?: string; from: string; to: string }) {
+  const q = one ? `&barbero=${one}` : "";
+  return (
+    <div className="flex flex-wrap gap-2">
+      {canManage ? (
+        <>
+          <Button asChild>
+            <Link href={`${base}/nueva?fecha=${newDate}${q}`}>
+              <Plus className="size-4" /> {a.newAppointment}
+            </Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link href={`${base}/sin-cita${one ? `?barbero=${one}` : ""}`}>
+              <DoorOpen className="size-4" /> {a.walkIn}
+            </Link>
+          </Button>
+        </>
+      ) : null}
+      <Button asChild variant="outline">
+        <Link href={`${base}/indicadores?desde=${from}&hasta=${to}${q}`}>
+          <ChartColumn className="size-4" /> {t.agendaStats.link}
+        </Link>
+      </Button>
+    </div>
+  );
+}
+
+function NoProfessionals({ slug }: { slug: string }) {
+  return (
+    <EmptyState
+      icon={<CalendarDays className="size-6" />}
+      title={a.noProfessionals}
+      description={a.setupCatalog}
+      action={
+        <Button asChild variant="outline">
+          <Link href={`/panel/${slug}/barberia`}>{a.goToBarbershop}</Link>
+        </Button>
+      }
+    />
   );
 }

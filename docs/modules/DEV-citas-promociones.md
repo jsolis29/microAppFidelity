@@ -826,3 +826,36 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   preconfigurado), detalle con acciones de ciclo de vida (con confirmación), edición según estado y "Duplicar como borrador".
   Entrada "Promociones" en el menú (en el celular queda en "Más").
 - **Abierto para el PO**: ¿una promoción "Programada" debería admitir campañas de anuncio antes de empezar? Hoy no.
+
+### Notas de INC-12 (vista de semana y filtro de varios barberos; CIT-05 P1)
+
+- **Ruta**: la misma `/panel/[slug]/agenda` con `?vista=semana` (sin `vista` = día). Así fecha y barberos se conservan al cambiar
+  de vista con el selector "Día | Semana" y los enlaces existentes a la agenda siguen igual. `fecha` puede ser cualquier día de la
+  semana; se normaliza al lunes.
+- **Semana**: de lunes 00:00 a lunes siguiente 00:00 **locales** del negocio (lunes primero, como el editor de horarios),
+  convertidos a UTC; una sola consulta de citas para el rango. Las citas caen en el día local de `starts_at` (23:30 local que en
+  UTC ya es el día siguiente queda en su día). Reglas puras en `barbershop/agenda-week.ts` (`weekStartOf`, `weekDates`,
+  `localWeekBounds`, `groupByLocalDay`, `professionalDayOff`, `readProfessionalFilter`, `agendaHref`), con pruebas unitarias.
+- **Servicio** `getAgendaWeek` (`appointment:read`, igual que el día; Zod `agendaWeekSchema`). Por día: citas (hora, primer nombre
+  del cliente o invitado, servicio, barbero, estado), cuántas **no canceladas** hay (CIT-RN-25), barberos que no atienden
+  (`NO_SHIFT` sin turno ese día de la semana, `TIME_OFF` con días libres que cubren todos sus turnos; un bloqueo parcial no cuenta)
+  y `closed` si ninguno de los barberos **activos** mostrados atiende (los inactivos nunca cuentan ni salen como libres). La vista es de solo lectura: cada cita abre su detalle y cada día abre la
+  vista de día, donde están las acciones.
+- **Filtro de varios barberos** (día y semana): `?barbero=<id>&barbero=<id>` (formulario GET con casillas, sin JS; el enlace se
+  comparte). Zod: UUID, sin repetir, máximo 20; la página descarta lo inválido antes de llamar (`readProfessionalFilter`) para que
+  un enlace viejo no rompa. `?barbero=<id>` único de antes sigue funcionando. "Todos" quita el filtro.
+  - Opciones del filtro: activos + los que tienen citas en el rango (inactivos incluidos, misma regla de INC-03) + los pedidos que
+    son del negocio. **Un barbero de otro negocio (o borrado) se ignora** y no da NOT_FOUND (convención de la vista de día: un
+    enlace no debe romper la agenda); si no queda ninguno válido se ve a todos.
+  - "Nueva cita", "Llegada sin cita" e "Indicadores" reciben el barbero solo si hay exactamente uno elegido (aceptan uno solo).
+    Indicadores recibe la semana como rango.
+- **UI** (celular primero): en el celular la semana es una lista vertical por día; desde `lg` una rejilla de 7 columnas. Hoy con
+  borde y la insignia "Hoy" (no solo color); "Sin citas" en días vacíos; el estado va como texto en la insignia; las canceladas
+  atenuadas y tachadas. Objetivos táctiles de 44 px en navegación, casillas, días y citas. Sin colores, fuentes ni dependencias
+  nuevas.
+- **Sin migración.** Decisiones del PO: las canceladas se quedan como están (atenuadas, tachadas, sin contar) y el filtro vive
+  solo en la URL (la persistencia se decide con CIT-16 "Mis citas").
+- **Revisión PO**: B-1 "Libre" y "Nadie atiende" se calculan solo con los barberos activos mostrados (`attending`); con solo
+  inactivos mostrados no se marca nada (prueba de integración que falla sin la corrección). N-1 un día "Nadie atiende" con citas no
+  canceladas muestra la insignia de aviso "Nadie atiende · revisa {n} citas". N-2 la rejilla de 7 columnas empieza en `lg`.
+  N-3 `aria-current="date"` va en el enlace del día y su `aria-label` incluye "Hoy". N-4 (prueba manual en un celular) pendiente.

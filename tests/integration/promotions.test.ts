@@ -125,17 +125,67 @@ describe("Promociones: CRUD y ciclo de vida", () => {
     expect((await getPromotion(t.owner, t.business.id, p.id)).promotion).toMatchObject({ effectiveStatus: "SCHEDULED", editMode: "LIVE" });
 
     // Los campos bloqueados se ignoran; el fin se puede extender.
+    // Las condiciones omitidas se conservan (B-1).
     const live = await updatePromotion(t.owner, t.business.id, p.id, { name: "Hack", percent: "99", description: "Nueva descripción", endDate: inDays(20) }, ctx);
-    expect(live).toMatchObject({ name: "Editada", benefitValue: 20, description: "Nueva descripción", terms: null, endsAt: localDayBounds(inDays(20), TZ).end });
+    expect(live).toMatchObject({ name: "Editada", benefitValue: 20, description: "Nueva descripción", terms: "No acumulable.", endsAt: localDayBounds(inDays(20), TZ).end });
     // Acortar no.
     await expect(updatePromotion(t.owner, t.business.id, p.id, { endDate: inDays(15) }, ctx)).rejects.toMatchObject({
       code: "VALIDATION",
       fieldErrors: { endDate: ["Solo puedes extender la fecha de fin."] },
     });
-    // Quitar el fin es extenderlo; luego ya no se puede volver a poner uno.
-    expect((await updatePromotion(t.owner, t.business.id, p.id, {}, ctx)).endsAt).toBeNull();
+    // B-1: `{}` no cambia nada (antes borraba descripción, condiciones y fin a la vez).
+    expect(await updatePromotion(t.owner, t.business.id, p.id, {}, ctx)).toMatchObject({
+      description: "Nueva descripción",
+      terms: "No acumulable.",
+      endsAt: localDayBounds(inDays(20), TZ).end,
+    });
+    // Quitar el fin solo con la casilla explícita; luego ya no se puede volver a poner uno.
+    expect((await updatePromotion(t.owner, t.business.id, p.id, { noEnd: "on", endDate: inDays(20) }, ctx)).endsAt).toBeNull();
     await expect(updatePromotion(t.owner, t.business.id, p.id, { endDate: inDays(40) }, ctx)).rejects.toMatchObject({ code: "VALIDATION" });
-    expect((await auditActions(t.business.id, p.id)).filter((a) => a.action === "promotion.updated")).toHaveLength(3);
+    expect((await auditActions(t.business.id, p.id)).filter((a) => a.action === "promotion.updated")).toHaveLength(4);
+  });
+
+  describe("B-1: edición en vivo sin borrados accidentales", () => {
+    async function published(name: string) {
+      const p = await createPromotion(t.owner, t.business.id, percentInput({ name, description: "Descripción", endDate: inDays(10) }), ctx);
+      await changePromotionStatus(t.owner, t.business.id, p.id, { to: "ACTIVE" }, ctx);
+      return p;
+    }
+    const tenDays = () => localDayBounds(inDays(10), TZ).end;
+
+    it("vaciar el campo de fecha (como llega del formulario) conserva el fin actual", async () => {
+      const p = await published("Fin conservado");
+      for (const endDate of [undefined, "", "   ", null]) {
+        const r = await updatePromotion(t.owner, t.business.id, p.id, { endDate, description: "Otra" }, ctx);
+        expect(r.endsAt, String(endDate)).toEqual(tenDays());
+      }
+    });
+
+    it("noEnd=on quita el fin (aunque venga la fecha prellenada) y lo audita con from/to", async () => {
+      const p = await published("Sin fin explícito");
+      const r = await updatePromotion(t.owner, t.business.id, p.id, { noEnd: "on", endDate: inDays(10) }, ctx);
+      expect(r.endsAt).toBeNull();
+      const updates = (await auditActions(t.business.id, p.id)).filter((a) => a.action === "promotion.updated");
+      expect(updates.at(-1)!.metadata).toEqual({ mode: "LIVE", status: "ACTIVE", endsAt: { from: tenDays().toISOString(), to: null } });
+    });
+
+    it("extender el fin audita metadata.endsAt {from,to}; sin cambio de fin no hay endsAt", async () => {
+      const p = await published("Extiende");
+      await updatePromotion(t.owner, t.business.id, p.id, { endDate: inDays(12) }, ctx);
+      await updatePromotion(t.owner, t.business.id, p.id, { description: "Solo texto" }, ctx);
+      const updates = (await auditActions(t.business.id, p.id)).filter((a) => a.action === "promotion.updated");
+      expect(updates.map((a) => a.metadata)).toEqual([
+        { mode: "LIVE", status: "ACTIVE", endsAt: { from: tenDays().toISOString(), to: localDayBounds(inDays(12), TZ).end.toISOString() } },
+        { mode: "LIVE", status: "ACTIVE" },
+      ]);
+    });
+
+    it("description/terms omitidos se conservan; solo una cadena vacía los borra", async () => {
+      const p = await published("Textos");
+      expect(await updatePromotion(t.owner, t.business.id, p.id, { terms: "Nuevas" }, ctx)).toMatchObject({ description: "Descripción", terms: "Nuevas" });
+      expect(await updatePromotion(t.owner, t.business.id, p.id, { description: "" }, ctx)).toMatchObject({ description: null, terms: "Nuevas" });
+      expect(await updatePromotion(t.owner, t.business.id, p.id, { terms: "  " }, ctx)).toMatchObject({ description: null, terms: null });
+    });
   });
 
   it("CA-PRO-02: ACTIVE con fin ayer se ve 'Finalizada', no admite campañas ni cambios de estado", async () => {
@@ -164,7 +214,9 @@ describe("Promociones: CRUD y ciclo de vida", () => {
   it("un borrador con el fin vencido sigue en borrador y no se activa", async () => {
     const p = await createPromotion(t.owner, t.business.id, percentInput({ name: "Borrador viejo" }), ctx);
     const later = new Date(Date.now() + 60 * DAY);
-    expect((await getPromotion(t.owner, t.business.id, p.id, later)).promotion).toMatchObject({ effectiveStatus: "DRAFT", editMode: "ALL", transitions: [] });
+    // N-1: la vista expone `endPassed` para explicar por qué no se ofrece "Activar".
+    expect((await getPromotion(t.owner, t.business.id, p.id, later)).promotion).toMatchObject({ effectiveStatus: "DRAFT", editMode: "ALL", transitions: [], endPassed: true });
+    expect((await getPromotion(t.owner, t.business.id, p.id)).promotion.endPassed).toBe(false);
     await expect(changePromotionStatus(t.owner, t.business.id, p.id, { to: "ACTIVE" }, ctx, later)).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
       message: "La fecha de fin ya pasó: cámbiala antes de activar.",

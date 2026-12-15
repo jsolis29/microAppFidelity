@@ -12,11 +12,15 @@ import { formatDate, formatDateTime, formatMoney, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { canReschedule } from "@/server/modules/barbershop/appointments";
+import { LINK_CUSTOMER_WINDOW_DAYS } from "@/server/modules/barbershop/links";
 import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/agenda-service";
+import { getAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import {
   findSlotsAction,
+  linkAppointmentCustomerAction,
+  openReminderAction,
   rescheduleAppointmentAction,
   searchAgendaCustomersAction,
   stampAppointmentAction,
@@ -24,6 +28,7 @@ import {
   voidAttendanceAction,
 } from "../actions";
 import { BookingForm, CustomerPicker } from "../booking-form";
+import { ReminderButton } from "./reminder-button";
 
 export const metadata = { title: "Cita" };
 
@@ -41,6 +46,8 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
   if (!can(b.actor, "appointment:manage", b.businessId)) redirect(agendaHref);
   const appt = await getAppointment(b.actor, b.businessId, appointmentId).catch(asNotFound);
   const setup = await getBookingSetup(b.actor, b.businessId);
+  const reminder = await getAppointmentReminder(b.actor, b.businessId, appt.id);
+  const rm = a.reminder;
   const start = utcToZoned(appt.startsAt, appt.timezone);
   const end = utcToZoned(appt.endsAt, appt.timezone);
   const editable = canReschedule(appt.status);
@@ -54,6 +61,10 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
   // Ajuste manual de sellos (ficha del cliente): para corregir el sello de una asistencia anulada.
   const adjustHref = appt.profileId && can(b.actor, "stamp:adjust", b.businessId) ? `/panel/${slug}/clientes/${appt.profileId}` : null;
   const searchCustomers = can(b.actor, "customer:read", b.businessId) ? searchAgendaCustomersAction.bind(null, slug) : null;
+  // INC-14 (CIT-17): vincular una visita atendida sin registro a un cliente (30 días). Vincular nunca da sello.
+  const canLink = appt.linkCustomerProblem === null && searchCustomers !== null;
+  const lk = a.link;
+  const linkStampNote = appt.stampMode === "OFF" ? lk.noStampOff : appt.isStampDay ? lk.noStampToday : lk.noStampOtherDay;
 
   return (
     <div className="grid max-w-3xl gap-6">
@@ -80,6 +91,57 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
           {appt.notes ? <p className="whitespace-pre-line text-muted-foreground">{appt.notes}</p> : null}
         </CardContent>
       </Card>
+
+      {editable || reminder.lastOpenedAt ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{rm.title}</CardTitle>
+            <CardDescription>{rm.description}</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            {reminder.lastOpenedAt ? (
+              <p className="font-medium">
+                {rm.lastOpened.replace("{fecha}", formatDateTime(reminder.lastOpenedAt, appt.timezone))}
+                {reminder.lastOpenedByName ? ` ${rm.lastOpenedBy.replace("{nombre}", reminder.lastOpenedByName)}` : ""}
+              </p>
+            ) : null}
+            {reminder.lastOpenedStale ? <Alert tone="warning">{rm.stale[reminder.lastOpenedStale]}</Alert> : null}
+            {reminder.eligible && reminder.text ? (
+              <>
+                <p className="text-muted-foreground">
+                  {rm.to}: <span className="tabular-nums text-foreground">{reminder.phoneLabel}</span>
+                  {reminder.source ? ` (${rm[`source${reminder.source}`]})` : ""}
+                </p>
+                {reminder.landline ? <Alert tone="warning">{rm.landline}</Alert> : null}
+                <div className="grid gap-1">
+                  <p className="text-xs font-medium text-muted-foreground">{rm.preview}</p>
+                  <p className="whitespace-pre-line break-words rounded-md border bg-muted/40 p-3">{reminder.text}</p>
+                </div>
+                <ReminderButton timezone={appt.timezone} opened={reminder.lastOpenedAt !== null && !reminder.lastOpenedStale} openAction={openReminderAction.bind(null, slug, appt.id)} />
+              </>
+            ) : reminder.problemMessage ? (
+              <p className="text-muted-foreground">{reminder.problemMessage}</p>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {canLink ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{lk.title}</CardTitle>
+            <CardDescription>{lk.description}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ActionForm action={linkAppointmentCustomerAction.bind(null, slug, appt.id)} successMessage={lk.done}>
+              <p className="text-sm text-muted-foreground">{linkStampNote}</p>
+              <CustomerPicker searchCustomers={searchCustomers} registeredOnly linkSubmit={{ label: lk.submit, warning: lk.hint, pickFirst: lk.pickFirst }} />
+            </ActionForm>
+          </CardContent>
+        </Card>
+      ) : appt.linkCustomerProblem === "TOO_OLD" ? (
+        <p className="text-sm text-muted-foreground">{lk.tooOld.replace("{n}", String(LINK_CUSTOMER_WINDOW_DAYS))}</p>
+      ) : null}
 
       {appt.attendanceVoidedAt ? (
         <Alert tone="warning">
@@ -206,7 +268,7 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
                       : null;
                 return (
                   <li key={e.id} className="grid gap-0.5 border-l-2 pl-3">
-                    <span className="font-medium">{a.events[e.type]}</span>
+                    <span className="font-medium">{e.type === "UPDATED" && (e.data as { linked?: unknown } | null)?.linked === true ? a.events.LINKED : a.events[e.type]}</span>
                     {detail ? <span>{detail}</span> : null}
                     <span className="text-xs text-muted-foreground">
                       {formatDateTime(e.createdAt, appt.timezone)}

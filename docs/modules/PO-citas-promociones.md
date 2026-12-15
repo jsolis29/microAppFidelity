@@ -275,7 +275,7 @@ Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.
 ### 2.3 Reglas de negocio
 
 **Ciclo de vida de la promoción**
-- PRO-RN-01: Transiciones: DRAFT → ACTIVE, ACTIVE ⇄ PAUSED, ACTIVE o PAUSED → ENDED. ENDED es terminal (se puede duplicar como borrador nuevo). Solo un DRAFT se puede editar libremente. En ACTIVE o PAUSED solo cambian la descripción, las condiciones y `endsAt` (que solo se puede extender).
+- PRO-RN-01: Transiciones: DRAFT → ACTIVE, ACTIVE ⇄ PAUSED, ACTIVE o PAUSED → ENDED. ENDED es terminal. Cualquier promoción (en cualquier estado) se puede duplicar como borrador nuevo (revisión de INC-08). Solo un DRAFT se puede editar libremente. En ACTIVE o PAUSED solo cambian la descripción, las condiciones y `endsAt` (que solo se puede extender).
 - PRO-RN-02: Una promoción pasa a ENDED sola al llegar a `endsAt`. Se **calcula al leer** (`effectiveStatus`), sin un cron, siguiendo el patrón de vencimiento perezoso de tarjetas y recompensas.
 - PRO-RN-03: Solo se preparan campañas de promociones en estado efectivo ACTIVE. Pausar o finalizar una promoción **bloquea** que se marquen más envíos en sus campañas preparadas. Los ya marcados se conservan.
 - PRO-RN-04: `PERCENT` va de 1 a 100 y es entero. `FIXED_AMOUNT` es > 0 en la moneda del negocio. `CUSTOM` requiere `benefitText`. `startsAt < endsAt` si hay fin.
@@ -299,9 +299,9 @@ Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.
 
 **Compositor y variables**
 - PRO-RN-08: Variables permitidas: `{nombre_cliente}` (primer nombre de `displayName`), `{nombre_negocio}`, `{nombre_promocion}`, `{fecha_vencimiento}` (`endsAt` con formato `d 'de' MMMM` en la zona del negocio), `{beneficio}` (por ejemplo "15 % de descuento", "₡2 000 de descuento" o `benefitText`). Cualquier otra `{...}` es un **error de validación**.
-- PRO-RN-09: Si el mensaje usa `{fecha_vencimiento}` y la promoción no tiene `endsAt`, se produce un error: "Esta promoción no vence: quitá {fecha_vencimiento} o agregá una fecha de fin".
+- PRO-RN-09: Si el mensaje usa `{fecha_vencimiento}` y la promoción no tiene `endsAt`, se produce un error: "Esta promoción no vence: quita {fecha_vencimiento} o agrega una fecha de fin" (en "tú", revisión de INC-10).
 - PRO-RN-10: Largo máximo de 600 caracteres renderizados (margen para la URL de wa.me). No se permiten mensajes vacíos ni solo variables.
-- PRO-RN-11: Se agrega siempre un **pie no editable**: "Respondé BAJA si no querés recibir más promociones de {nombre_negocio}." (modo manual) o el botón de baja de la plantilla (modo API).
+- PRO-RN-11: Se agrega siempre un **pie no editable**: "Responde BAJA si no quieres recibir más promociones de {nombre_negocio}." (modo manual; en "tú", revisión de INC-10) o el botón de baja de la plantilla (modo API).
 - PRO-RN-12: La vista previa usa un cliente contactable real del segmento (o datos de ejemplo si hay 0) y muestra el contador de caracteres.
 - PRO-RN-13: Al renderizar se escapan los saltos de línea y los caracteres especiales para la URL (`encodeURIComponent`). El nombre del cliente se trunca a 40 caracteres y se quitan caracteres de control.
 
@@ -804,6 +804,343 @@ Fecha: 2026-12-14 · Rama `feature/consentimiento-whatsapp` (sin commit) · Revi
 - **N-4. La exclusión por número** (PRO-RN-23) es condición de entrada para INC-11 y debe planificarse en INC-09.
 - **N-5. Revisión legal (D11).** Hay que actualizar `/legal/privacidad`: finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, y los derechos de acceso, rectificación, cancelación y oposición. Es condición para **lanzar** el módulo 2, no para hacer el merge de INC-07.
 
+## Revisión PO de INC-08 "Promociones: CRUD y ciclo de vida"
+
+Fecha: 2026-12-14 · Ya integrado en `main` (PR #11, commits `85b913a..5996122`) · Revisado con `git diff` y los archivos nuevos, contra §0.1 (permisos), §2.1, PRO-01, PRO-02 y PRO-03, PRO-RN-01 a 04, PRO-RN-28, CA-PRO-01 y CA-PRO-02, y las "Notas de INC-08" del DEV. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON CAMBIOS.** El modelo sigue §2.1 al pie de la letra, PRO-RN-04 se hace cumplir dos veces (Zod y CHECKs con `COALESCE(..., false)`), el estado efectivo se calcula al leer sin cron, RLS está forzado y las pruebas cubren la matriz de transiciones, los bordes de fecha, permisos, IDOR, CHECKs y RLS. Como ya está en `main`, el bloqueante B-1 se corrige en un PR de seguimiento **antes de empezar INC-11** (campañas).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| §2.1: modelo `Promotion` (beneficio, vigencia, estado, plantilla, `createdById`) | ✔ Cumple | `prisma/schema.prisma` (`model Promotion`), migración `20261221000000_promotions/migration.sql:11-29`. `@@unique([id, business_id])` listo para la FK compuesta de `campaigns`. Cumpleaños fuera (P2), como corresponde. |
+| PRO-01: crear un borrador con beneficio, vigencia y condiciones | ✔ Cumple | `service.ts:118-139`. Días locales del negocio, fin vencido rechazado con error de campo. |
+| PRO-02: activar, pausar, reanudar y finalizar | ✔ Cumple | `service.ts:190-217`, fila bloqueada con `FOR UPDATE` (`service.ts:46-51`), doble clic sin efecto (`service.ts:203`). Confirmación en cada acción; "Finalizar" marcado como peligroso. |
+| PRO-03: elegir un tipo | ✔ Cumple | Tarjetas de tipo en `nueva/page.tsx`; beneficios por plantilla en `domain.ts:115-121`, iguales a la tabla de §2.1. |
+| PRO-RN-01: transiciones y edición por estado | ✔ Cumple (ver B-1) | Matriz en `domain.ts:35-40`; edición `ALL`/`LIVE`/`NONE` en `domain.ts:97-102`; campos bloqueados se ignoran en vivo (probado). |
+| PRO-RN-02: fin automático al leer | ✔ Cumple | `effectiveStatus` en `domain.ts:56-67`; borde `endsAt = now` ya es ENDED (probado). |
+| PRO-RN-03: campañas solo con estado efectivo ACTIVE | ✔ Cumple (preparado) | `canPrepareCampaign` en `domain.ts:70-72`. Se hará cumplir de verdad en INC-11, que **debe** llamarla dentro de la transacción de preparar y de marcar enviado. |
+| PRO-RN-04: rangos del beneficio y fechas | ✔ Cumple | Zod (`schemas.ts:52-84`) + CHECKs (`migration.sql:45-61`). PERCENT entero 1-100, FIXED_AMOUNT > 0 en centavos, CUSTOM con texto ≤ 120, `starts_at < ends_at`. |
+| PRO-RN-28: auditoría | ✔ Cumple | `promotion.created`, `activated`, `paused`, `resumed`, `ended`, `updated`, `duplicated`, sin texto libre en los metadatos (`service.ts:33-39`). Ver N-3 sobre las etiquetas. |
+| CA-PRO-01: PERCENT = 0 → "El porcentaje debe estar entre 1 y 100" | ✔ Cumple | `es.ts` `errors.percentRange`; probado en unitaria e integración. |
+| CA-PRO-02: ACTIVE con fin ayer → "Finalizada" y sin campañas | ✔ Cumple | Probado en `tests/integration/promotions.test.ts:141-162`: lista "Finalizada", sin transiciones ni edición, `canPrepareCampaign` falso. |
+| §0.1: permisos | ✔ Cumple | `rbac.ts:30-32, 55-56, 82`. OWNER y MANAGER gestionan; super admin solo lee; el EMPLOYEE no ve la sección (menú oculto y FORBIDDEN → 404). Probado en unitaria e integración. |
+| Aislamiento entre negocios | ✔ Cumple | IDOR → NOT_FOUND y RLS probados (`promotions.test.ts:222-280`). |
+| Textos en "tú", móvil primero | ✔ Cumple | Sin voseo en `es.ts:391-480`. Formularios en una columna en el celular (`sm:grid-cols-2`), acciones con `flex-wrap`, entrada en "Más". |
+
+**Fallos sobre las decisiones del desarrollador**
+
+1. **(a) ACTIVE con inicio futuro se muestra "Programada" y no admite campañas.** ✔ **Aprobado para el MVP.** Es la lectura correcta de PRO-RN-03 ("estado efectivo ACTIVE"), y el aviso `scheduledHint` explica la situación. **Recomendación sobre las campañas de anuncio:** **no** permitirlas en INC-11. Con el límite de 2 mensajes al mes (D6), un anuncio previo gasta la mitad del cupo del cliente, y quien llega antes del inicio a pedir el descuento genera un conflicto en el mostrador. Lo registro como mejora **P1** ("Anunciar una promoción programada"), con tres condiciones: que empiece en 7 días o menos, que el mensaje incluya obligatoriamente la fecha de inicio (variable `{vigencia}`), y que el compositor lo etiquete como "Anuncio". Si el negocio necesita anunciar hoy, puede activar la promoción con inicio hoy.
+2. **(b) Un DRAFT sigue DRAFT aunque sus fechas pasen.** ✔ **Aprobado.** Nunca se publicó y se puede corregir. Activarlo con el fin vencido da `END_IN_PAST`. Falta explicarlo en la pantalla (N-1).
+3. **(c) `endsAt` exclusivo a las 00:00 locales del día siguiente al último.** ✔ **Aprobado.** El dueño piensa en "último día incluido" (así lo dice el hint `endDateHint`) y el sistema compara instantes sin ambigüedad. `lastDayOf` (`service.ts:61-63`) hace bien la conversión inversa.
+4. **(d) Quitar la fecha de fin cuenta como extensión.** ✔ **Aprobado en la regla, ✘ en la forma (B-1).** Lógicamente es una extensión, pero hoy se logra **vaciando el campo** y es **irreversible**: después ya no se le puede volver a poner fecha (`domain.ts:108-112`) y la promoción queda vigente hasta que alguien recuerde "Finalizar".
+5. **(e) Duplicar desde cualquier estado** (la spec solo hablaba de ENDED). ✔ **Aprobado.** Ampliarlo es útil: crear una variante de una promoción vigente (por ejemplo 15 % → 20 %) sin tocar la original, que no se puede editar libremente. La copia siempre es un borrador nuevo, con "(copia)" en el nombre, y la original no cambia (probado). Actualizo PRO-RN-01: "Cualquier promoción se puede duplicar como borrador nuevo".
+6. **(f) `promotion:read` para el super admin y `promotion:manage` solo para OWNER y MANAGER.** ✔ **Aprobado.** Coincide con §0.1 ("✔ (lectura)"); manda el PO sobre el DEV §3. El aviso "Solo lectura" en la lista es correcto.
+
+**Bloqueantes** (PR de seguimiento antes de INC-11)
+
+- **B-1. Quitar el fin de una promoción publicada ocurre en silencio con solo vaciar el campo, y no tiene vuelta atrás.**
+  - Dónde: `src/app/panel/[slug]/promociones/[promotionId]/page.tsx:122-129` (campo de fecha), `schemas.ts:24-28` y `105-109` (vacío u omitido = `null`), `service.ts:169-175` (`null` se guarda como "sin fin"). Además, como cada campo omitido se interpreta como "borrar", `updatePromotion(..., {})` sobre una publicada borra la descripción, las condiciones **y** el fin a la vez (lo confirma la prueba `promotions.test.ts:136`).
+  - Riesgo: en el celular, un campo de fecha se vacía con un toque. El dueño cree que guardó la descripción y la promoción queda sin vencimiento para siempre, y los mensajes de campañas futuras dirán "sin fecha de fin".
+  - **Corrección pedida:**
+    1. En la edición en vivo, campo vacío u omitido = **conservar** el fin actual. Para quitarlo, una casilla explícita `noEnd` ("Sin fecha de fin") que solo se muestra si hoy tiene fin, con el hint "Si la marcas, la promoción no vencerá y no podrás volver a ponerle fecha. Para cortarla usa Finalizar."
+    2. En `promotionLiveSchema`, `description` y `terms` omitidos (`undefined`) = conservar; solo una cadena vacía los borra.
+    3. Auditar el cambio de fin en `promotion.updated` con `metadata.endsAt: { from, to }` (fechas, no texto libre).
+    4. Pruebas: vaciar el campo conserva el fin; `noEnd=on` lo quita; `{}` no cambia nada; el registro de auditoría trae `from` y `to`.
+
+**No bloqueantes**
+
+- **N-1. Borrador con el fin vencido: el botón "Activar" desaparece sin explicación.** `availableTransitions` lo filtra (`domain.ts:86-88`) y la página no muestra ningún aviso (`[promotionId]/page.tsx:43-44`). Mostrar un `Alert` con `errors.activateEndInPast` ("La fecha de fin ya pasó: cámbiala antes de activar.") cuando `effectiveStatus === "DRAFT"` y el fin ya pasó.
+- **N-2. "Pausar" en una programada.** El texto `confirm.PAUSED` dice "deja de estar vigente", pero una programada todavía no lo estaba. Usar "La promoción no entrará en vigencia hasta que la reanudes." cuando `effectiveStatus === "SCHEDULED"`.
+- **N-3. El registro de auditoría muestra la clave cruda** ("promotion.activated"): faltan etiquetas en `src/components/audit/audit-table.tsx:4` (`ACTION_LABELS`). Agregar "Promoción creada / editada / activada / pausada / reanudada / finalizada / duplicada". Pasa lo mismo con las acciones de citas y consentimiento: conviene corregirlas juntas.
+- **N-4. Ejemplo con moneda fija.** `es.ts:404` dice "₡2000" aunque el negocio use otra moneda. Usar un ejemplo sin símbolo ("Ej.: 2000 de descuento en tu próxima visita") o formatearlo con la moneda del negocio.
+- **N-5. Texto sin usar.** `errors.changedMeanwhile` (`es.ts:478`) no se usa en ningún lado: quitarlo o usarlo.
+- **N-6. Para INC-11:** `canPrepareCampaign` debe evaluarse con la fila bloqueada (`FOR UPDATE`) al preparar **y** al marcar cada envío (PRO-RN-03 y el caso "Promoción PAUSED con campaña a medias" de §2.6). Agregar una prueba de que pausar o finalizar bloquea "Lo envié" en una campaña ya preparada.
+
+## Revisión PO de INC-09 "Segmentos y contactables + lista no contactar"
+
+Fecha: 2026-12-14 · Rama `feature/segmentos` (cambios sin commit) · Revisado con `git diff`, `git status` y los archivos nuevos (`messaging/segments-domain.ts`, `segments.ts`, `exclusions.ts`, migración `20261222000000_contact_exclusions`, `/promociones/segmentos`, `/promociones/no-contactar`, ficha del cliente, `tests/unit/messaging-segments.test.ts`, `tests/integration/segments.test.ts`) contra PRO-04, PRO-05, PRO-RN-05 a 07, 23, 25, 26, CA-PRO-03, CA-PRO-04, N-4 de INC-07 y N-8 de INC-03, y las "Notas de INC-09" del DEV. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES. No hay bloqueos.** Las definiciones de la tabla de segmentos están en SQL dentro de `withTenant`, en la zona del negocio y sin anonimizados; el cálculo de contactables es puro y probado; la lista "no contactar" va por número, con historial protegido por trigger, RLS forzado y auditoría sin el teléfono.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-04: elegir segmento y ver contactables | ✔ Cumple | `/promociones/segmentos`: formulario GET con los parámetros del PO por defecto, "Segmento: N · Contactables: M". Enlace desde la lista y desde el detalle con el segmento sugerido por tipo. |
+| PRO-05: por qué se excluye | ✔ Cumple (ver N-3) | Desglose con los 5 motivos, siempre visibles aunque estén en 0. La sugerencia de §2.6 aparece con 0 contactables, en "tú" ("Invita a tus clientes…"). |
+| Tabla de segmentos (`ALL`, `FREQUENT`, `NEW`, `INACTIVE`, `MIN_VISITS`, `NEAR_REWARD`, `REWARD_AVAILABLE`) | ✔ Cumple | `segments.ts` `membersSql`. Defaults F=3/D=90, D=30, D=45, N=5/D=180, K=2 (Zod, `schemas.ts`). `minDays ≤ days`. BIRTHDAY no existe (P2), como corresponde. |
+| Definición de actividad (días, no eventos) | ✔ Cumple, con fallo (5) | Unión de `customer_visit_days` (visitas no anuladas) y días locales con STAMP; `count(DISTINCT día)`. |
+| PRO-RN-05: segmento ≠ contactables | ✔ Cumple, con fallo (4) | `computeReach`: consentimiento GRANTED vigente ∩ E.164 igual al consentido ∩ fuera de la lista ∩ frecuencia, y deduplicación. Segmento = contactables + desglose. |
+| PRO-RN-06: conteo en vivo | ✔ Cumple | Se recalcula en cada "Calcular". El snapshot es de INC-11. |
+| PRO-RN-07: SQL en `withTenant` + prueba por segmento con bordes | ✔ Cumple | Pruebas con día D exacto y D+1, anonimizados, recompensa pendiente, programa inactivo, varios sellos el mismo día, visita anulada. Falta un borde (N-2). |
+| PRO-RN-23: exclusión por número (OWNER/MANAGER) | ✔ Cumple | `contact_exclusions`: CHECK E.164, índice único parcial (una vigente por número), trigger que solo admite "quitar", RLS `FORCE`. Motivo con códigos fijos (sin texto libre). Desde la lista y desde la ficha. |
+| PRO-RN-25: límite de frecuencia | ⚠ Regla lista, fuente pendiente | `withinFrequencyLimit` (2 en 30 × 24 h, ≥ 7 × 24 h) probado en los bordes. `campaignSendHistory` devuelve vacío porque no hay campañas: **TODO(INC-11)** aceptado (ver fallo 3). |
+| PRO-RN-26: deduplicación por número | ✔ Cumple | Gana el perfil más reciente entre los que pasaron 1-4; si el más reciente no tiene consentimiento, cuenta el otro (probado). |
+| CA-PRO-03: "Segmento: 10 · Contactables: 2", desglose 8 | ✔ Cumple | Probado en unitaria e integración (6 NO_CONSENT + 1 INVALID_PHONE + 1 EXCLUDED). |
+| CA-PRO-04: 8/10 con K=2 en "Cerca"; 10/10 con premio en "Con premio sin canjear" | ✔ Cumple | `segments.test.ts` (NEAR_REWARD y REWARD_AVAILABLE). |
+| INC-07 N-4: exclusión por número antes de INC-11 | ✔ Resuelto | `activeExcludedPhonesTx` queda disponible para la revalidación de PRO-RN-18 en INC-11. |
+| INC-03 N-8: `guest_phone` nunca entra | ✔ Cumple | Los segmentos solo leen `customer_business_profiles`; prueba explícita con citas de invitado y números consentidos en otros perfiles. |
+| Datos personales mínimos | ✔ Cumple | `previewSegment` devuelve solo números; `sampleContactable` (`promotion:manage`) solo `{ profileId, firstName }` (probado con `toEqual`). Auditoría `contact_exclusion.added/removed` sin el teléfono. |
+| Permisos y aislamiento | ✔ Cumple, con fallo (6) | Matriz probada en unitaria e integración; IDOR → NOT_FOUND y RLS probados. |
+| Textos en "tú", etiquetas honestas, móvil primero | ✔ Cumple (ver N-4) | Sin voseo en los textos nuevos de `es.ts`. Controles de 44 px (`min-h-11`, `h-11`), botón "Calcular" a todo el ancho en el celular, lista en tarjetas con `flex-wrap`, quitar con confirmación. |
+
+**Fallos sobre las preguntas y decisiones del desarrollador**
+
+1. **¿La anonimización debe quitar el número de "no contactar"?** ✘ **No. Se conserva.** La lista es una **lista de supresión**: existe para respetar la **oposición** del titular del número (derecho de oposición, Ley 8968), y borrarla al anonimizar tendría el efecto contrario: si esa persona (u otra con el mismo número) se vuelve a registrar y acepta, el negocio la contactaría pese a la oposición anterior. Guarda el mínimo indispensable (número, código de motivo y fechas), sin nombre ni vínculo al perfil más allá del `profileId` del evento de auditoría, que tras la anonimización ya no identifica a nadie. Condiciones:
+   - la anonimización **no** toca `contact_exclusions` (el trigger ya impide borrarlas) y la ficha anonimizada no ofrece "No contactar" (ya es así);
+   - agregar una prueba: anonimizar a un cliente con el número en la lista deja la exclusión vigente y el número sigue fuera de los contactables si otro perfil lo usa (N-1);
+   - la política de privacidad (INC-07 N-5, D11) debe mencionar que el número se conserva en la lista de supresión para respetar la oposición. Si el titular pide expresamente que se borre también de la lista, el OWNER lo quita a mano (queda en el historial). La revisión legal puede cambiar esto.
+2. **NEAR_REWARD con una recompensa AVAILABLE en otra tarjeta.** ✔ **Se mantiene por tarjeta.** La tabla dice "una tarjeta ACTIVE … sin recompensa AVAILABLE": la condición es de la tarjeta. Si al cliente le faltan 2 sellos en la tarjeta B, el mensaje "te faltan 2 sellos" es verdadero aunque tenga un premio en la tarjeta A, y ese cliente también aparece en "Con premio sin canjear", que es lo correcto. La deduplicación de PRO-RN-26 evita el doble mensaje dentro de una campaña. Aclaro la tabla: "con **esa** tarjeta sin recompensa AVAILABLE".
+3. **Límite de frecuencia por número o por perfil.** ✔ **Por número, y en INC-11 también por perfil (unión).** La regla protege a la **persona** que recibe los mensajes, y la persona es el número (la misma lógica que la deduplicación). Pero contar solo por número deja un hueco: si el cliente cambia de teléfono y vuelve a aceptar, el número nuevo arranca con el cupo lleno. Pedido para INC-11: `sendsByPhone` cuenta los envíos cuyo `phone_e164` es el número **o** cuyo `profile_id` es alguno de los perfiles del segmento con ese número (unión, sin contar dos veces el mismo envío), con una prueba de cambio de número.
+4. **Precedencia NO_CONSENT → INVALID_PHONE → EXCLUDED → FREQUENCY_LIMIT → DUPLICATE_PHONE.** ✔ **Aprobada.** Va de la base legal a lo operativo y hace que el desglose sume exactamente la diferencia (CA-PRO-03). Que un número de la lista sin consentimiento cuente como "Sin consentimiento" es correcto: la causa primera es la falta de base legal.
+5. **Sellos de una cita con la asistencia anulada cuentan como actividad.** ✔ **Aprobado para el MVP.** Es la definición literal (actividad = STAMP o visita no anulada) y es coherente con CIT-RN-15: anular la asistencia **no** revierte el sello. El impacto es mínimo (un día de actividad de más en un caso raro). Si en P1 el ajuste manual pasa a enlazarse con la cita, se revisa. Falta probarlo (N-2).
+6. **Permisos.** ✔ **Aprobados:** `contact:exclude` solo OWNER y MANAGER (PRO-RN-23; ni el EMPLOYEE ni el super admin); ver la lista con `consent:read` (OWNER, MANAGER, super admin en lectura: es un dato de consentimiento); segmentos con `promotion:read` (solo números); ejemplo con `promotion:manage` (único que devuelve un nombre). No crear `consent:manage`: la división de INC-07 (`consent:read` / `consent:withdraw`) es la vigente; actualizo la referencia de PRO-RN-22 en una próxima versión del documento. El EMPLOYEE sigue registrando "respondió BAJA" como retiro del consentimiento, que también saca al cliente de los contactables.
+7. **"Los últimos D días" inclusivo (de hoy − D a hoy).** ✔ **Aprobado.** Es lo que pide PRO-RN-07 ("día D exacto" dentro) y deja a INACTIVE como complemento exacto (última actividad **anterior** a hoy − D), sin huecos ni solapes: con D = 45, quien vino hace 45 días no es inactivo y quien vino hace 46 sí. Aclaro la tabla: "en los últimos D días (de hoy − D a hoy, ambos incluidos, en fechas del negocio)".
+
+**Bloqueantes**
+
+Ninguno.
+
+**No bloqueantes**
+
+- **N-1. Prueba de anonimización + lista** (fallo 1): anonimizar a un cliente cuyo número está en la lista deja la fila vigente (`removed_at IS NULL`), y un perfil nuevo con ese número y consentimiento cuenta como `EXCLUDED`.
+- **N-2. Bordes que faltan probar:** (a) un sello STAMP de una cita con la asistencia anulada cuenta como día de actividad (fallo 5); (b) INACTIVE para un perfil cuya única actividad es un sello (sin visita).
+- **N-3. Distinguir "se dio de baja" dentro de "Sin consentimiento".** PRO-05 menciona la baja como motivo propio. Sin cambiar la precedencia ni la suma, mostrar debajo de "Sin consentimiento de WhatsApp" una línea secundaria "de ellos, N se dieron de baja" (WITHDRAWN frente a NONE). Ayuda al dueño a entender si el problema es que nadie aceptó o que la gente se está yendo. P1 si complica.
+- **N-4. Copy.**
+  - `segments.kinds.ALL.hint` "Todos tus clientes (sin datos eliminados)." es confuso: usar "Todos tus clientes, salvo los que pidieron eliminar sus datos."
+  - `segments.frequencyNote` dice "por cliente": usar "por número de WhatsApp" para que coincida con la regla (fallo 3), y hasta INC-11 agregar "Se aplica cuando empieces a enviar campañas." para no sugerir que hoy ya está filtrando.
+  - `exclusions.removeTitle` muestra el número completo en el diálogo: está bien (solo OWNER/MANAGER), no cambiar.
+- **N-5. Etiquetas de auditoría** (sigue INC-08 N-3): agregar "Número agregado a no contactar" y "Número quitado de no contactar" para `contact_exclusion.added/removed` en `ACTION_LABELS` de `src/components/audit/audit-table.tsx`.
+- **N-6. Para INC-11:** la revalidación de PRO-RN-18 al abrir WhatsApp debe usar la misma `exclusionReasonOf` (consentimiento, teléfono, lista y frecuencia) con la fila del destinatario bloqueada, para que el motivo mostrado ("Excluido: retiró consentimiento", "Excluido: no contactar") coincida con el desglose de INC-09.
+
+## Verificación PO de la revisión de INC-08
+
+Fecha: 2026-12-15 · Rama `fix/promociones-revision` (sin commit) · Revisado con `git diff` y `live-edit-form.tsx`. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO.** B-1 queda resuelto tal como se pidió, y N-1, N-2, N-4 y N-5 también. El cambio en el helper compartido es opcional y no afecta a otros formularios. Se puede abrir el PR (con `npm test`, `lint` y `typecheck` en verde) antes de empezar INC-11.
+
+| Punto | Estado | Evidencia |
+|---|---|---|
+| B-1.1 Fecha vacía u omitida conserva el fin; casilla "Sin fecha de fin" explícita | ✔ | `nextLiveEndsAt` (`domain.ts`): `noEnd` manda sobre la fecha y, si no hay fecha, se usa la actual. Después se valida con `isEndsAtExtension`. `LiveEditForm` muestra la casilla solo si hay fin, desactiva la fecha al marcarla, y sin fin actual muestra `noEndCurrent` en lugar del campo. |
+| B-1.1 Aviso de que es irreversible | ✔ | `fields.noEndHint`, con el texto exacto pedido, va junto a la casilla. |
+| B-1.2 `description`/`terms` omitidos se conservan; `""` los borra | ✔ | `liveText` en `schemas.ts` (`undefined` = conservar, `""` o solo espacios = `null`). `service.ts` ya no usa `?? null`. La acción envía estos campos vacíos con `keepEmpty`. El borrador no cambia: `schemas.ts:78-79` sigue convirtiendo en `null`. |
+| B-1.3 Auditoría `metadata.endsAt {from,to}` | ✔ | Solo se registra cuando el fin cambia (ISO o `null`). No guarda texto libre. |
+| B-1.4 Pruebas | ✔ | Integración: vaciar la fecha (`undefined`, `""`, `"   "`, `null`) conserva el fin; `noEnd=on` lo quita y se audita con from/to; extender la fecha también se audita; `{}` no cambia nada; los textos omitidos se conservan y `""` los borra. Unitarias: `nextLiveEndsAt`, `promotionLiveSchema`, y `formToObject` con y sin `keepEmpty`. |
+| Helper `formToObject` (`validation.ts`) | ✔ | El parámetro es opcional y por defecto vale `keepEmpty = []`, así que sin él el comportamiento es el mismo de siempre. La única llamada con `keepEmpty` es `updatePromotionAction`. Las otras ~40 llamadas no cambiaron, y una prueba unitaria confirma que sin la opción el vacío sigue siendo `undefined`. |
+| N-1 Borrador con el fin vencido | ✔ | `endPassed` en la vista y un `Alert` de advertencia con `errors.activateEndInPast`. Probado. |
+| N-2 Pausar una programada | ✔ | Usa `confirm.PAUSED_SCHEDULED` cuando `effectiveStatus === "SCHEDULED"`. |
+| N-3 Etiquetas de auditoría | ✔ (INC-09) | No forma parte de esta revisión. |
+| N-4 Ejemplo sin símbolo de moneda | ✔ | "Ej.: 2000 de descuento en tu próxima visita". |
+| N-5 `changedMeanwhile` | ✔ | Se quitó y no queda ninguna referencia. |
+| UI/UX: objetivos de 44 px | ✔ | `PROMO_FORM_CONTROLS` (h-11 y 16 px en el celular), botones `lg` (h-12), enlaces "Volver" con `min-h-11`, etiqueta de la casilla con `min-h-11`, enlace estirado a toda la tarjeta en la lista. |
+| UI/UX: etiquetas y errores junto al campo | ✔ | Todos los campos usan `TextField`, `TextAreaField` o `CheckboxField` con etiqueta. `fieldError("endDate")` aparece bajo la fecha. |
+| UI/UX: estado de carga | ✔ | `SubmitButton pendingText={s.saving}` ("Guardando…"). |
+| UI/UX: textos en "tú" | ✔ | Los textos nuevos de `es.ts` no usan voseo. |
+| UI/UX: sin colores ni fuentes nuevos | ✔ | Solo se usan tokens existentes (`muted`, `Alert tone="warning"`, `Button size="lg"`). |
+
+**Observaciones (no bloqueantes):**
+- Marcar "Sin fecha de fin" no pide confirmación aparte; se apoya en el aviso. Es suficiente para el MVP.
+- N-6 sigue pendiente para INC-11.
+
+## Revisión PO de INC-10 "Compositor, variables y vista previa"
+
+Fecha: 2026-12-15 · Rama `feature/compositor-mensajes` (cambios sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`messaging/composer-domain.ts`, `messaging/campaigns.ts`, migración `20261223000000_campaigns`, `/promociones/[promotionId]/campanas/**`, `tests/unit/messaging-composer.test.ts`, `tests/integration/campaigns.test.ts`, `es.ts`) contra PRO-06, PRO-07, PRO-RN-03, 06, 08 a 13 y 19, CA-PRO-05, CA-PRO-14, los casos de §2.6 y los fallos anteriores, y las "Notas de INC-10" del DEV. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES, sin bloqueantes.** La división INC-10 (borrador) / INC-11 (preparar y enviar) es correcta y no hay envío posible. El renderizador es puro, de una sola pasada y seguro: una plantilla inválida, sin fin o demasiado larga **nunca** produce texto (`renderMessage` devuelve el problema). Las notas N-1 y N-2 son condiciones de entrada para INC-11. Se puede abrir el PR (con `npm test`, `lint` y `typecheck` en verde).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-06: redactar con variables y ver con un cliente real | ✔ | Chips que insertan en el cursor (`composer.tsx:73-85`), burbuja con `renderMessage` en cada tecla y el primer nombre de un contactable real (`sampleContactable`). |
+| PRO-07 y CA-PRO-05: variable inválida o dato faltante | ✔ | `checkTemplate` (`composer-domain.ts:80-90`): "Variable desconocida: {descuento}" (también mayúsculas, espacios y `{}`), llaves sueltas, solo variables. Error de campo en el servidor y en línea al salir del campo. Probado en unitarias e integración. |
+| PRO-RN-03: solo promociones en estado efectivo ACTIVE | ✔ | `lockActivePromotion` con `FOR SHARE` al crear y editar; programada, pausada, finalizada y borrador rechazadas (probado). Eliminar un borrador se permite en cualquier estado. |
+| PRO-RN-06: conteo en vivo | ✔ | `previewCampaign` reutiliza `previewSegment`; pausa de 400 ms y respuestas viejas descartadas; `aria-live` + `aria-busy`. El congelado es de INC-11. |
+| PRO-RN-08: las 5 variables | ✔ | `{fecha_vencimiento}` con `endsAt − 1 ms` en la zona del negocio ("24 de diciembre"), coherente con el fin exclusivo aprobado en INC-08 (c). `{beneficio}` = `benefitLabel`. |
+| PRO-RN-09: sin fin | ✔ | Error en "tú" y chip deshabilitado con la explicación. Actualicé el texto de la regla a "tú". |
+| PRO-RN-10: 600, ni vacío ni solo variables | ✔ (ver N-1, fallo 3) | Peor caso con un nombre de 40 unidades UTF-16 (`FIRST_NAME_MAX`, el mismo límite que aplica `firstName`), con el pie. CHECK en la base sobre la plantilla. |
+| PRO-RN-11: pie fijo | ✔ | "Responde BAJA si no quieres recibir más promociones de {nombre_negocio}." En "tú", tras una línea en blanco, no se guarda (se agrega siempre al renderizar) y la UI dice que no se edita. Actualicé el texto de la regla a "tú". |
+| PRO-RN-12: vista previa real o de ejemplo, con contador | ✔ | "Así lo vería {nombre}, un cliente contactable de este segmento." o "No hay clientes contactables: la vista previa usa datos de ejemplo." (María). Contador con el largo de peor caso y su explicación. |
+| PRO-RN-13: escape y nombre | ✔ | `waMeUrl` con `encodeURIComponent`; `firstName` quita control y formato (incluido el override bidireccional), trunca a 40 sin partir un emoji; vacío → "cliente". |
+| CA-PRO-14: enlace wa.me | ✔ | `https://wa.me/50688881234?text=…`; rechaza números que no son E.164. |
+| PRO-RN-19: etiquetas honestas | ✔ (n/a métricas) | No hay métricas en INC-10. Las etiquetas existentes son honestas: "Borrador", "Preparar envío" deshabilitado con su motivo, "datos de ejemplo" cuando lo son, y la sección dice "Por ahora se guardan como borradores". |
+| §2.6 "Segmento con 0 contactables" | ✔ | "Preparar" deshabilitado con "Invita a tus clientes…". |
+| Datos personales mínimos | ✔ | La vista previa devuelve solo el primer nombre (sin id ni apellidos: probado con `not.toContain`). Auditoría `campaign.created/updated/deleted` con promoción, segmento, parámetros y `messageChanged` (booleano): nunca el texto (probado). Etiquetas en `ACTION_LABELS`. |
+| Consentimiento v2 ("como máximo 2 mensajes al mes") | ✔ | INC-10 no envía nada, así que no lo contradice. El pie ("Responde BAJA") coincide con el "cómo" del texto v2. El límite se aplica al preparar (INC-11). |
+| Permisos, IDOR y RLS | ✔ | Lista con `promotion:read`; crear, editar, eliminar y vista previa con `promotion:manage`; EMPLOYEE → FORBIDDEN; otro negocio → NOT_FOUND; FK compuesta; RLS `FORCE`; CHECKs probados. |
+| Textos en "tú" | ✔ | Sin voseo en `es.ts` (campañas), ni en el pie ni en los errores. |
+| UI/UX móvil primero | ✔ (ver N-3, N-4) | Chips `h-11`, botones `lg`, "Volver" `min-h-11`, textarea de 16 px en el celular, una columna en el celular (`lg:grid-cols-2`), etiqueta visible y ayuda persistente, error debajo del campo, eliminar con confirmación, "Guardando…", color + texto en el contador. |
+
+**Fallos sobre las preguntas y decisiones del desarrollador**
+
+1. **¿Editar un borrador con la promoción pausada?** ✔ **Se mantiene: no se edita, solo se elimina.** Pausar significa "detener esta promoción"; si se reanuda, el borrador vuelve a ser editable sin perder nada, y el texto "Reanúdala para crear o editar campañas" lo dice con honestidad. Abrir la edición en pausa obliga a decidir qué pasa con la validación (`{fecha_vencimiento}`, vigencia) en un estado que no se puede preparar: no aporta en el MVP. **Pero** hoy, en pausa, la pantalla del borrador solo muestra el aviso y "Eliminar": el dueño no puede leer el mensaje completo antes de decidir borrarlo (N-3).
+2. **¿Bloquear "Guardar borrador" con 0 contactables?** ✔ **No. Se permite guardar.** El borrador no contacta a nadie, el consentimiento puede llegar después (y la sugerencia "Invita a tus clientes…" empuja a eso), y el alcance se recalcula y congela al preparar (PRO-RN-06). Bloquear el guardado haría perder el trabajo de redacción.
+3. **¿Contar caracteres visibles (un emoji = 1)?** ✘ **No. Se sigue contando en UTF-16.** El límite de 600 existe por el enlace de wa.me (PRO-RN-10), y ahí un emoji pesa **más** que una letra (4 bytes, 12 caracteres codificados); UTF-16 es la medida conservadora, coincide con `maxlength` del navegador y con el `FIRST_NAME_MAX` del peor caso. Contar grafemas permitiría mensajes con muchos emojis que sí se acercan a los límites de la URL. Para que no confunda, agregar la aclaración en el contador (N-4).
+4. **Peor caso de 600 con un nombre de 40.** ✔ **Correcto para el nombre** (es el máximo real de `firstName`, en las mismas unidades, y la prueba con nombres largos, emojis y caracteres de formato lo respalda). ✘ **Incorrecta la premisa** "los demás valores son fijos para la promoción": no lo son (N-1).
+5. **"Preparar envío" deshabilitado con "Disponible pronto".** ✔ **Aprobado.** Es honesto: el botón no hace nada, lo dice, y la sección aclara "Por ahora se guardan como borradores"; además enseña el flujo completo (F-PRO-1, paso 5). El módulo 2 no se lanza sin la revisión legal (D11) ni sin INC-11, así que no llega a un negocio real así. Ajuste de copy en N-4.
+6. **Modelo con `prepared_at`/`prepared_by_id` ya creados y el pie sin guardar.** ✔ **Aprobado.** El pie se agrega siempre al renderizar, así que no se puede editar ni olvidar. El texto renderizado de cada destinatario se congela en INC-11 (`CampaignRecipient.renderedMessage`).
+
+**Bloqueantes**
+
+Ninguno.
+
+**No bloqueantes**
+
+- **N-1. Un borrador válido puede dejar de serlo (condición de entrada de INC-11).** `{fecha_vencimiento}` cambia si se extiende `endsAt` (permitido en ACTIVE y PAUSED: "1 de mayo" → "30 de septiembre" suma 7 caracteres por uso), deja de existir si se marca "Sin fecha de fin", y `{nombre_negocio}` cambia si el negocio edita su nombre (`updateBusiness`). `renderMessage` falla de forma segura, pero hoy nada se lo dice al dueño.
+  **Corrección:**
+  1. En INC-11, "Preparar envío" vuelve a ejecutar `validateTemplate` con el contexto **actual** dentro de la transacción con la promoción bloqueada, y si falla devuelve el error del campo `messageTemplate` sin crear destinatarios.
+  2. En `listPromotionCampaigns`, calcular `problem` de cada DRAFT con `validateTemplate(c.messageTemplate, promotionContext(p, b))` y mostrar en la lista un `Alert tone="warning"` "Este borrador necesita cambios: {error}". En el compositor, mostrar ese error al cargar (no solo al salir del campo).
+  3. Corregir el comentario de `composer-domain.ts:11-12` y la nota del DEV: "los demás valores son fijos **al guardar**; se revalidan al preparar".
+  4. Prueba de integración: un borrador con `{fecha_vencimiento}` + "Sin fecha de fin" en la promoción → la lista lo marca y (INC-11) preparar responde VALIDATION.
+- **N-2. Para INC-11, el resto del orden de validación al preparar:** promoción con `FOR UPDATE` y `canPrepareCampaign` (INC-08 N-6), `campaign:send`, segmento re-validado con `campaignSegmentInput`, límite de 100, frecuencia por número y por perfil (INC-09, fallo 3) y el texto renderizado por destinatario con su `firstName`.
+- **N-3. Ver el borrador en solo lectura cuando la promoción no está vigente** (fallo 1). En `composer-page.tsx` (rama `!data.canCompose`), mostrar debajo del aviso el segmento con `segmentHint` y el mensaje completo (`whitespace-pre-wrap`, y mejor aún la burbuja con el ejemplo), antes de "Eliminar borrador".
+- **N-4. Copy.**
+  - `campaigns.counterHint`: "Incluye el pie de baja y un nombre de cliente de 40 caracteres, el más largo posible. Los emojis cuentan como 2." ("letras" no es exacto: son caracteres).
+  - `campaigns.prepareSoon`: "Aún no disponible: pronto podrás preparar el envío y abrir WhatsApp cliente por cliente." (no prometer "la próxima versión").
+  - Con 0 contactables, la nota bajo "Preparar envío" muestra solo la sugerencia: mostrar las dos líneas (la sugerencia y `prepareSoon`) para que no parezca que el único motivo es el alcance.
+- **N-5. Una campaña no DRAFT abierta por URL** (`/campanas/[campaignId]`) muestra el compositor editable y falla al guardar con "Solo se puede cambiar o eliminar un borrador". Hoy no hay campañas PREPARED; en INC-11, si `campaign.status !== "DRAFT"`, redirigir al detalle de la campaña preparada.
+
+---
+
+## Revisión PO de INC-11 "Envío manual asistido (wa.me), frecuencia y deduplicación"
+
+Fecha: 2026-12-15 · Rama `feature/envio-whatsapp` (cambios sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`messaging/send-domain.ts`, `messaging/campaign-send.ts`, `segments.ts`, migración `20261224000000_campaign_recipients`, `cards/service.ts`, `/campanas/**` con `envio/page.tsx`, `recipient-list.tsx` y `prepare-button.tsx`, `tests/unit/messaging-send.test.ts`, `tests/integration/campaign-send.test.ts`, `es.ts`) contra PRO-08, 09, 10 y 14, PRO-RN-03, 05, 14 a 19 y 25 a 29, CA-PRO-06 a 10, 13 y 14, los casos de §2.6, los pendientes de INC-08 (N-6), INC-09 (fallo 3, N-6) e INC-10 (N-1, N-2, N-5), la promesa del texto de consentimiento v2 y las "Notas de INC-11" del DEV. No ejecuté las pruebas ni probé en un navegador o un teléfono: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON CAMBIOS (3 bloqueantes pequeños).** El flujo es el que pedí: snapshot con tope de 100, acciones individuales, "Lo envié" solo después de abrir, revalidación con bloqueo antes de abrir, auditoría sin número ni texto, métricas honestas y aviso nocturno que no bloquea. Los bloqueantes no son de seguridad: dos hacen que se cumpla de verdad la promesa al cliente ("como máximo 2 mensajes al mes") y el tercero corrige una instrucción que hoy no funciona. Con B-1 a B-3 corregidos y probados (más `npm test`, `lint` y `typecheck` en verde), se puede abrir el PR sin otra revisión del PO.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-08 y PRO-RN-14: preparar, snapshot y tope de 100 | ✔ | `prepareCampaign` (`campaign-send.ts:107-176`): promoción `FOR UPDATE`, campaña `FOR UPDATE`, borrador revalidado, contactables en la misma transacción, 100 más recientes, mensaje renderizado por destinatario. Idempotente y probado (también a la vez). Trigger que impide cambiar número o mensaje. |
+| PRO-RN-03: pausar o finalizar bloquea | ⚠ (B-1) | Abrir y marcar se bloquean con la fila de la promoción bloqueada (INC-08 N-6 ✔). Pero también bloquea "Lo envié" de un chat **ya abierto**: si se pausa entre abrir y confirmar, un mensaje que sí salió queda sin registrar y no cuenta para la frecuencia. |
+| PRO-RN-05: segmento ≠ contactables | ✔ | Misma fuente (`segmentReachTx`) para el conteo en vivo, la vista previa y preparar; la confirmación muestra "Segmento · Contactables". |
+| PRO-RN-15: abrir no es enviar | ✔ | OPENED con hora solo la primera vez; auditoría solo la primera. Ver N-2 sobre el botón de respaldo. |
+| PRO-RN-16: individual, sin "marcar todos", deshacer 10 min | ✔ | No existe ninguna acción masiva (servicio, acciones ni UI). Ventana [marca, marca + 10 min) con la hora de la base, probada en el borde. |
+| PRO-RN-17 y CA-PRO-06: "Lo envié" exige OPENED | ✔ | `canApply("MARK_SENT")` solo desde OPENED, CHECK en la base (`marked_sent_at ≥ opened_at`) y el botón solo aparece en OPENED. Probado. |
+| CA-PRO-07: abierto ≠ enviado | ✔ | Probado en unitaria e integración. |
+| PRO-RN-18 y CA-PRO-08: revalidar antes de abrir | ✔ | `recheckTx` con el destinatario `FOR UPDATE`, la misma `exclusionReasonOf` de INC-09 (INC-09 N-6 ✔) y "el número preparado sigue siendo el del perfil". Queda EXCLUDED, se audita, no se devuelve enlace y la pestaña en blanco se cierra. "Excluido: retiró el consentimiento". Probado. |
+| PRO-RN-19: etiquetas honestas | ✔ (ver N-1) | "Preparados", "Abiertos en WhatsApp", "Marcados como enviados (confirmado por ti)", "Saltados / excluidos", "N de M marcados como enviados". En "tú". "Entregó" y "leyó" solo aparecen negados en la nota honesta ("No sabemos si el mensaje se entregó o se leyó"), lo que es correcto. La insignia de estado "Lo enviaste" no cumple el espíritu de la regla (N-1). |
+| PRO-RN-25, CA-PRO-09 y promesa del consentimiento v2 | ⚠ (B-2) | La regla y la fuente real funcionan (2 en 30 días, 7 días entre envíos, unión por número y perfil, INC-09 fallo 3 ✔, probado). Pero solo cuenta MARKED_SENT: si el dueño abre el chat, envía y se olvida de tocar "Lo envié", el cliente puede recibir más de 2 mensajes al mes, y lo mismo si abre al mismo cliente en dos campañas antes de confirmar. |
+| PRO-RN-26 y CA-PRO-10: deduplicación | ✔ | Únicos `(campaign_id, profile_id)` y `(campaign_id, phone_e164)`, y el perfil más reciente gana. Probado. |
+| PRO-RN-27: anonimización y exportación | ✔ | PENDING y OPENED → EXCLUDED (ANONYMIZED); número y mensaje borrados en todas sus filas; métricas conservadas; `campaignMessages` en la exportación. Probado, también el trigger. |
+| PRO-RN-28: auditoría | ✔ | `campaign.prepared` y `closed` solo con conteos; `campaign_recipient.*` con campaña, perfil y estados, nunca el número ni el texto (probado). Etiquetas en `ACTION_LABELS`. |
+| PRO-RN-29: aviso nocturno | ✔ | Diálogo con "Abrir de todos modos" (abre dentro del toque), "Esperar" y "No volver a avisarme en esta sesión". No bloquea. Zona del negocio, probado en los bordes. |
+| CA-PRO-13: permisos e IDOR | ✔ | `campaign:send` solo OWNER y MANAGER; EMPLOYEE → FORBIDDEN; otro negocio → NOT_FOUND; super admin solo métricas; RLS `FORCE`. Probado. |
+| CA-PRO-14: enlace wa.me | ✔ | Ya aprobado en INC-10; `waMeUrl` con el E.164 y el mensaje preparado. |
+| §2.6 casos excepcionales | ✔ | Pestaña bloqueada → botón de respaldo; recordatorio "Si alguien responde BAJA, regístralo aquí" con enlaces; edición posterior no cambia el snapshot; 0 contactables → bloqueado con la sugerencia; promoción pausada → aviso y "Abrir" deshabilitado; legados no contactables (D4). |
+| INC-10 N-1, N-2 y N-5 | ✔ | Borrador revalidado al preparar (VALIDATION en `messageTemplate`, probado) y `problem` visible en el compositor; orden de validación de N-2; campaña no DRAFT → redirige a `/envio`. |
+| Datos personales mínimos | ✔ | Lista con primer nombre y número enmascarado (`+506 •••• 1234`, otros países `•••• 1234`) solo con `campaign:send`. El número completo solo viaja dentro del enlace wa.me tras revalidar. |
+| UI móvil primero | ✔ | Botones `lg` (48 px) a todo el ancho en el celular, nombre `min-h-11`, casilla `size-5` dentro de una etiqueta `min-h-11`, `touch-action: manipulation`, estado con texto y color, `role="progressbar"`, foco al siguiente. |
+| Pruebas | ✔ unitarias e integración · ✘ E2E | Cobertura completa de las reglas. Falta el E2E de §2.7, punto 7 (N-3). |
+
+**Fallos sobre las preguntas del desarrollador**
+
+1. **Anonimizar borra el número de los destinatarios, y un perfil nuevo con ese número no hereda el cupo de frecuencia.** ✔ **Aceptado.** Anonimizar es un pedido de supresión: conservar el número (o un hash, que sigue siendo dato personal) para el cupo no tiene base. El riesgo es bajo, porque el perfil nuevo necesita un consentimiento nuevo y expreso (un evento nuevo, PRO-RN-23), y eso es una relación nueva. Si la persona no quiere que la contacten, la herramienta es la lista "no contactar", que sí sobrevive (INC-09 fallo 1). La política de privacidad (D11) debe decirlo así.
+2. **¿"Abiertos en WhatsApp" cuenta a quienes después se saltaron o se excluyeron?** ✔ **Sí.** La métrica dice "se abrió el chat al menos una vez", y eso sigue siendo cierto. Es la lectura honesta: si un destinatario abierto y saltado desapareciera de "Abiertos", la suma parecería un error. Las cuatro cifras no tienen que sumar lo mismo, y ninguna afirma un envío.
+3. **Los que quedan fuera por el tope no se guardan (solo el diálogo, el aviso y la auditoría).** ✔ **Suficiente para el MVP**, con la corrección de copy de B-3: hoy la instrucción "prepáralos en otra campaña" no funciona si se sigue al pie de la letra. P1: al preparar, dejar fuera a quien ya está PENDING u OPENED en otra campaña en curso (motivo nuevo "en otra campaña en curso" en el desglose).
+4. **¿Saltar y deshacer con la promoción en pausa?** ✔ **Sí, y amplío:** también "Lo envié" de un chat **ya abierto** (B-1). La pausa detiene el contacto nuevo (abrir); registrar lo que ya pasó o corregir un error no contacta a nadie. Abrir sigue bloqueado.
+
+**Bloqueantes**
+
+- **B-1. "Lo envié" de un chat ya abierto debe poder registrarse con la promoción pausada o finalizada.** Hoy, si alguien abre el chat, envía y la promoción se pausa (u otro usuario la pausa, o llega `endsAt` a medianoche) antes de tocar "Lo envié", el envío real nunca se registra: la métrica miente por debajo y el cliente no gasta cupo. Corrección:
+  1. En `markRecipientSent` (`campaign-send.ts:268`), quitar la comprobación `canPrepareCampaign(promotion, now)`. Se mantienen: campaña PREPARED (`lockRecipient`) y estado OPENED (`canApply`). Abrir sigue exigiendo la promoción vigente.
+  2. En `recipient-list.tsx:224`, el botón "Lo envié" usa `canCorrect` en vez de `canOperate` ("Abrir de nuevo" sigue con `canOperate`).
+  3. Copy de `send.banner.PAUSED`: "La promoción está pausada. Reanúdala para seguir abriendo WhatsApp. Puedes confirmar o saltar los chats que ya abriste." y de `banner.ENDED`: "La promoción finalizó: ya no se pueden abrir chats. Puedes confirmar o saltar los que ya abriste."
+  4. Prueba: ajustar "PRO-RN-03 / INC-08 N-6" para que, en pausa y con la promoción finalizada, "Lo envié" de un OPENED **funcione** y abrir un PENDING siga dando PRECONDITION.
+  5. Actualizo PRO-RN-03: "Pausar o finalizar una promoción bloquea que se **abran** más chats en sus campañas preparadas. Lo ya abierto se puede confirmar o saltar."
+- **B-2. La frecuencia debe contar también los chats abiertos sin confirmar.** El texto que acepta el cliente promete "como máximo 2 mensajes al mes", y en el modo manual "abrir" es la mejor señal de que hubo un mensaje. Contar solo lo confirmado deja dos huecos: el olvido de "Lo envié" (muy común en el mostrador) y el mismo cliente abierto en dos campañas antes de confirmar en ninguna. Ante la duda, el sistema protege al cliente. Corrección:
+  1. En `campaignSendHistory.sendsByPhone` (`segments.ts`), contar las filas con `status IN ('MARKED_SENT', 'OPENED')`, con fecha `COALESCE(marked_sent_at, opened_at)` y el mismo filtro `> since` sobre esa fecha. SKIPPED (el dueño dijo que no lo envió) y EXCLUDED no cuentan.
+  2. En `recheckTx`, no contar la fila del propio destinatario (por ejemplo, un parámetro `excludeRecipientId` hasta `sendsByPhone`), para que "Abrir de nuevo" no lo excluya a sí mismo.
+  3. Pruebas de integración: (a) un OPENED sin confirmar hace 2 días en la campaña A deja al cliente fuera por "límite de frecuencia" al preparar la B y al abrirlo en la B; (b) "Abrir de nuevo" del mismo destinatario sigue funcionando; (c) abrir y saltar no cuenta; (d) cambiar "una marca deshecha no cuenta como envío" por "una marca deshecha vuelve a OPENED y sigue contando; saltar no cuenta".
+  4. Copy de `segments.frequencyNote`: "… Cuentan los que marcaste como enviados y los chats que abriste sin confirmar."
+  5. Actualizo PRO-RN-25: "Cuenta lo `MARKED_SENT` y lo `OPENED` sin confirmar (manual) o lo `sent` (API)."
+- **B-3. La instrucción para los que quedan fuera por el tope no funciona.** Como se eligen los 100 más recientes y la frecuencia solo cuenta lo abierto o confirmado, preparar "otra campaña" enseguida vuelve a elegir **a los mismos 100**. Corrección de copy (sin cambio de lógica):
+  - `send.prepareConfirmCap`: "Solo se preparan {max} por campaña: quedarán fuera {n}. Cuando termines esta, prepara otra con el mismo segmento: quienes ya recibieron el mensaje quedarán fuera por el límite de frecuencia."
+  - `send.preparedLeftOut`: "Envío preparado: {n} destinatarios. Quedaron fuera {fuera} por el tope de {max}: cuando termines esta campaña, prepara otra con el mismo segmento."
+  - Con B-2, "termines" incluye a los abiertos sin confirmar. La mejora real queda en P1 (fallo 3).
+
+**No bloqueantes**
+
+- **N-1. Insignia "Lo enviaste".** Es una afirmación que el sistema no puede verificar. Usar "Marcado como enviado" (`send.status.MARKED_SENT`), que coincide con la métrica y con PRO-RN-19.
+- **N-2. Botón de respaldo y OPENED.** §2.6 pedía OPENED solo al hacer clic en el respaldo. Hoy queda OPENED al tocar "Abrir WhatsApp", aunque el navegador haya bloqueado la pestaña. Se acepta: el toque fue la intención y "Saltar" corrige. Con B-2 cuenta para la frecuencia, que es lo conservador. Actualizo el caso en §2.6 en la próxima versión del documento.
+- **N-3. E2E de §2.7, punto 7** (registro con consentimiento → campaña → abrir → "Lo envié" → métricas). Es requisito del MVP del módulo 2, y lo exijo antes del lanzamiento, no para este PR. Además, hay que **probar a mano en teléfonos reales** (iPhone Safari, Android Chrome, la app instalada como PWA, WhatsApp y WhatsApp Business): la técnica "abrir `about:blank` y luego redirigir a wa.me" no está verificada en iOS. Nada de esto se puede dar por funcionando sin probarlo.
+- **N-4. Orden de la lista.** Hoy es por `id` (UUID, que en la práctica es aleatorio). Ordenar por el mismo criterio de la preparación (perfil más reciente primero) o por nombre, para que dos personas que se reparten la lista hablen de lo mismo.
+- **N-5. Cerrar con chats abiertos.** Si hay OPENED, `closeDescription` debe avisar: "Tienes {n} chats abiertos sin confirmar: cuentan para el límite de frecuencia aunque no los confirmes."
+- **N-6. PRO-RN-25 "configurable solo hacia abajo".** Sigue sin implementar: queda fijo (2 en 30, 7 días) en el MVP y la configuración pasa a P1. Actualizo la regla en la próxima versión.
+- **N-7. Texto del consentimiento.** `es.ts:342` dice "promociones **y novedades**", y la propuesta v2 (revisión de INC-07) decía solo "promociones". Llevarlo a la revisión legal (D11): si se quita, hay que publicarlo como una versión nueva del texto.
+
+**Módulo 2, MVP (P0): ¿completo desde el producto?**
+
+**Sí en funcionalidad, cuando se corrijan B-1 a B-3.** Con INC-07 a INC-11 están los 7 puntos de §2.7: consentimiento, promociones, segmentos, compositor, envío asistido con frecuencia y deduplicación, y métricas honestas. Falta el E2E del punto 7 (N-3).
+
+**Antes de lanzarlo a clientes reales** (no basta con que el código esté integrado):
+1. **Revisión legal (D11)**, Ley 8968 y PRODHAB. Incluye: actualizar `/legal/privacidad` (finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, derechos ARCO, conservación del número en la lista de supresión y el borrado al anonimizar, fallo 1); validar el texto del consentimiento (N-7); confirmar si los negocios deben inscribir su base; y un contrato o anexo de encargado para los negocios. Esto no es asesoría legal: lo decide un abogado.
+2. **D4 confirmado:** los clientes legados con `marketingOptIn` no son contactables por WhatsApp hasta que acepten con la casilla nueva.
+3. **E2E y prueba en dispositivos reales** (N-3), con `npm test`, `lint`, `typecheck` y el E2E en verde en la CI.
+4. **Aviso al dueño sobre su número.** Una línea en la primera preparación: el envío sale de su WhatsApp, y los envíos masivos a quien no lo espera provocan reportes y bloqueos de WhatsApp. El tope de 100 y la frecuencia ayudan, pero no lo garantizan. Revisar también las políticas de WhatsApp Business sobre mensajes de marketing.
+5. **Piloto** con 1 o 2 barberías y pocas campañas antes de abrirlo a todos, para validar el recorrido en el celular y que los clientes registran la baja (BAJA → panel).
+
+## Revisión PO de INC-13 "Recordatorio de cita por wa.me" (CIT-18)
+
+Fecha: 2026-12-15 · Rama `feature/recordatorio-cita` (cambios sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`barbershop/reminder.ts`, `reminder-service.ts`, migración `20261225000000_appointment_reminder`, `agenda/[appointmentId]/page.tsx` y `reminder-button.tsx`, `agenda/actions.ts`, `es.ts`, `audit-table.tsx`, `tests/unit/barbershop-reminder.test.ts`, `tests/integration/appointment-reminder.test.ts`) contra CIT-18, la fila INC-13 del backlog, N-8, D4, D5, D11, PRO-RN-23 y 29, mis revisiones de INC-07 e INC-11 y las "Notas de INC-13" del DEV. No ejecuté las pruebas ni probé en un navegador o un teléfono: me apoyo en la lectura del código y de las pruebas. Esto no es asesoría legal.
+
+**Veredicto: APROBADO CON CAMBIOS (2 bloqueantes pequeños).** Es lo que pedí: un mensaje de servicio con texto fijo, sin texto libre ni promociones, que no toca consentimiento, campañas ni frecuencia, con revalidación bajo bloqueo, historial y auditoría sin teléfono ni texto, y el mismo patrón de apertura y aviso nocturno que INC-11. Los bloqueantes no son de seguridad: el primero evita que la ficha diga "recordatorio abierto" cuando el cliente recibió una hora que ya no vale (justo lo contrario de reducir ausencias), y el segundo corrige un texto que hoy promete menos de lo que hace la lista "no contactar". Con B-1 y B-2 corregidos y probados (más `npm test`, `lint` y `typecheck` en verde), se puede abrir el PR sin otra revisión del PO.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| CIT-18: abrir un recordatorio por wa.me desde la cita | ✔ | Tarjeta "Recordatorio por WhatsApp" en la ficha, con destino, origen del número, vista previa del texto exacto y botón. `openAppointmentReminder` revalida con la cita `FOR UPDATE` y devuelve el enlace de `waMeUrl`. Probado. |
+| Plantilla fija, sin texto libre | ✔ | `es.agenda.reminder.template`; los valores salen de la base y pasan por `cleanValue` (una línea), con reemplazo en una sola pasada ("$&" y "{negocio}" quedan literales, probado). No hay campo de texto en la UI ni en la acción. |
+| Sin contenido promocional ni pie de baja | ✔ (ver N-1) | El texto solo describe la cita. Probado que no lleva el pie de campañas. El nombre del servicio lo escribe el dueño en su catálogo y se copia tal cual (la prueba usa "Corte ¡50% OFF!"): ver N-1. |
+| Trato de "tú" | ✔ | "te recordamos tu cita", "Si no puedes venir, avísanos…", y los textos del panel también ("Revisa el mensaje y envíalo desde ahí"). Sin "Hola cliente" cuando no hay nombre. |
+| Fecha y hora en la zona del negocio | ✔ | `reminderWhen` con `utcToZoned`; probado con una hora que en UTC cae en otro día. |
+| No cuenta como marketing ni para la frecuencia | ✔ | No crea campañas ni destinatarios; `sendsByPhone` sigue vacío para ese número (probado). Tampoco exige el consentimiento de WhatsApp (ver fallo de privacidad 1). |
+| N-8: el teléfono del invitado no entra en segmentos ni campañas | ✔ | El servicio solo lee `guest_phone`; no lo copia a perfiles, consentimientos ni destinatarios. Prueba explícita: el alcance de "Todos" y los contactables no cambian y el número no aparece en perfiles, consentimientos, destinatarios ni historial de envíos. |
+| D4 y D5 | ✔ (no aplica) | El recordatorio no usa `marketingOptIn` ni crea consentimientos, así que no puede "lavar" un legado (D4) ni registrar un consentimiento verbal (D5). |
+| PRO-RN-23: "no contactar" | ✔ / ⚠ (B-2) | Bloquea con explicación, revalidado al abrir (probado). Pero el texto de la lista dice "no se les enviarán **promociones**", y ahora también bloquea recordatorios. |
+| PRO-RN-29: aviso nocturno | ✔ | Mismo diálogo que INC-11 ("Abrir de todos modos" abre dentro del toque, "Esperar", "No volver a avisarme en esta sesión") con clave propia; usa `isQuietHours` con la zona del negocio. No bloquea. |
+| Elegibilidad | ✔ | Solo PENDING o CONFIRMED con inicio futuro; anonimizado, sin teléfono o inválido → bloqueado con motivo; fijo → se permite con aviso. Probado. |
+| Historial y estado "ya se envió" | ⚠ (B-1) | Cada apertura agrega `REMINDER_OPENED` (solo inserción) y la ficha muestra "Recordatorio abierto el … por …". Si después se **reprograma** la cita o se **cambia el cliente**, la ficha sigue mostrando ese recordatorio como si valiera. |
+| Datos personales mínimos | ✔ | Evento `{ source }` y auditoría `{ source, repeat }`, sin teléfono ni texto (probado). Etiqueta en `ACTION_LABELS`. El número completo se ve solo en la ficha de la cita, que ya lo mostraba a quien tiene `appointment:manage`. |
+| Permisos e IDOR | ✔ | `appointment:manage` (OWNER, MANAGER, EMPLOYEE); super admin → FORBIDDEN; otro negocio → NOT_FOUND; módulo apagado → NOT_FOUND. Probado. |
+| UI móvil primero, objetivos de 44 px | ✔ | Botón `lg` (48 px) a todo el ancho en el celular, `touch-action: manipulation`, respaldo `lg`, casilla `size-5` dentro de una etiqueta `min-h-11`, botones del diálogo `lg` apilados en el celular, texto con `whitespace-pre-line break-words`. |
+| Abrir no es enviar | ✔ | "Recordatorio abierto", "Se abrió WhatsApp. Revisa el mensaje y envíalo desde ahí." Ninguna etiqueta afirma que se envió o se leyó. |
+| Pruebas | ✔ unitarias e integración · ✘ dispositivos reales | Cobertura completa de las reglas. Falta la prueba en teléfonos reales (N-3). |
+
+**Privacidad (Ley 8968): ¿son razonables los valores por defecto?**
+
+Esto no es asesoría legal: es mi criterio de producto, y lo marco para la revisión legal (D11).
+
+1. **El recordatorio no exige el consentimiento de marketing.** ✔ **Razonable.** El teléfono se dio para gestionar la cita, y recordarla es esa misma finalidad (no es un tratamiento nuevo ni publicidad). Lo que lo mantiene de este lado de la línea es lo que el DEV hizo: texto fijo sin promociones, sin texto libre, sin pie de baja y sin contar como campaña. Si algún día se agrega texto libre o una "oferta" al recordatorio, deja de ser de servicio y necesita el consentimiento de WhatsApp (PRO-RN-20). **Para D11:** la política de privacidad y el aviso al reservar deben decir que el teléfono se usa para avisos sobre la cita por WhatsApp o llamada.
+2. **El teléfono del invitado se usa solo para el recordatorio de esa misma cita.** ✔ **Razonable**, por la misma finalidad, y siempre que siga sin salir de la cita (N-8, probado). **Para D11:** (a) cuando el personal agenda a un invitado por teléfono o en el mostrador, debería decirle para qué se usa el número (una línea de ayuda en el formulario, P1); (b) definir cuánto tiempo se conserva `guest_phone` después de la cita (hoy no hay plazo).
+3. **"No contactar" bloquea también los recordatorios.** ✔ **Razonable y conservador.** La lista es el registro de oposición del negocio: quien pidió que no le escriban no debería recibir mensajes por esta vía, aunque sean de servicio. El negocio todavía puede llamar o avisar en persona. **Para D11:** confirmar si la oposición a marketing (retirar el consentimiento) debe distinguirse de la oposición a todo contacto. Hoy son dos herramientas distintas y está bien así: retirar el consentimiento no bloquea el recordatorio; "no contactar" sí.
+
+**Fallos sobre las preguntas del desarrollador**
+
+- **(a) ¿Limitar a una ventana (por ejemplo, 48 h antes)?** **No en el MVP.** Mandar el recordatorio justo al agendar también sirve (es una confirmación), y la finalidad es la misma. El bloqueo desde el inicio de la cita es suficiente. Ver N-4 para una ayuda de copy.
+- **(b) ¿"No contactar" bloquea o solo avisa?** **Bloquea** (decisión del DEV, confirmada arriba). Con el texto de la lista corregido (B-2).
+- **(c) ¿Fijos?** **Se permiten con aviso**, igual que `phone.ts` y que INC-07: no se bloquea por tipo hasta verificar los rangos con SUTEL. Si el cliente no tiene WhatsApp, wa.me lo dice y no se envía nada.
+- **(d) ¿Dirección y teléfono del negocio por defecto?** **Sí.** Son datos públicos del negocio, no del cliente, y ayudan a que llegue. Se omiten si están vacíos (probado) y la dirección se corta a 200 caracteres.
+- **(e) ¿Atajo en la lista del día?** **No en este incremento.** La ficha está a un toque y así siempre se ve la vista previa antes de abrir. P1: un ícono en la fila de la cita que lleve a la tarjeta del recordatorio (no que abra WhatsApp directo).
+- **(f) ¿Marcar como desactualizado el recordatorio si la cita se canceló o se reprogramó?** **Sí, para reprogramar y cambio de cliente (B-1).** Para cancelar no hace falta: la tarjeta ya dice que la cita no está activa, y el historial muestra el orden (ver N-5).
+
+**Bloqueantes**
+
+- **B-1. Un recordatorio anterior a una reprogramación o a un cambio de cliente no debe mostrarse como vigente.** Hoy, si se abre el recordatorio para las 10:00 y luego la cita pasa a las 15:00, la ficha dice "Recordatorio abierto el …" y el botón "Enviar recordatorio otra vez", y quien atiende puede pensar que el cliente ya sabe la hora nueva. Es la causa de ausencia que CIT-18 quiere evitar. Corrección:
+  1. En `getAppointmentReminder` (`reminder-service.ts`), además del último `REMINDER_OPENED`, buscar el último evento `RESCHEDULED` o `UPDATED` con `data.customerChanged = true` de la cita. Si es **posterior** al último recordatorio (`createdAt` mayor), devolver `lastOpenedStale: "RESCHEDULED" | "CUSTOMER_CHANGED" | null`.
+  2. En `page.tsx`, si `lastOpenedStale`, mostrar debajo de "Recordatorio abierto el …" un `Alert tone="warning"` con `es.agenda.reminder.stale.RESCHEDULED`: "La cita se reprogramó después de este recordatorio: el cliente tiene la hora anterior. Envía uno nuevo." o `stale.CUSTOMER_CHANGED`: "La cita cambió de cliente después de este recordatorio. Envía uno al cliente actual."
+  3. Con `lastOpenedStale`, `ReminderButton` recibe `opened={false}` (dice "Enviar recordatorio por WhatsApp", no "otra vez").
+  4. Prueba de integración: abrir → reprogramar → la vista previa da `lastOpenedStale: "RESCHEDULED"`; abrir de nuevo → `null`; abrir → cambiar el cliente → `"CUSTOMER_CHANGED"`; cambiar solo las notas no lo marca.
+- **B-2. El texto de "no contactar" debe decir que también bloquea los recordatorios.** Hoy `es.exclusions.description` dice "Números a los que no se les enviarán promociones…". El dueño que agrega un número debe saber que tampoco podrá enviarle recordatorios de citas. Corrección de copy (sin cambio de lógica):
+  - `exclusions.description`: "Números a los que no se les enviarán promociones ni recordatorios de citas por WhatsApp, aunque hayan aceptado. Se mantiene aunque el cliente se registre de nuevo."
+  - Si la prueba de INC-09 compara ese texto, ajustarla.
+
+**No bloqueantes**
+
+- **N-1. Nombre del servicio con texto promocional.** El dueño puede llamar a un servicio "Corte ¡50% OFF!" y eso sale en el recordatorio. No se puede impedir sin moderar el catálogo, y es su texto, no texto libre por mensaje. Se acepta. P1: una ayuda en el formulario de servicios ("Este nombre aparece en los recordatorios: no incluyas promociones").
+- **N-2. Copy de `problems.INVALID_PHONE`.** "Corrígelo en la ficha del cliente" no sirve para un invitado, que no tiene ficha. Usar: "El teléfono no es válido para WhatsApp. Corrígelo en la ficha del cliente o en los datos de la cita."
+- **N-3. Prueba en teléfonos reales.** La técnica "abrir `about:blank` y luego ir a wa.me" sigue sin verificar en iPhone Safari, Android Chrome y la PWA (INC-11 N-3). Hay que probarla antes de lanzar; nada de esto se da por funcionando sin probarlo.
+- **N-4. Ayuda sobre el momento.** Opcional: en la descripción de la tarjeta, "Funciona mejor el día antes de la cita."
+- **N-5. Cita cancelada con recordatorio enviado.** La tarjeta muestra "Solo se envía recordatorio de citas pendientes o confirmadas." y el historial lo ordena. P1 (fuera de CIT-18): un aviso de cancelación por wa.me con texto fijo.
+- **N-6. Texto del backlog.** Corrijo la fila INC-13 en la próxima versión: "reutiliza E.164 y la lista 'no contactar'; **no** exige el consentimiento de marketing". "Reutiliza el consentimiento" se podía leer como que lo exigía.
+- **N-7. Aperturas repetidas sin límite.** Se acepta: cada una queda en el historial y en la auditoría (`repeat: true`) y la ficha muestra la última. Si el piloto muestra abuso, P1: confirmar al repetir en menos de 12 h.
+
+**Para la revisión legal (D11), además de lo de INC-07 e INC-11:** uso del teléfono para avisos de la cita (finalidad), aviso al invitado agendado por el personal, plazo de conservación de `guest_phone`, y el alcance de "no contactar" frente al retiro del consentimiento de marketing.
+
 ---
 
 ## Revisión PO de INC-12 "Vista de semana y filtro de varios barberos"
@@ -847,3 +1184,60 @@ Fecha: 2026-12-15 · Rama `feature/agenda-semanal` (sin commit) · Revisado con 
 - **N-2. Rejilla de 7 columnas desde `md` (768 px).** En una tableta vertical cada columna queda en unos 95 px y las tarjetas se parten en muchas líneas. Sugerencia: pasar la rejilla a `lg` y dejar la lista vertical hasta entonces. Validarlo en un navegador antes del merge si es posible.
 - **N-3. Accesibilidad de la cabecera del día.** El `aria-label` del enlace ("Ver el día: lunes 14 de diciembre, 2 citas") reemplaza el texto visible y deja fuera la insignia "Hoy"; y `aria-current="date"` está en el `<li>`, no en el enlace. Agregar "Hoy" al `aria-label` cuando corresponda o mover `aria-current` al enlace.
 - **N-4. Navegador.** Como en INC-03, nadie abrió la vista en un celular real. Antes de dar por cerrada CIT-05 P1, una prueba manual de 5 minutos: celular de 360 px, semana con 8 barberos en el filtro y un día con 10 citas.
+
+---
+
+## Revisión PO de INC-14 "Mis citas" (CIT-16) y vincular una visita sin registro a un cliente (CIT-17)
+
+Fecha: 2026-12-15 · Rama `feature/mis-citas` (sin commit) · Revisado con `git status`, `git diff` y los archivos nuevos (`links.ts`, la migración `20261226000000_professional_membership`, `tests/unit/barbershop-links.test.ts`, `tests/integration/barbershop-links.test.ts`), contra 1.1 y el modelo de datos (`Barber.userId?`), CIT-16, CIT-17, CIT-RN-17, el caso borde "barbero vinculado a un usuario revocado", D1, D2, el B-1 de INC-05 (un sello por cita y solo el día local de la cita) y mis revisiones de INC-12 e INC-13. No ejecuté las pruebas ni abrí la página en un navegador: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES. No hay bloqueos.** El vínculo está bien resuelto en la BD (FK compuesta al mismo negocio, único parcial, trigger al revocar y `SET NULL` al borrar), "Mis citas" es solo un filtro, y vincular una visita nunca da un sello: el único camino al sello sigue siendo "Dar sello" con la clave `appt_<id>`, el día local de la visita. La decisión 1 queda cerrada (ver fallo 1).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| D2 y modelo: barbero como recurso con vínculo opcional | ✔ Cumple | `professionals.membership_id` anulable en lugar de `userId?`. **Desviación aprobada:** la membresía es lo que pertenece al negocio y lo que se revoca; el usuario es global. Actualizo la lectura de 1.1 y del modelo: "`userId?`" = "membresía del mismo negocio". |
+| Sin vínculo entre negocios | ✔ Cumple | FK compuesta `(membership_id, business_id)` → `business_memberships(id, business_id)`; RLS forzada en ambas tablas; el servicio responde NOT_FOUND para la membresía de otro negocio. Probado también saltándose el servicio (la BD lo rechaza). |
+| Como mucho un barbero por persona y negocio | ✔ Cumple | Índice único parcial `professionals_membership_unique` y CONFLICT en el servicio, con mensaje en el campo. |
+| Revocar rompe el vínculo (caso borde de 1.6) | ✔ Cumple | Trigger `AFTER UPDATE OF status` (cualquier camino: equipo, plataforma o SQL) y `ON DELETE SET NULL ("membership_id")` al borrar la membresía o el usuario. El barbero sigue existiendo. `FOR SHARE` al vincular evita la carrera con una revocación. Auditoría `staff.revoked` con `unlinkedProfessionalId`. Probado. |
+| Solo se vincula a una membresía activa | ✔ Cumple | `professionalLinkProblem` → INACTIVE; el selector lista solo miembros activos y solo a quien tiene `schedule:manage`. |
+| "Mis citas" es un filtro, no un permiso | ✔ Cumple | `myAgendaFilterTx` solo cambia los barberos pedidos; "Todos" (`barbero=todos`) y cualquier barbero siguen disponibles; los permisos (`appointment:read`) no cambian. Probado en día y semana. El texto de ayuda lo dice ("No cambia sus permisos"). |
+| Persistencia del filtro | ✔ Cumple | Solo la URL, como fallé en INC-12 (pregunta 2). El valor por defecto cubre al barbero; el equipo compartido de recepción sin vínculo sigue viendo a todos. |
+| Barbero inactivo | ✔ Cumple | Sin atajo ni apertura por defecto (coherente con el B-1 de INC-12). |
+| "Mis citas de hoy" en el inicio | ✔ Cumple | Botón con el conteo (sin canceladas, CIT-RN-25) que abre la agenda filtrada. Probado. |
+| CIT-17: vincular una visita sin registro | ✔ Cumple | Solo COMPLETED, sin asistencia anulada, sin perfil y dentro de 30 días; cita bloqueada `FOR UPDATE`; perfil anonimizado u otro negocio → NOT_FOUND; doble toque al mismo cliente = sin cambios; otro cliente → PRECONDITION_FAILED. Permisos `appointment:manage` + `customer:read` (la recepción, como pide CIT-17). |
+| Vincular nunca sella | ✔ Cumple | Ni en OFFER ni en AUTO. GUEST → NONE, y "Dar sello" aparece solo si es el día local de la visita y el modo no es OFF (`canOfferStamp` con `isStampDay`). Otro día: ni se ofrece ni se acepta (PRECONDITION_FAILED). Probado. |
+| "Dar sello" el mismo día: como mucho un sello | ✔ Cumple | Mismo `stampAppointment` → `addStampTx` con la clave `appt_<id>`: idempotente, límite diario, libro mayor y outbox de wallets en la misma transacción, como en INC-05. |
+| Minimización de datos del invitado | ✔ Cumple | `guest_name` y `guest_phone` → NULL al vincular. Los eventos y la auditoría de la cita no guardaban esos datos (revisé `recordEvent` y `audit` del módulo). Ver N-3 sobre las notas. |
+| La UI avisa que no se puede deshacer | ⚠ Cumple a medias | El aviso existe ("… No se puede deshacer."), pero es texto gris pequeño bajo el buscador. Ver N-1. |
+| La visita cuenta en ficha, segmentos e indicadores | ✔ Cumple | `customer_visits` y `customer_visit_days` leen el perfil de la cita: `customerDays` +1, `anonymous` −1, total igual. Probado. |
+| Historial de la cita | ✔ Cumple | `UPDATED` con `linked: true` → "Vinculada a un cliente". Reusar `UPDATED` es correcto: el recordatorio abierto antes (INC-13) pasa a CUSTOMER_CHANGED. Probado. |
+| Auditoría sin datos personales | ✔ Cumple | `professional.linked/unlinked` con ids; `appointment.customer_linked` con `{ isWalkIn, guestPhoneCleared }`. Etiquetas en `audit-table.tsx`. Probado. Ver N-2. |
+| Celular primero y 44 px | ✔ Cumple | Chip "Mis citas" `min-h-11`, resultados del buscador pasan a `min-h-11` (mejora), "Vincular visita" `min-h-11`, botones del inicio `min-h-11` en el celular (`sm:min-h-8` en escritorio). |
+| Copy en "tú" | ✔ Cumple | "vincúlalo", "anotaste", "puedes darlo ahora", "Viendo solo tus citas". Sin voseo. |
+| Pruebas | ✔ Cumple | Unitarias de las reglas puras y de integración de BD, permisos, aislamiento, sellos, ventana, métricas y recordatorio. No las ejecuté: el DEV debe adjuntar el resultado de `npm test`, `lint` y `typecheck` en el PR. |
+
+**Fallos sobre las preguntas del desarrollador**
+1. **Decisión 1 (el sello del invitado cuando se registra): ✔ Aprobada como la propone el DEV, y queda cerrada.** Regla final:
+   - Vincular una visita a un cliente **nunca** da un sello, en ningún modo (tampoco AUTO).
+   - El sello de esa visita se da **solo el mismo día local del negocio en que empezó la visita** y **solo con un toque explícito en "Dar sello"** (clave `appt_<id>`, límite diario y reglas del programa como siempre). Es el B-1 de INC-05 aplicado al invitado: un sello por visita y nunca fuera de su día.
+   - Después de ese día no hay sello automático ni ofrecido. Si el negocio quiere compensar, el OWNER o MANAGER usa el **ajuste manual de sellos** (`stamp:adjust`, con motivo y auditado) desde la ficha del cliente.
+   - Es el flujo de D1 (B): "muéstrale el QR en la silla", se registra, se vincula y se sella antes de que se vaya.
+2. **Ventana de 30 días: ✔ Aprobada.** En una barbería el cliente vuelve cada 3 a 5 semanas, y lo más común es que el invitado se registre en su **segunda** visita: 30 días cubre ese caso; 7 días (mi CIT-RN-17 para el registro tardío) no. No choca con CIT-RN-17, que limita cuándo se **registra** una visita, no cuándo se le asigna el cliente. Corrección de texto (no bloquea): el comentario de `LINK_CUSTOMER_WINDOW_DAYS` y las notas del DEV dicen que "las métricas de meses cerrados no cambian", y no es cierto: vincular el 10 de enero una visita del 20 de diciembre cambia los indicadores y segmentos de diciembre (pasa de anónima a cliente; el total no cambia). Es aceptable, pero el comentario debe decirlo.
+3. **OWNER o MANAGER que también cortan: ✔ abren en "Todos", como está.** Organizan el negocio, y abrir filtrado los haría pensar que "no hay citas". El atajo "Mis citas" está a un toque y "Mis citas de hoy" está en el inicio. Si en el uso real lo piden, se evalúa una preferencia por usuario en P2.
+4. **¿Deshacer el vínculo? ✘ No, como está.** Deshacer exigiría guardar los datos del invitado que justamente borramos por minimización. Un vínculo equivocado se corrige así: anular la asistencia si sigue en su ventana (la visita deja de contar) y, si se dio el sello, el ajuste manual de sellos. Por eso el aviso de "no se puede deshacer" tiene que verse (N-1).
+5. **Reactivar la membresía no restaura el vínculo: ✔ Aceptable y es lo correcto.** Una revocación es un corte deliberado; al volver, el OWNER o MANAGER vuelve a vincular en Barbería (un paso, auditado). Aplica igual a la reactivación por invitación (`auth/service.ts`), que tampoco lo restaura.
+
+**Bloqueantes**
+- Ninguno.
+
+**No bloqueantes**
+- **N-1. El aviso de "no se puede deshacer" debe verse.** Pasar `lk.hint` a un `Alert tone="warning"` (o al menos texto normal, no `text-muted-foreground`) justo encima de "Vincular visita", y que el botón muestre el nombre elegido: "Vincular visita a {nombre}". Es la única defensa contra vincular al cliente equivocado. Recomiendo hacerlo antes del merge (es un cambio de copy y estilo).
+- **N-2. Trazabilidad del vínculo en la auditoría.** Agregar `profileId` (es un id, no un dato personal) a la metadata de `appointment.customer_linked`. Hoy se recupera del registro de la cita, pero la auditoría debe bastar sola para revisar un posible abuso (vincular invitados del día a un perfil amigo para darle sellos). El límite de "solo el mismo día" y el límite diario ya acotan ese abuso.
+- **N-3. Notas libres de la cita.** `notes` no se borra al vincular y puede contener el nombre o el teléfono del invitado escritos a mano. No hay que borrarlas (son operativas), pero conviene que el aviso de N-1 lo mencione: "Si anotaste datos del invitado en las notas, edítalas".
+- **N-4. Encontrar la visita del invitado.** Para vincular, la recepción tiene que ir al día de la visita en la agenda y abrir la cita. Con la ventana de 30 días eso es incómodo. Para P2: una lista "Visitas sin cliente (últimos 30 días)" con buscador por nombre del invitado, o una sugerencia en el detalle cuando el teléfono del invitado coincide con el de un cliente registrado.
+- **N-5. Comentario de la ventana.** Corregir el texto de `LINK_CUSTOMER_WINDOW_DAYS` y de las notas del DEV (fallo 2).
+- **N-6. Navegador.** Como en INC-03 e INC-12: una prueba manual de 5 minutos en un celular de 360 px antes de cerrar CIT-16 y CIT-17 (agenda de un EMPLOYEE vinculado, "Todos" y vuelta; vincular una llegada sin cita de hoy y "Dar sello").
+
+**Seguimiento de documentos**
+- README: marcar la decisión 1 como resuelta (regla del fallo 1) y quitarla de "Pendiente".
+- Este documento: el `userId?` de 1.1 y del modelo de `Barber` se lee como "membresía del mismo negocio" (aprobado arriba).

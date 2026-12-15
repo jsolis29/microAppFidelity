@@ -1,24 +1,30 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-import { ActionForm, SubmitButton } from "@/components/ui/action-form";
+import { ArrowLeft, MessageCircle, Plus, Send, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
-import { TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Alert, PageHeader } from "@/components/ui/misc";
-import { currencySymbol, t } from "@/i18n";
+import { Badge } from "@/components/ui/badge";
+import { currencySymbol, formatDate, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { centsToPriceInput } from "@/server/modules/barbershop/domain";
+import { listPromotionCampaigns } from "@/server/modules/messaging/campaigns";
 import { getPromotion } from "@/server/modules/promotions/service";
 import { requireBusiness } from "@/server/web/session";
-import { changePromotionStatusAction, duplicatePromotionAction, updatePromotionAction } from "../actions";
+import { changePromotionStatusAction, deleteCampaignAction, duplicatePromotionAction, updatePromotionAction } from "../actions";
 import { PromotionForm } from "../promotion-form";
+import { LiveEditForm } from "./live-edit-form";
 import { formatDay, periodLabel, PromotionStatusBadge } from "../promotion-ui";
+import { segmentHint, suggestedSegment } from "../segmentos/segment-labels";
+import { DeleteCampaignButton } from "./campanas/delete-campaign-button";
 
 export const metadata = { title: "Promoción" };
 
 const s = t.promotions;
+
+const c = t.campaigns;
 
 export default async function PromotionPage({ params }: PageProps<"/panel/[slug]/promociones/[promotionId]">) {
   const { slug, promotionId } = await params;
@@ -30,18 +36,23 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
   const p = data.promotion;
   const canManage = can(b.actor, "promotion:manage", b.businessId);
   const base = `/panel/${slug}/promociones`;
+  const campaigns = await listPromotionCampaigns(b.actor, b.businessId, p.id);
+  const canCompose = canManage && p.effectiveStatus === "ACTIVE";
+  const notActiveKey = p.effectiveStatus === "ACTIVE" ? null : p.effectiveStatus;
 
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={base} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
-          <ArrowLeft className="size-4" /> {s.backToList}
+        <Link href={base} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+          <ArrowLeft className="size-4" aria-hidden /> {s.backToList}
         </Link>
       </div>
       <PageHeader title={p.name} description={s.templates[p.template].title} actions={<PromotionStatusBadge status={p.effectiveStatus} />} />
 
       {p.effectiveStatus === "SCHEDULED" ? <Alert>{s.scheduledHint.replace("{fecha}", formatDay(p.startDate))}</Alert> : null}
       {p.effectiveStatus === "ENDED" ? <Alert>{s.endedHint}</Alert> : null}
+      {/* N-1: un borrador con el fin vencido no ofrece "Activar"; se explica por qué. */}
+      {p.effectiveStatus === "DRAFT" && p.endPassed ? <Alert tone="warning">{s.errors.activateEndInPast}</Alert> : null}
 
       <Card>
         <CardContent className="grid gap-3 pt-6 text-sm">
@@ -59,15 +70,18 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
             <div className="flex flex-wrap gap-2 pt-2">
               {p.transitions.map((to) => {
                 const key = to === "ACTIVE" && p.status === "PAUSED" ? "RESUME" : to;
+                // N-2: una programada todavía no estaba vigente.
+                const description = to === "PAUSED" && p.effectiveStatus === "SCHEDULED" ? s.confirm.PAUSED_SCHEDULED : s.confirm[key];
                 return (
                   <ConfirmAction
                     key={to}
                     action={changePromotionStatusAction.bind(null, slug, p.id, to)}
                     title={`${s.actions[key]}: ${p.name}`}
-                    description={s.confirm[key]}
+                    description={description}
                     confirmLabel={s.actions[key]}
                     successMessage={s.done[key]}
                     variant={to === "ACTIVE" ? "default" : "outline"}
+                    size="lg"
                     danger={to === "ENDED"}
                   >
                     {s.actions[key]}
@@ -81,11 +95,85 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
                 confirmLabel={s.actions.duplicate}
                 successMessage={s.done.duplicate}
                 variant={p.effectiveStatus === "ENDED" ? "default" : "outline"}
+                size="lg"
               >
                 {s.actions.duplicate}
               </ConfirmAction>
             </div>
           ) : null}
+        </CardContent>
+      </Card>
+
+      <div>
+        <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+          <Link href={`${base}/segmentos?segment=${suggestedSegment(p.template)}&from=${p.id}`}>
+            <Users className="size-4" aria-hidden /> {t.segments.link}
+          </Link>
+        </Button>
+      </div>
+
+      {/* INC-10: borradores de campañas por WhatsApp de esta promoción. */}
+      <Card>
+        <CardHeader className="gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="grid gap-1">
+            <CardTitle className="flex items-center gap-2">
+              <MessageCircle className="size-5" aria-hidden /> {c.title}
+            </CardTitle>
+            <p className="text-sm text-muted-foreground">{c.sectionHint}</p>
+          </div>
+          {canCompose ? (
+            <Button asChild size="lg" className="w-full sm:w-auto">
+              <Link href={`${base}/${p.id}/campanas/nueva`}>
+                <Plus aria-hidden /> {c.newCampaign}
+              </Link>
+            </Button>
+          ) : null}
+        </CardHeader>
+        <CardContent className="grid gap-4">
+          {canManage && notActiveKey ? <Alert>{c.notActive[notActiveKey].replace("{fecha}", formatDay(p.startDate))}</Alert> : null}
+          {campaigns.length === 0 ? (
+            <div className="grid gap-1 text-sm">
+              <p className="font-medium">{c.empty}</p>
+              {canCompose ? <p className="text-muted-foreground">{c.emptyHint}</p> : null}
+            </div>
+          ) : (
+            <ul className="divide-y rounded-md border">
+              {campaigns.map((cp) => (
+                <li key={cp.id} className="grid gap-2 p-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={cp.status === "PREPARED" ? "info" : "neutral"}>{c.status[cp.status]}</Badge>
+                    <span className="text-sm font-medium">{t.segments.kinds[cp.segment.segment].title}</span>
+                    <span className="text-xs text-muted-foreground">
+                      {c.updatedOn.replace("{fecha}", formatDate(cp.updatedAt, { dateStyle: "medium" }, data.timezone))}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground">{segmentHint(cp.segment.segment, cp.segment as { days?: number; minDays?: number; maxMissing?: number })}</p>
+                  <p className="line-clamp-2 whitespace-pre-line break-words text-sm">{cp.messageTemplate}</p>
+                  {cp.problem ? <Alert tone="warning">{c.needsChanges.replace("{error}", cp.problem)}</Alert> : null}
+                  {canManage && cp.status === "DRAFT" ? (
+                    <div className="flex flex-wrap gap-2">
+                      {canCompose ? (
+                        <Button asChild variant="outline" size="lg">
+                          <Link href={`${base}/${p.id}/campanas/${cp.id}`}>{c.edit}</Link>
+                        </Button>
+                      ) : null}
+                      <DeleteCampaignButton action={deleteCampaignAction.bind(null, slug, cp.id)} />
+                    </div>
+                  ) : null}
+                  {cp.status !== "DRAFT" ? (
+                    /* INC-11: una campaña preparada o cerrada se ve en su detalle (métricas y destinatarios). */
+                    <div>
+                      <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+                        <Link href={`${base}/${p.id}/campanas/${cp.id}/envio`}>
+                          <Send aria-hidden /> {t.send.openDetail}
+                        </Link>
+                      </Button>
+                    </div>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </CardContent>
       </Card>
 
@@ -118,21 +206,7 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
             ) : (
               <>
                 <Alert>{s.liveEditHint}</Alert>
-                <ActionForm action={updatePromotionAction.bind(null, slug, p.id)} successMessage={s.saved} className="sm:grid-cols-2">
-                  <TextField
-                    label={s.fields.endDate}
-                    name="endDate"
-                    type="date"
-                    min={p.endDate ?? data.today}
-                    defaultValue={p.endDate ?? ""}
-                    hint={s.fields.endDateLiveHint}
-                  />
-                  <TextAreaField className="sm:col-span-2" label={s.fields.description} name="description" defaultValue={p.description ?? ""} maxLength={500} />
-                  <TextAreaField className="sm:col-span-2" label={s.fields.terms} name="terms" defaultValue={p.terms ?? ""} maxLength={1000} />
-                  <div className="sm:col-span-2">
-                    <SubmitButton>{s.save}</SubmitButton>
-                  </div>
-                </ActionForm>
+                <LiveEditForm action={updatePromotionAction.bind(null, slug, p.id)} endDate={p.endDate} description={p.description} terms={p.terms} />
               </>
             )}
           </CardContent>

@@ -144,13 +144,16 @@ export async function revokeMember(actor: StaffActor, businessId: string, member
   const id = parseInput(uuidSchema, membershipId);
   await withTenant(businessId, async (tx) => {
     const member = await loadManageableMember(tx, actor, businessId, id);
+    // INC-14: el trigger `business_memberships_unlink_professional` rompe el vínculo barbero ↔ membresía al revocar
+    // (el barbero sigue existiendo). Aquí solo se lee para dejarlo en la auditoría.
+    const linked = await tx.professional.findFirst({ where: { businessId, membershipId: id }, select: { id: true } });
     await tx.businessMembership.update({ where: { id }, data: { status: "REVOKED", revokedAt: new Date() } });
     await audit(tx, actor, {
       businessId,
       action: "staff.revoked",
       entityType: "membership",
       entityId: id,
-      metadata: { userId: member.userId, role: member.role },
+      metadata: { userId: member.userId, role: member.role, unlinkedProfessionalId: linked?.id ?? null },
       ip: ctx.ip,
     });
   });

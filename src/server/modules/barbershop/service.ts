@@ -1,4 +1,4 @@
-import { assertPermission, assertSuperAdmin, can, type StaffActor } from "@/server/auth/rbac";
+import { assertPermission, assertSuperAdmin, can, membershipFor, type StaffActor } from "@/server/auth/rbac";
 import { withPlatform, withTenant, type Tx } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
 import { isUniqueViolation } from "@/server/lib/db-errors";
@@ -7,7 +7,8 @@ import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
 import { ACTIVE_APPOINTMENT_STATUSES } from "./appointments";
 import { isAppointmentsEnabled, overrideToValue, valueToOverride } from "./domain";
-import { activeSchema, appointmentsOverrideSchema, catalogServiceSchema, professionalSchema } from "./schemas";
+import { professionalLinkProblem } from "./links";
+import { activeSchema, appointmentsOverrideSchema, catalogServiceSchema, professionalSchema, professionalUpdateSchema } from "./schemas";
 import { affectedAppointmentsTx, type AffectedAppointments } from "./tx-helpers";
 
 const MODULE_NOT_FOUND = () => errors.notFound("El módulo de barbería");
@@ -91,7 +92,16 @@ export async function getBarbershopCatalog(actor: StaffActor, businessId: string
     const professionals = await tx.professional.findMany({
       where: { businessId },
       orderBy: [{ active: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
+      include: { membership: { select: { id: true, user: { select: { name: true } } } } },
     });
+    // Miembros activos para el vínculo "Mis citas" (INC-14): solo para quien gestiona barberos.
+    const staff = can(actor, "schedule:manage", businessId)
+      ? await tx.businessMembership.findMany({
+          where: { businessId, status: "ACTIVE" },
+          orderBy: { createdAt: "asc" },
+          select: { id: true, role: true, user: { select: { name: true } } },
+        })
+      : [];
     const services = await tx.catalogService.findMany({
       where: { businessId },
       orderBy: [{ active: "desc" }, { sortOrder: "asc" }, { name: "asc" }],
@@ -103,7 +113,12 @@ export async function getBarbershopCatalog(actor: StaffActor, businessId: string
     const sCount = new Map(byService.map((r) => [r.serviceId, r._count._all]));
     return {
       currency: business.currency,
-      professionals: professionals.map((p) => ({ ...p, futureAppointments: pCount.get(p.id) ?? 0 })),
+      professionals: professionals.map(({ membership, ...p }) => ({
+        ...p,
+        linkedMemberName: membership?.user.name ?? null,
+        futureAppointments: pCount.get(p.id) ?? 0,
+      })),
+      staff: staff.map((m) => ({ id: m.id, role: m.role, name: m.user.name })),
       services: services.map((x) => ({ ...x, futureAppointments: sCount.get(x.id) ?? 0 })),
     };
   });
@@ -116,9 +131,27 @@ const PROFESSIONAL_NAME_TAKEN = () =>
     name: ["Ya hay un barbero activo con ese nombre."],
   });
 
+const MEMBER_ALREADY_LINKED = () =>
+  new AppError("CONFLICT", "Esa persona ya está vinculada a otro barbero.", { membershipId: ["Ya está vinculada a otro barbero."] });
+
 function rethrowProfessionalName(err: unknown): never {
   if (isUniqueViolation(err, "professionals_active_name_unique")) throw PROFESSIONAL_NAME_TAKEN();
+  if (isUniqueViolation(err, "professionals_membership_unique")) throw MEMBER_ALREADY_LINKED();
   throw err;
+}
+
+/**
+ * Valida el vínculo barbero ↔ membresía (INC-14) y bloquea la membresía (FOR SHARE) hasta el final de la
+ * transacción: una revocación concurrente espera y su trigger rompe el vínculo después. Otra empresa → NOT_FOUND.
+ */
+async function assertLinkableMembership(tx: Tx, businessId: string, membershipId: string, professionalId: string) {
+  const rows = await tx.$queryRaw<{ status: "ACTIVE" | "REVOKED" }[]>`
+    SELECT status FROM business_memberships WHERE id = ${membershipId}::uuid AND business_id = ${businessId}::uuid FOR SHARE`;
+  const problem = professionalLinkProblem(rows[0] ?? null);
+  if (problem === "NOT_FOUND") throw errors.notFound("El miembro del equipo");
+  if (problem === "INACTIVE") throw new AppError("VALIDATION", "Esa persona ya no tiene acceso al negocio.", { membershipId: ["Ya no tiene acceso."] });
+  const taken = await tx.professional.findFirst({ where: { businessId, membershipId, id: { not: professionalId } }, select: { id: true } });
+  if (taken) throw MEMBER_ALREADY_LINKED();
 }
 
 export async function createProfessional(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
@@ -132,17 +165,41 @@ export async function createProfessional(actor: StaffActor, businessId: string, 
   }).catch(rethrowProfessionalName);
 }
 
+/**
+ * Editar nombre y orden y, opcionalmente (INC-14, CIT-16), vincular o desvincular una membresía activa del mismo
+ * negocio para "Mis citas". El vínculo es un filtro de la agenda, no un permiso. Se audita aparte (sin datos personales).
+ */
 export async function updateProfessional(actor: StaffActor, businessId: string, professionalId: string, input: unknown, ctx: RequestContext) {
   assertPermission(actor, "schedule:manage", businessId);
   const id = parseInput(uuidSchema, professionalId);
-  const data = parseInput(professionalSchema, input);
+  const { membershipId, ...data } = parseInput(professionalUpdateSchema, input);
   return withTenant(businessId, async (tx) => {
     await assertModuleEnabled(tx, businessId);
-    const r = await tx.professional.updateMany({ where: { id, businessId }, data });
-    if (r.count === 0) throw errors.notFound("El barbero");
+    const before = await tx.professional.findFirst({ where: { id, businessId }, select: { membershipId: true } });
+    if (!before) throw errors.notFound("El barbero");
+    const linkChanged = membershipId !== undefined && membershipId !== before.membershipId;
+    if (linkChanged && membershipId) await assertLinkableMembership(tx, businessId, membershipId, id);
+    await tx.professional.update({ where: { id }, data: { ...data, ...(linkChanged ? { membershipId } : {}) } });
     await audit(tx, actor, { businessId, action: "professional.updated", entityType: "professional", entityId: id, ip: ctx.ip });
+    if (linkChanged) {
+      await audit(tx, actor, {
+        businessId,
+        action: membershipId ? "professional.linked" : "professional.unlinked",
+        entityType: "professional",
+        entityId: id,
+        metadata: { membershipId: membershipId ?? null, previousMembershipId: before.membershipId },
+        ip: ctx.ip,
+      });
+    }
     return tx.professional.findUniqueOrThrow({ where: { id } });
   }).catch(rethrowProfessionalName);
+}
+
+/** Barbero vinculado a la membresía del usuario en este negocio (INC-14), o null. Sin autorización: la hace quien llama. */
+export async function myProfessionalTx(tx: Tx, actor: StaffActor, businessId: string): Promise<{ id: string; name: string; active: boolean } | null> {
+  const membership = membershipFor(actor, businessId);
+  if (!membership) return null;
+  return tx.professional.findFirst({ where: { businessId, membershipId: membership.membershipId }, select: { id: true, name: true, active: true } });
 }
 
 /**

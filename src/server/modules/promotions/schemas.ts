@@ -101,12 +101,36 @@ function normalizeBenefit(type: BenefitType, d: { percent?: string | number; amo
 
 export type PromotionDraftInput = z.output<typeof promotionDraftSchema>;
 
-/** Edición de una promoción publicada (ACTIVE/PAUSED): solo descripción, condiciones y fin. Lo demás se ignora. */
+/**
+ * Texto de la edición en vivo: omitido (`undefined`) = conservar el valor actual; una cadena vacía (o solo
+ * espacios) = borrarlo (`null`). Así `updatePromotion(..., {})` no borra nada por accidente (B-1).
+ */
+const liveText = (max: number, message: string) =>
+  z
+    .union([z.string().trim().max(max, message), z.null()])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v ? v : null));
+
+/** Casilla de formulario: "on"/"true"/true = marcada. */
+const checkbox = z
+  .union([z.boolean(), z.literal("on"), z.literal("true")])
+  .optional()
+  .transform((v) => v === true || v === "on" || v === "true");
+
+/**
+ * Edición de una promoción publicada (ACTIVE/PAUSED): solo descripción, condiciones y fin. Lo demás se ignora.
+ * `endDate` vacío u omitido = conservar el fin actual (`null` aquí significa "sin cambio"); quitar el fin exige
+ * `noEnd` explícito, que manda sobre `endDate`.
+ */
 export const promotionLiveSchema = z.object({
-  description,
-  terms,
+  description: liveText(PROMOTION_DESCRIPTION_MAX, e.descriptionTooLong),
+  terms: liveText(PROMOTION_TERMS_MAX, e.termsTooLong),
   endDate: optionalLocalDate,
+  noEnd: checkbox,
 });
+
+/** Campos que el formulario envía vacíos para borrarlos (ver `formToObject(..., { keepEmpty })`). */
+export const PROMOTION_CLEARABLE_FIELDS = ["description", "terms"] as const;
 
 export const promotionTransitionSchema = z.object({
   to: z.enum(["ACTIVE", "PAUSED", "ENDED"], { error: e.transitionInvalid }),

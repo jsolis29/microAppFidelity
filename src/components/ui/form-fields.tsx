@@ -70,7 +70,7 @@ export function CheckboxField({ label, name, defaultChecked, hint }: { label: Re
   return (
     <div className="grid gap-1">
       <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-0.5 size-4 accent-zinc-900" aria-invalid={errors ? true : undefined} />
+        <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-0.5 size-4 shrink-0 accent-zinc-900" aria-invalid={errors ? true : undefined} />
         <span>{label}</span>
       </label>
       {errors ? <p className="text-xs text-danger">{errors[0]}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}

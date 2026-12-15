@@ -17,11 +17,11 @@ export const metadata = { title: "Nueva promoción" };
 const s = t.promotions;
 
 const ICONS: Record<PromotionTemplate, React.ReactNode> = {
-  PERCENT: <BadgePercent className="size-5" />,
-  FIXED: <Banknote className="size-5" />,
-  FREQUENCY: <Repeat className="size-5" />,
-  INACTIVE: <HeartHandshake className="size-5" />,
-  CUSTOM: <Sparkles className="size-5" />,
+  PERCENT: <BadgePercent className="size-5 shrink-0" aria-hidden />,
+  FIXED: <Banknote className="size-5 shrink-0" aria-hidden />,
+  FREQUENCY: <Repeat className="size-5 shrink-0" aria-hidden />,
+  INACTIVE: <HeartHandshake className="size-5 shrink-0" aria-hidden />,
+  CUSTOM: <Sparkles className="size-5 shrink-0" aria-hidden />,
 };
 
 function isTemplate(v: unknown): v is PromotionTemplate {
@@ -43,8 +43,8 @@ export default async function NewPromotionPage({ params, searchParams }: PagePro
   return (
     <div className="grid max-w-3xl gap-6">
       <div>
-        <Link href={template ? `${base}/nueva` : base} className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">
-          <ArrowLeft className="size-4" /> {template ? s.changeType : s.backToList}
+        <Link href={template ? `${base}/nueva` : base} className="inline-flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:underline">
+          <ArrowLeft className="size-4" aria-hidden /> {template ? s.changeType : s.backToList}
         </Link>
       </div>
       {template === null ? (
@@ -53,7 +53,7 @@ export default async function NewPromotionPage({ params, searchParams }: PagePro
           <ul className="grid gap-3 sm:grid-cols-2" aria-label={s.chooseType}>
             {PROMOTION_TEMPLATES.map((tpl) => (
               <li key={tpl}>
-                <Link href={`${base}/nueva?tipo=${tpl}`} className="block h-full rounded-lg border bg-surface p-4 transition-colors hover:bg-muted">
+                <Link href={`${base}/nueva?tipo=${tpl}`} className="block h-full min-h-11 rounded-lg border bg-surface p-4 transition-colors hover:bg-muted">
                   <span className="flex items-center gap-2 font-medium">
                     {ICONS[tpl]} {s.templates[tpl].title}
                   </span>

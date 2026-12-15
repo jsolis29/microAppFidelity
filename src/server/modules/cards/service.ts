@@ -13,6 +13,7 @@ import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
 import { sendCustomerLoginLink } from "@/server/modules/auth/service";
 import { addDays, programAvailability, STAMP_DENIAL_MESSAGE } from "@/server/modules/loyalty/domain";
 import { applySignupConsentsTx, consentRecordsTx, requireWhatsAppPhone, setProfilePhoneTx, withdrawAllForAnonymizationTx } from "@/server/modules/messaging/consent";
+import { campaignMessagesForProfileTx, redactCampaignRecipientsForAnonymizationTx } from "@/server/modules/messaging/campaign-send";
 import { normalizePhone } from "@/server/modules/messaging/phone";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { getPublicProgram } from "@/server/modules/programs/service";
@@ -287,9 +288,9 @@ export async function getCustomerDetail(actor: StaffActor, businessId: string, p
 export async function exportCustomerData(actor: StaffActor, businessId: string, profileId: string, ctx: RequestContext) {
   assertPermission(actor, "customer:privacy", businessId);
   const profile = await getCustomerDetail(actor, businessId, profileId);
-  const consents = await withTenant(businessId, async (tx) => {
+  const { consents, campaignMessages } = await withTenant(businessId, async (tx) => {
     await audit(tx, actor, { businessId, action: "customer.data_exported", entityType: "customer_profile", entityId: profile.id, ip: ctx.ip });
-    return consentRecordsTx(tx, profile.id);
+    return { consents: await consentRecordsTx(tx, profile.id), campaignMessages: await campaignMessagesForProfileTx(tx, profile.id) };
   });
   return {
     exportedAt: new Date().toISOString(),
@@ -323,6 +324,8 @@ export async function exportCustomerData(actor: StaffActor, businessId: string, 
       actorType: r.actorType,
       at: r.createdAt,
     })),
+    // Derecho de acceso (PRO-RN-27): mensajes de campañas preparados para el cliente (INC-11).
+    campaignMessages,
   };
 }
 
@@ -342,8 +345,17 @@ export async function anonymizeCustomer(actor: StaffActor, businessId: string, p
     });
     // Baja de todos los canales de marketing (PRO-RN-27); el libro de consentimiento se conserva como constancia.
     await withdrawAllForAnonymizationTx(tx, { businessId, profileId: id, actor, ip: ctx.ip });
+    // Sale de los envíos pendientes y se borran su número y sus mensajes preparados (PRO-RN-27, INC-11).
+    const campaignRecipientsExcluded = await redactCampaignRecipientsForAnonymizationTx(tx, businessId, id);
     await tx.loyaltyCard.updateMany({ where: { profileId: id, status: { in: ["ACTIVE", "COMPLETED", "EXPIRED"] } }, data: { status: "REVOKED" } });
-    await audit(tx, actor, { businessId, action: "customer.anonymized", entityType: "customer_profile", entityId: id, ip: ctx.ip });
+    await audit(tx, actor, {
+      businessId,
+      action: "customer.anonymized",
+      entityType: "customer_profile",
+      entityId: id,
+      metadata: { campaignRecipientsExcluded },
+      ip: ctx.ip,
+    });
   });
 }
 

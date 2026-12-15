@@ -22,6 +22,8 @@ import {
   effectiveStatus,
   EFFECTIVE_STATUS_ORDER,
   isEndsAtExtension,
+  isPastEnd,
+  nextLiveEndsAt,
   type TransitionProblem,
 } from "./domain";
 import { promotionDraftSchema, promotionLiveSchema, promotionTransitionSchema } from "./schemas";
@@ -77,6 +79,8 @@ function present(p: Promotion, currency: string, timezone: string, now: Date) {
     endDate: lastDayOf(p.endsAt, timezone),
     editMode: editMode(p, now),
     transitions: availableTransitions(p, now),
+    /** El fin ya pasó (en un DRAFT explica por qué no se ofrece "Activar"). */
+    endPassed: isPastEnd(p, now),
   };
 }
 
@@ -167,19 +171,25 @@ export async function updatePromotion(
       updated = await tx.promotion.update({ where: { id }, data: { ...data, startsAt: toStartsAt(d.startDate, timezone), endsAt } });
     } else {
       const d = parseInput(promotionLiveSchema, input);
-      const endsAt = toEndsAt(d.endDate, timezone);
+      // B-1: vacío u omitido conserva el fin; quitarlo solo con `noEnd`. `undefined` en description/terms = conservar.
+      const endsAt = nextLiveEndsAt(before.endsAt, toEndsAt(d.endDate, timezone), d.noEnd);
       if (!isEndsAtExtension(before.endsAt, endsAt)) throw fieldError("endDate", e.endOnlyExtend);
       updated = await tx.promotion.update({
         where: { id },
-        data: { description: d.description ?? null, terms: d.terms ?? null, endsAt },
+        data: { description: d.description, terms: d.terms, endsAt },
       });
     }
+    const endsAtChanged = (before.endsAt?.getTime() ?? null) !== (updated.endsAt?.getTime() ?? null);
     await audit(tx, actor, {
       businessId,
       action: "promotion.updated",
       entityType: "promotion",
       entityId: id,
-      metadata: { mode, status: before.status },
+      metadata: {
+        mode,
+        status: before.status,
+        ...(endsAtChanged ? { endsAt: { from: before.endsAt?.toISOString() ?? null, to: updated.endsAt?.toISOString() ?? null } } : {}),
+      },
       ip: ctx.ip,
     });
     return updated;

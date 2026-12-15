@@ -8,6 +8,7 @@ import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/s
 import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointment-stamp-service";
 import { anonymizeCustomer } from "@/server/modules/cards/service";
 import { staffWithdrawConsent } from "@/server/modules/messaging/consent";
+import { addProfileContactExclusion } from "@/server/modules/messaging/exclusions";
 import { addStamp, adjustStamps, lookupCard, redeemReward } from "@/server/modules/loyalty/service";
 import { archiveProgram, createProgram, updateProgram, uploadProgramImage } from "@/server/modules/programs/service";
 import { changeMemberRole, inviteStaff, revokeInvitation, revokeMember } from "@/server/modules/staff/service";
@@ -179,6 +180,16 @@ export async function withdrawConsentAction(slug: string, profileId: string, _: 
     const r = await staffWithdrawConsent(actor, businessId, profileId, formToObject(form), ctx);
     revalidatePath(`/panel/${slug}/clientes/${profileId}`);
     return r;
+  });
+}
+
+/** "No contactar" desde la ficha (PRO-RN-23): bloquea el teléfono del perfil. OWNER y MANAGER. */
+export async function excludeProfileContactAction(slug: string, profileId: string, form: FormData) {
+  return runAction("exclude_profile_contact", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await addProfileContactExclusion(actor, businessId, profileId, formToObject(form), ctx);
+    revalidatePath(`/panel/${slug}/clientes/${profileId}`);
+    return { changed: r.changed };
   });
 }
 

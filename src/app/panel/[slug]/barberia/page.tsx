@@ -33,11 +33,35 @@ function withAffected(description: string, futureAppointments: number) {
   return futureAppointments > 0 ? `${description} ${s.affectedConfirmHint.replace("{n}", String(futureAppointments))}` : description;
 }
 
-function ProfessionalFields({ name, sortOrder }: { name?: string; sortOrder?: number }) {
+type StaffOption = { id: string; role: "OWNER" | "MANAGER" | "EMPLOYEE"; name: string };
+
+function ProfessionalFields({
+  name,
+  sortOrder,
+  link,
+}: {
+  name?: string;
+  sortOrder?: number;
+  /** Solo al editar (INC-14): miembros activos del equipo y el vínculo actual. */
+  link?: { staff: StaffOption[]; membershipId: string | null };
+}) {
   return (
     <>
       <TextField label={s.name} name="name" defaultValue={name} maxLength={80} required />
       <TextField label={s.sortOrder} name="sortOrder" type="number" min={0} max={999} defaultValue={sortOrder ?? 0} hint={s.sortOrderHint} />
+      {link ? (
+        <SelectField
+          className="sm:col-span-2"
+          label={s.linkedMember}
+          name="membershipId"
+          defaultValue={link.membershipId ?? ""}
+          hint={s.linkedMemberHint}
+          options={[
+            { value: "", label: s.linkedMemberNone },
+            ...link.staff.map((m) => ({ value: m.id, label: `${m.name} · ${t.enums.role[m.role]}` })),
+          ]}
+        />
+      ) : null}
     </>
   );
 }
@@ -85,6 +109,7 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-3">
                       <span className={p.active ? "font-medium" : "font-medium text-muted-foreground line-through"}>{p.name}</span>
+                      {p.linkedMemberName ? <span className="text-sm text-muted-foreground">{s.linkedTo.replace("{nombre}", p.linkedMemberName)}</span> : null}
                       <Link href={`/panel/${slug}/barberia/${p.id}`} className="inline-flex items-center gap-1 text-sm underline">
                         <CalendarClock className="size-4" /> {s.schedule}
                       </Link>
@@ -121,7 +146,7 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                     <details>
                       <summary className="cursor-pointer text-sm text-muted-foreground">{s.edit}</summary>
                       <ActionForm action={updateProfessionalAction.bind(null, slug, p.id)} successMessage={s.saved} className="mt-3 sm:grid-cols-2">
-                        <ProfessionalFields name={p.name} sortOrder={p.sortOrder} />
+                        <ProfessionalFields name={p.name} sortOrder={p.sortOrder} link={{ staff: catalog.staff, membershipId: p.membershipId }} />
                         <div className="sm:col-span-2"><SubmitButton>{s.save}</SubmitButton></div>
                       </ActionForm>
                     </details>

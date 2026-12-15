@@ -12,6 +12,7 @@ import {
   createAppointment,
   findSlots,
   getAppointment,
+  linkAppointmentCustomer,
   markNoShow,
   registerWalkIn,
   rescheduleAppointment,
@@ -21,6 +22,7 @@ import {
 } from "@/server/modules/barbershop/agenda-service";
 import { stampAppointment, stampOutcomeMessage } from "@/server/modules/barbershop/appointment-stamp-service";
 import { appointmentStampProblemMessage } from "@/server/modules/barbershop/appointment-stamps";
+import { openAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
 
@@ -80,6 +82,14 @@ export async function updateAppointmentAction(slug: string, appointmentId: strin
   });
 }
 
+/** INC-14 (CIT-17): vincular una visita sin registro a un cliente. Nunca da sello (luego, "Dar sello" si es hoy). */
+export async function linkAppointmentCustomerAction(slug: string, appointmentId: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("link_appointment_customer", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await linkAppointmentCustomer(actor, businessId, appointmentId, formToObject(form), ctx);
+  });
+}
+
 /** Lo que la pantalla mostraba: si la cita cambió mientras tanto, el servicio responde CONFLICT. */
 export type ExpectedAppointment = { expectedStatus: string; expectedStartsAt: string };
 
@@ -136,5 +146,14 @@ export async function stampAppointmentAction(slug: string, appointmentId: string
     const outcome = await stampAppointment(actor, businessId, appointmentId, ctx);
     if (outcome.status !== "GRANTED") throw new AppError("PRECONDITION_FAILED", stampOutcomeMessage(outcome));
     return { replayed: outcome.replayed, rewardUnlocked: outcome.rewardUnlocked };
+  });
+}
+
+/** Recordatorio por WhatsApp (INC-13): revalida, registra el evento y devuelve el enlace de wa.me. */
+export async function openReminderAction(slug: string, appointmentId: string) {
+  return runAction("open_appointment_reminder", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await openAppointmentReminder(actor, businessId, appointmentId, ctx);
+    return { url: r.url };
   });
 }

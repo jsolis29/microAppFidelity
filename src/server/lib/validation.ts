@@ -27,12 +27,15 @@ export function toPage<T>(items: T[], total: number, page: number, pageSize: num
   return { items, total, page, pageSize, pageCount: Math.max(1, Math.ceil(total / pageSize)) };
 }
 
-/** FormData → objeto plano (los campos vacíos se convierten en undefined). */
-export function formToObject(form: FormData): Record<string, unknown> {
+/**
+ * FormData → objeto plano (los campos vacíos se convierten en undefined). Los nombres de `keepEmpty` conservan la
+ * cadena vacía, para los esquemas donde "vacío" (borrar) y "omitido" (no cambiar) significan cosas distintas.
+ */
+export function formToObject(form: FormData, { keepEmpty = [] }: { keepEmpty?: readonly string[] } = {}): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [k, v] of form.entries()) {
     if (k.startsWith("$ACTION")) continue;
-    if (typeof v === "string") out[k] = v.trim() === "" ? undefined : v;
+    if (typeof v === "string") out[k] = v.trim() === "" && !keepEmpty.includes(k) ? undefined : v;
   }
   return out;
 }

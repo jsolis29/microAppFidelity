@@ -7,6 +7,7 @@ import { PageHeader, StatCard, StatGrid } from "@/components/ui/misc";
 import { formatDateTime, formatNumber, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { getDashboardStats } from "@/server/modules/reports/service";
+import { agendaHref } from "@/server/modules/barbershop/agenda-week";
 import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { getAgendaTodaySummary } from "@/server/modules/barbershop/stats-service";
 import { requireBusiness } from "@/server/web/session";
@@ -33,10 +34,17 @@ function AgendaTodayCard({ slug, summary }: { slug: string; summary: AgendaToday
           <CalendarDays className="size-4" /> {k.todayCard}
         </CardTitle>
         <div className="flex flex-wrap gap-2">
-          <Button asChild size="sm" variant="outline">
+          {summary.myToday ? (
+            <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-8">
+              <Link href={agendaHref(`/panel/${slug}/agenda`, { barberos: [summary.myToday.professionalId] })}>
+                {k.myToday.replace("{n}", String(summary.myToday.count))}
+              </Link>
+            </Button>
+          ) : null}
+          <Button asChild size="sm" variant="outline" className="min-h-11 sm:min-h-8">
             <Link href={`/panel/${slug}/agenda/indicadores`}>{k.seeStats}</Link>
           </Button>
-          <Button asChild size="sm">
+          <Button asChild size="sm" className="min-h-11 sm:min-h-8">
             <Link href={`/panel/${slug}/agenda`}>{k.openAgenda}</Link>
           </Button>
         </div>

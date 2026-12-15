@@ -1,5 +1,5 @@
 import type { AppointmentEventType, AppointmentStatus, Prisma } from "@/generated/prisma/client";
-import { assertPermission, type StaffActor } from "@/server/auth/rbac";
+import { assertPermission, membershipFor, type StaffActor } from "@/server/auth/rbac";
 import { withTenant, type Tx } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
 import { isExclusionViolation } from "@/server/lib/db-errors";
@@ -22,6 +22,7 @@ import {
 import { appointmentStampSettingsTx } from "./appointment-stamp-service";
 import { appointmentStampKey, appointmentStampProblemMessage, canOfferStamp, isAppointmentStampDay, stampWindowClosed } from "./appointment-stamps";
 import { afterAttendanceRecorded } from "./attendance-hooks";
+import { defaultsToMyAppointments, linkCustomerProblem, resolveAgendaProfessionals, stampStateAfterLink, LINK_CUSTOMER_WINDOW_DAYS } from "./links";
 import { firstName, groupByLocalDay, localWeekBounds, professionalDayOff, weekDates, type DayOffKind } from "./agenda-week";
 import {
   agendaDaySchema,
@@ -31,13 +32,14 @@ import {
   createAppointmentSchema,
   customerSearchSchema,
   findSlotsSchema,
+  linkCustomerSchema,
   rescheduleAppointmentSchema,
   updateAppointmentSchema,
   voidAttendanceSchema,
   walkInSchema,
 } from "./schemas";
 import { addDaysToDate, localDayBounds, todayIn, utcToZoned, weekdayOf } from "./scheduling";
-import { assertModuleEnabled } from "./service";
+import { assertModuleEnabled, myProfessionalTx } from "./service";
 import { businessTimezone, computeAvailabilityTx, lockAppointment, lockProfessional } from "./tx-helpers";
 
 const SLOT_TAKEN = () =>
@@ -55,7 +57,7 @@ function rethrowSlotTaken(err: unknown): never {
 const STALE = () => new AppError("CONFLICT", "La cita cambió, recarga la agenda.");
 
 /** Historial visible (solo inserción). Se escribe en la misma transacción que el cambio. */
-async function recordEvent(
+export async function recordEvent(
   tx: Tx,
   actor: StaffActor,
   e: { businessId: string; appointmentId: string; type: AppointmentEventType; from?: AppointmentStatus | null; to?: AppointmentStatus | null; data?: Prisma.InputJsonValue },
@@ -453,6 +455,52 @@ export async function voidAttendance(actor: StaffActor, businessId: string, appo
   });
 }
 
+/**
+ * Vincular una visita atendida sin perfil (invitado o llegada sin cita) a un cliente registrado del negocio (INC-14,
+ * CIT-17), dentro de los 30 días desde su inicio. Con la cita bloqueada (FOR UPDATE):
+ * - el perfil debe ser de este negocio y no estar anonimizado (si no, NOT_FOUND, igual que otro negocio);
+ * - se borran el nombre y el teléfono del invitado (minimización: la identidad ya está en el perfil; además lo
+ *   exige el CHECK de identidad única de la cita);
+ * - la visita pasa a contar en `customer_visits`/`customer_visit_days` (leen el perfil de la cita): ficha,
+ *   indicadores y segmentos;
+ * - NUNCA da un sello. Un invitado marcado NOT_APPLICABLE/GUEST vuelve a NONE para que "Dar sello" (misma clave
+ *   `appt_<id>`) pueda ofrecerse, solo si es el día local de la cita (INC-05);
+ * - historial: `UPDATED` con `customerChanged: true` (lo lee el recordatorio de INC-13) y `linked: true`.
+ * Vincular dos veces al mismo cliente no cambia nada (doble toque); a otro cliente → PRECONDITION_FAILED.
+ */
+export async function linkAppointmentCustomer(actor: StaffActor, businessId: string, appointmentId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
+  assertPermission(actor, "appointment:manage", businessId);
+  assertPermission(actor, "customer:read", businessId);
+  const id = parseInput(uuidSchema, appointmentId);
+  const { profileId } = parseInput(linkCustomerSchema, input);
+  return withTenant(businessId, async (tx) => {
+    await assertModuleEnabled(tx, businessId);
+    const before = await lockAppointment(tx, businessId, id);
+    const problem = linkCustomerProblem(before, now);
+    if (problem === "HAS_CUSTOMER" && before.profileId === profileId) return before;
+    if (problem === "NOT_COMPLETED") throw errors.precondition("Solo se vincula una visita atendida.");
+    if (problem === "VOIDED") throw errors.precondition("La asistencia de esta visita fue anulada.");
+    if (problem === "HAS_CUSTOMER") throw errors.precondition("Esta visita ya tiene un cliente.");
+    if (problem === "TOO_OLD") throw errors.precondition(`Solo se vinculan visitas de los últimos ${LINK_CUSTOMER_WINDOW_DAYS} días.`);
+    await assertProfileOfBusiness(tx, businessId, profileId);
+    const updated = await tx.appointment.update({
+      where: { id },
+      data: { profileId, guestName: null, guestPhone: null, ...stampStateAfterLink(before) },
+    });
+    await recordEvent(tx, actor, { businessId, appointmentId: id, type: "UPDATED", data: { customerChanged: true, notesChanged: false, linked: true } });
+    await audit(tx, actor, {
+      businessId,
+      action: "appointment.customer_linked",
+      entityType: "appointment",
+      entityId: id,
+      // N-2 (revisión PO): ids solamente; la auditoría basta sola para revisar a qué perfil se vinculó.
+      metadata: { profileId, isWalkIn: before.isWalkIn, guestPhoneCleared: before.guestPhone !== null },
+      ip: ctx.ip,
+    });
+    return updated;
+  });
+}
+
 // ───────────────────────── Lectura ─────────────────────────
 
 /**
@@ -478,6 +526,18 @@ async function professionalFilterTx(tx: Tx, businessId: string, range: { start: 
   return { options, selectedIds: requested.filter((id) => known.has(id)) };
 }
 
+/**
+ * "Mis citas" (INC-14, CIT-16): barbero vinculado al usuario y si la agenda abre filtrada en él. Sin barberos en la
+ * URL y sin "Todos" explícito, un EMPLOYEE vinculado ve solo lo suyo. Es un filtro: puede ver a todos con un toque.
+ */
+async function myAgendaFilterTx(tx: Tx, actor: StaffActor, businessId: string, q: { requested: string[]; explicitAll: boolean }) {
+  const mine = await myProfessionalTx(tx, actor, businessId);
+  const myProfessionalId = mine?.active ? mine.id : null;
+  const defaultMine = defaultsToMyAppointments(membershipFor(actor, businessId)?.role, mine);
+  const requested = resolveAgendaProfessionals({ requested: q.requested, explicitAll: q.explicitAll, myProfessionalId, defaultMine });
+  return { myProfessionalId, defaultMine, requested };
+}
+
 /** Nombre visible del cliente de una cita (registrado, anonimizado o invitado). */
 function appointmentCustomerName(a: { guestName: string | null; profile: { displayName: string; anonymizedAt: Date | null } | null }) {
   return a.profile ? (a.profile.anonymizedAt ? "Cliente eliminado" : a.profile.displayName) : (a.guestName ?? "");
@@ -494,8 +554,9 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
     const today = todayIn(timezone, now);
     const date = q.date ?? today;
     const day = localDayBounds(date, timezone);
-    const requested = [...new Set([...(q.professionalId ? [q.professionalId.toLowerCase()] : []), ...q.professionalIds])];
-    const { options, selectedIds } = await professionalFilterTx(tx, businessId, day, requested);
+    const fromUrl = [...new Set([...(q.professionalId ? [q.professionalId.toLowerCase()] : []), ...q.professionalIds])];
+    const mine = await myAgendaFilterTx(tx, actor, businessId, { requested: fromUrl, explicitAll: q.explicitAll });
+    const { options, selectedIds } = await professionalFilterTx(tx, businessId, day, mine.requested);
 
     const appointments = await tx.appointment.findMany({
       where: { businessId, startsAt: { gte: day.start, lt: day.end }, ...(selectedIds.length ? { professionalId: { in: selectedIds } } : {}) },
@@ -525,6 +586,8 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
       dayEnd: day.end,
       options,
       selectedIds,
+      myProfessionalId: mine.myProfessionalId,
+      defaultMine: mine.defaultMine,
       professionals: professionals.map((p) => ({
         ...p,
         shifts: shifts.filter((s) => s.professionalId === p.id).map((s) => ({ startMinute: s.startMinute, endMinute: s.endMinute })),
@@ -580,7 +643,8 @@ export async function getAgendaWeek(actor: StaffActor, businessId: string, input
     const today = todayIn(timezone, now);
     const dates = weekDates(q.date ?? today);
     const range = localWeekBounds(dates[0]!, timezone);
-    const { options, selectedIds } = await professionalFilterTx(tx, businessId, range, q.professionalIds);
+    const mine = await myAgendaFilterTx(tx, actor, businessId, { requested: q.professionalIds, explicitAll: q.explicitAll });
+    const { options, selectedIds } = await professionalFilterTx(tx, businessId, range, mine.requested);
     const professionals = selectedIds.length ? options.filter((p) => selectedIds.includes(p.id)) : options;
     const ids = professionals.map((p) => p.id);
 
@@ -642,6 +706,8 @@ export async function getAgendaWeek(actor: StaffActor, businessId: string, input
       rangeEnd: range.end,
       options,
       selectedIds,
+      myProfessionalId: mine.myProfessionalId,
+      defaultMine: mine.defaultMine,
       professionals,
       days: dates.map((date) => {
         const list = byDay.get(date) ?? [];
@@ -714,6 +780,9 @@ export async function getAppointment(actor: StaffActor, businessId: string, appo
       customerName: profile ? (profile.anonymizedAt ? "Cliente eliminado" : profile.displayName) : (a.guestName ?? ""),
       customerPhone: profile ? (profile.anonymizedAt ? null : profile.phone) : a.guestPhone,
       canVoidAttendance: canVoidAttendance(a, now),
+      // INC-14 (CIT-17): null = se puede vincular a un cliente; si no, el motivo.
+      linkCustomerProblem: linkCustomerProblem(a, now),
+      isStampDay: isAppointmentStampDay(a.startsAt, now, timezone),
       stampMode,
       canOfferStamp: canOfferStamp(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),
       stampWindowClosed: stampWindowClosed(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),

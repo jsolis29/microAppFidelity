@@ -121,6 +121,8 @@ enum AppointmentEventType {
   NO_SHOW
   WALK_IN
   ATTENDANCE_VOIDED
+  /// INC-13: se abrió el recordatorio por WhatsApp (wa.me). Abrir no es enviar; se puede repetir.
+  REMINDER_OPENED
 }
 
 enum AppointmentStatus {
@@ -199,6 +201,61 @@ enum PromotionTemplate {
   FREQUENCY
   INACTIVE
   CUSTOM
+}
+
+/// Motivo de un número en la lista "no contactar" (INC-09, PRO-RN-23). Códigos fijos: sin texto libre (no se
+/// guardan datos personales en el motivo).
+enum ContactExclusionReason {
+  CUSTOMER_REQUEST
+  REPLIED_STOP
+  COMPLAINT
+  WRONG_NUMBER
+  OTHER
+}
+
+/// Segmento de una campaña (INC-10). Mismos valores que SEGMENT_KINDS (messaging/segments-domain.ts); los parámetros
+/// van en `campaigns.segment_params` y se validan con `segmentInputSchema`. Cumpleaños es P2.
+enum CampaignSegment {
+  ALL
+  FREQUENT
+  NEW
+  INACTIVE
+  MIN_VISITS
+  NEAR_REWARD
+  REWARD_AVAILABLE
+}
+
+/// Canal de la campaña. En el MVP solo WHATSAPP_MANUAL (wa.me, envío asistido); WHATSAPP_API es P2 (Cloud API).
+enum CampaignChannel {
+  WHATSAPP_MANUAL
+  WHATSAPP_API
+}
+
+/// DRAFT (borrador editable, INC-10) → PREPARED (destinatarios congelados, INC-11) → CLOSED.
+enum CampaignStatus {
+  DRAFT
+  PREPARED
+  CLOSED
+}
+
+/// Estado de un destinatario del envío manual asistido (INC-11, PRO-RN-15 a 18). "Abrir" no es enviar: solo
+/// MARKED_SENT ("Lo envié", confirmado por quien envía) cuenta para el límite de frecuencia (PRO-RN-25).
+enum CampaignRecipientStatus {
+  PENDING
+  OPENED
+  MARKED_SENT
+  SKIPPED
+  EXCLUDED
+}
+
+/// Motivo de un destinatario EXCLUDED: revalidación al abrir WhatsApp (PRO-RN-18, mismos motivos que el desglose de
+/// INC-09) o anonimización del cliente (PRO-RN-27).
+enum CampaignRecipientExclusion {
+  NO_CONSENT
+  INVALID_PHONE
+  EXCLUDED
+  FREQUENCY_LIMIT
+  ANONYMIZED
 }
 
 // ─────────────────────── Identidad y acceso ───────────────────────
@@ -338,27 +395,30 @@ model Business {
   createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt      DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  plan              Plan?                     @relation(fields: [planId], references: [id], onDelete: SetNull)
-  settings          BusinessSettings?
-  memberships       BusinessMembership[]
-  invitations       Invitation[]
-  programs          LoyaltyProgram[]
-  customerProfiles  CustomerBusinessProfile[]
-  cards             LoyaltyCard[]
-  stampTransactions StampTransaction[]
-  rewards           Reward[]
-  walletPasses      WalletPass[]
-  deviceRegs        AppleDeviceRegistration[]
-  syncEvents        WalletSyncEvent[]
-  auditLogs         AuditLog[]
-  professionals     Professional[]
-  catalogServices   CatalogService[]
-  profSchedules     ProfessionalSchedule[]
-  profTimeOff       ProfessionalTimeOff[]
-  appointments      Appointment[]
-  appointmentEvents AppointmentEvent[]
-  consentRecords    ConsentRecord[]
-  promotions        Promotion[]
+  plan               Plan?                     @relation(fields: [planId], references: [id], onDelete: SetNull)
+  settings           BusinessSettings?
+  memberships        BusinessMembership[]
+  invitations        Invitation[]
+  programs           LoyaltyProgram[]
+  customerProfiles   CustomerBusinessProfile[]
+  cards              LoyaltyCard[]
+  stampTransactions  StampTransaction[]
+  rewards            Reward[]
+  walletPasses       WalletPass[]
+  deviceRegs         AppleDeviceRegistration[]
+  syncEvents         WalletSyncEvent[]
+  auditLogs          AuditLog[]
+  professionals      Professional[]
+  catalogServices    CatalogService[]
+  profSchedules      ProfessionalSchedule[]
+  profTimeOff        ProfessionalTimeOff[]
+  appointments       Appointment[]
+  appointmentEvents  AppointmentEvent[]
+  consentRecords     ConsentRecord[]
+  promotions         Promotion[]
+  contactExclusions  ContactExclusion[]
+  campaigns          Campaign[]
+  campaignRecipients CampaignRecipient[]
 
   @@index([status])
   @@index([createdAt])
@@ -396,10 +456,13 @@ model BusinessMembership {
   createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   revokedAt  DateTime?        @map("revoked_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  business      Business       @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  professionals Professional[]
 
   @@unique([businessId, userId])
+  /// Destino de FK compuestas (INC-14: professionals.membership_id).
+  @@unique([id, businessId])
   @@index([userId])
   @@map("business_memberships")
 }
@@ -494,11 +557,12 @@ model CustomerBusinessProfile {
   createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business     Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  customer     Customer        @relation(fields: [customerId], references: [id], onDelete: Cascade)
-  cards        LoyaltyCard[]
-  appointments Appointment[]
-  consents     ConsentRecord[]
+  business           Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  customer           Customer            @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  cards              LoyaltyCard[]
+  appointments       Appointment[]
+  consents           ConsentRecord[]
+  campaignRecipients CampaignRecipient[]
 
   @@unique([businessId, customerId])
   @@unique([id, businessId])
@@ -661,16 +725,22 @@ model WalletSyncEvent {
 // ─────────────────────────── Barbería (citas) ───────────────────────────
 
 /// Profesional que atiende (barbero). No es un usuario del sistema. Se desactiva, no se borra.
+/// INC-14 (CIT-16): vínculo opcional a una membresía del MISMO negocio (FK compuesta) para "Mis citas".
 model Professional {
-  id         String   @id @default(uuid(7)) @db.Uuid
-  businessId String   @map("business_id") @db.Uuid
-  name       String
-  active     Boolean  @default(true)
-  sortOrder  Int      @default(0) @map("sort_order")
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id           String   @id @default(uuid(7)) @db.Uuid
+  businessId   String   @map("business_id") @db.Uuid
+  name         String
+  /// Membresía vinculada (como mucho un barbero por membresía: índice único parcial en SQL). Se anula sola al
+  /// revocar la membresía (trigger) o al borrarla (FK `ON DELETE SET NULL ("membership_id")`, escrita a mano).
+  membershipId String?  @map("membership_id") @db.Uuid
+  active       Boolean  @default(true)
+  sortOrder    Int      @default(0) @map("sort_order")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business     Business               @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  /// onDelete real en SQL: SET NULL solo de membership_id (Prisma no lo expresa en FK compuestas).
+  membership   BusinessMembership?    @relation(fields: [membershipId, businessId], references: [id, businessId], onDelete: NoAction)
   schedules    ProfessionalSchedule[]
   timeOff      ProfessionalTimeOff[]
   appointments Appointment[]
@@ -897,9 +967,102 @@ model Promotion {
   createdAt    DateTime             @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  business  Business   @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaigns Campaign[]
 
   @@unique([id, businessId])
   @@index([businessId, status])
   @@map("promotions")
+}
+
+/// Lista "no contactar" por número (INC-09, PRO-RN-23). Bloquea el número aunque haya consentimiento y sobrevive a
+/// nuevos registros (no depende del perfil). Quitar un número NO borra la fila: se marca `removed_at` (historial);
+/// un trigger solo admite esa actualización. Un número tiene a lo sumo una fila vigente (índice único parcial en SQL).
+model ContactExclusion {
+  id          String                 @id @default(uuid(7)) @db.Uuid
+  businessId  String                 @map("business_id") @db.Uuid
+  phoneE164   String                 @map("phone_e164")
+  reason      ContactExclusionReason
+  /// Sin FK, como promotions.created_by_id: el historial no depende del usuario.
+  createdById String?                @map("created_by_id") @db.Uuid
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  removedAt   DateTime?              @map("removed_at") @db.Timestamptz(3)
+  removedById String?                @map("removed_by_id") @db.Uuid
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([id, businessId])
+  @@index([businessId, phoneE164])
+  @@map("contact_exclusions")
+}
+
+/// Campaña de WhatsApp de una promoción (INC-10: borrador con segmento, parámetros y mensaje; INC-11: preparar y
+/// enviar). Solo se crean y editan borradores de promociones en estado efectivo ACTIVE (PRO-RN-03). El mensaje es la
+/// plantilla con variables ({nombre_cliente}, …); el pie de baja NO se guarda: se agrega siempre al renderizar
+/// (PRO-RN-11). CHECKs (largo del mensaje, params como objeto, datos de preparación) en la migración SQL.
+model Campaign {
+  id              String          @id @default(uuid(7)) @db.Uuid
+  businessId      String          @map("business_id") @db.Uuid
+  promotionId     String          @map("promotion_id") @db.Uuid
+  segment         CampaignSegment
+  /// Parámetros del segmento sin la clave `segment` (p. ej. {"days": 45}); validados con segmentInputSchema.
+  segmentParams   Json            @default("{}") @map("segment_params")
+  messageTemplate String          @map("message_template")
+  channel         CampaignChannel @default(WHATSAPP_MANUAL)
+  status          CampaignStatus  @default(DRAFT)
+  /// Sin FK, como promotions.created_by_id: el historial no depende del usuario.
+  createdById     String?         @map("created_by_id") @db.Uuid
+  /// Se llenan al preparar el envío (INC-11). En un DRAFT son NULL (CHECK).
+  preparedAt      DateTime?       @map("prepared_at") @db.Timestamptz(3)
+  preparedById    String?         @map("prepared_by_id") @db.Uuid
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime        @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business   Business            @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  promotion  Promotion           @relation(fields: [promotionId, businessId], references: [id, businessId], onDelete: NoAction)
+  recipients CampaignRecipient[]
+
+  @@unique([id, businessId])
+  @@index([businessId, promotionId, createdAt])
+  @@map("campaigns")
+}
+
+/// Destinatario congelado de una campaña preparada (INC-11: PRO-RN-06 snapshot, PRO-RN-14 a 19, PRO-RN-25 a 27).
+/// El número y el mensaje renderizado no cambian después de preparar (trigger), salvo la redacción al anonimizar.
+/// Las transiciones válidas viven en messaging/send-domain.ts; los CHECKs exigen la coherencia de cada estado.
+model CampaignRecipient {
+  id              String                      @id @default(uuid(7)) @db.Uuid
+  businessId      String                      @map("business_id") @db.Uuid
+  campaignId      String                      @map("campaign_id") @db.Uuid
+  profileId       String                      @map("profile_id") @db.Uuid
+  /// E.164 al preparar (NULL solo tras la redacción por anonimización).
+  phoneE164       String?                     @map("phone_e164")
+  /// Mensaje ya renderizado con el pie de baja (NULL solo tras la redacción).
+  renderedMessage String?                     @map("rendered_message")
+  status          CampaignRecipientStatus     @default(PENDING)
+  /// Primera vez que se tocó "Abrir WhatsApp" (no cambia al reabrir).
+  openedAt        DateTime?                   @map("opened_at") @db.Timestamptz(3)
+  markedSentAt    DateTime?                   @map("marked_sent_at") @db.Timestamptz(3)
+  /// Sin FK, como campaigns.prepared_by_id.
+  markedById      String?                     @map("marked_by_id") @db.Uuid
+  skippedAt       DateTime?                   @map("skipped_at") @db.Timestamptz(3)
+  skippedById     String?                     @map("skipped_by_id") @db.Uuid
+  excludedAt      DateTime?                   @map("excluded_at") @db.Timestamptz(3)
+  excludedReason  CampaignRecipientExclusion? @map("excluded_reason")
+  /// Anonimización del cliente (PRO-RN-27): número y mensaje en NULL.
+  redactedAt      DateTime?                   @map("redacted_at") @db.Timestamptz(3)
+  createdAt       DateTime                    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime                    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business                @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  campaign Campaign                @relation(fields: [campaignId, businessId], references: [id, businessId], onDelete: Cascade)
+  profile  CustomerBusinessProfile @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: Cascade)
+
+  @@unique([campaignId, profileId])
+  @@unique([campaignId, phoneE164])
+  @@unique([id, businessId])
+  @@index([businessId, status, markedSentAt])
+  @@index([businessId, phoneE164])
+  @@index([businessId, profileId])
+  @@map("campaign_recipients")
 }

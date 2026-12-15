@@ -7,6 +7,9 @@ import { defineConfig, devices } from "@playwright/test";
  * porque el buzón de prueba lee los correos de .data/dev-mail (solo sin SMTP, fuera de producción);
  * el build de producción se valida en su propio job.
  */
+/** Puerto del servidor de pruebas. Con E2E_PORT distinto de 3000 se puede correr junto a un `npm run dev` propio. */
+const PORT = Number(process.env.E2E_PORT ?? 3000);
+
 export default defineConfig({
   testDir: "tests/e2e",
   fullyParallel: false,
@@ -16,14 +19,14 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? "http://localhost:3000",
+    baseURL: process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`,
     trace: "retain-on-failure",
     locale: "es-CO",
   },
   projects: [{ name: "mobile-chrome", use: { ...devices["Pixel 7"] } }],
   webServer: {
-    command: "npm run dev",
-    url: "http://localhost:3000/api/health",
+    command: `npx next dev -p ${PORT}`,
+    url: `http://localhost:${PORT}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
   },

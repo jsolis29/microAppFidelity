@@ -1,8 +1,10 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { ActionResult } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
+import { addContactExclusion, removeContactExclusion } from "@/server/modules/messaging/exclusions";
 import { changePromotionStatus, createPromotion, duplicatePromotion, updatePromotion } from "@/server/modules/promotions/service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
@@ -40,5 +42,23 @@ export async function duplicatePromotionAction(slug: string, promotionId: string
     const { actor, businessId, ctx } = await scope(slug);
     const copy = await duplicatePromotion(actor, businessId, promotionId, ctx);
     redirect(`/panel/${slug}/promociones/${copy.id}`);
+  });
+}
+
+// ── Lista "no contactar" (INC-09) ──
+
+export async function addContactExclusionAction(slug: string, _: ActionResult<{ changed: boolean }> | null, form: FormData) {
+  return runAction("add_contact_exclusion", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await addContactExclusion(actor, businessId, formToObject(form), ctx);
+    revalidatePath(`/panel/${slug}/promociones/no-contactar`);
+    return { changed: r.changed };
+  });
+}
+
+export async function removeContactExclusionAction(slug: string, exclusionId: string) {
+  return runAction("remove_contact_exclusion", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await removeContactExclusion(actor, businessId, exclusionId, ctx);
   });
 }

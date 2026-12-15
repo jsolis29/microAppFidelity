@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Users } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ConfirmAction } from "@/components/ui/confirm";
@@ -19,6 +20,9 @@ import { formatDay, periodLabel, PromotionStatusBadge } from "../promotion-ui";
 export const metadata = { title: "Promoción" };
 
 const s = t.promotions;
+
+/** Segmento sugerido por el tipo de promoción (PO §2.1): Frecuencia → Frecuentes, Te extrañamos → Inactivos. */
+const SUGGESTED_SEGMENT: Partial<Record<string, string>> = { FREQUENCY: "FREQUENT", INACTIVE: "INACTIVE" };
 
 export default async function PromotionPage({ params }: PageProps<"/panel/[slug]/promociones/[promotionId]">) {
   const { slug, promotionId } = await params;
@@ -88,6 +92,14 @@ export default async function PromotionPage({ params }: PageProps<"/panel/[slug]
           ) : null}
         </CardContent>
       </Card>
+
+      <div>
+        <Button asChild variant="outline" size="lg" className="w-full sm:w-auto">
+          <Link href={`${base}/segmentos?segment=${SUGGESTED_SEGMENT[p.template] ?? "ALL"}&from=${p.id}`}>
+            <Users className="size-4" aria-hidden /> {t.segments.link}
+          </Link>
+        </Button>
+      </div>
 
       {canManage && p.editMode !== "NONE" ? (
         <Card>

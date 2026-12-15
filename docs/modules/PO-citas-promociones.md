@@ -275,7 +275,7 @@ Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.
 ### 2.3 Reglas de negocio
 
 **Ciclo de vida de la promoción**
-- PRO-RN-01: Transiciones: DRAFT → ACTIVE, ACTIVE ⇄ PAUSED, ACTIVE o PAUSED → ENDED. ENDED es terminal (se puede duplicar como borrador nuevo). Solo un DRAFT se puede editar libremente. En ACTIVE o PAUSED solo cambian la descripción, las condiciones y `endsAt` (que solo se puede extender).
+- PRO-RN-01: Transiciones: DRAFT → ACTIVE, ACTIVE ⇄ PAUSED, ACTIVE o PAUSED → ENDED. ENDED es terminal. Cualquier promoción (en cualquier estado) se puede duplicar como borrador nuevo (revisión de INC-08). Solo un DRAFT se puede editar libremente. En ACTIVE o PAUSED solo cambian la descripción, las condiciones y `endsAt` (que solo se puede extender).
 - PRO-RN-02: Una promoción pasa a ENDED sola al llegar a `endsAt`. Se **calcula al leer** (`effectiveStatus`), sin un cron, siguiendo el patrón de vencimiento perezoso de tarjetas y recompensas.
 - PRO-RN-03: Solo se preparan campañas de promociones en estado efectivo ACTIVE. Pausar o finalizar una promoción **bloquea** que se marquen más envíos en sus campañas preparadas. Los ya marcados se conservan.
 - PRO-RN-04: `PERCENT` va de 1 a 100 y es entero. `FIXED_AMOUNT` es > 0 en la moneda del negocio. `CUSTOM` requiere `benefitText`. `startsAt < endsAt` si hay fin.
@@ -803,3 +803,110 @@ Fecha: 2026-12-14 · Rama `feature/consentimiento-whatsapp` (sin commit) · Revi
 - **N-3. Rangos de fijos y móviles de SUTEL** sin verificar (fallo 4).
 - **N-4. La exclusión por número** (PRO-RN-23) es condición de entrada para INC-11 y debe planificarse en INC-09.
 - **N-5. Revisión legal (D11).** Hay que actualizar `/legal/privacidad`: finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, y los derechos de acceso, rectificación, cancelación y oposición. Es condición para **lanzar** el módulo 2, no para hacer el merge de INC-07.
+
+## Revisión PO de INC-08 "Promociones: CRUD y ciclo de vida"
+
+Fecha: 2026-12-14 · Ya integrado en `main` (PR #11, commits `85b913a..5996122`) · Revisado con `git diff` y los archivos nuevos, contra §0.1 (permisos), §2.1, PRO-01, PRO-02 y PRO-03, PRO-RN-01 a 04, PRO-RN-28, CA-PRO-01 y CA-PRO-02, y las "Notas de INC-08" del DEV. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON CAMBIOS.** El modelo sigue §2.1 al pie de la letra, PRO-RN-04 se hace cumplir dos veces (Zod y CHECKs con `COALESCE(..., false)`), el estado efectivo se calcula al leer sin cron, RLS está forzado y las pruebas cubren la matriz de transiciones, los bordes de fecha, permisos, IDOR, CHECKs y RLS. Como ya está en `main`, el bloqueante B-1 se corrige en un PR de seguimiento **antes de empezar INC-11** (campañas).
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| §2.1: modelo `Promotion` (beneficio, vigencia, estado, plantilla, `createdById`) | ✔ Cumple | `prisma/schema.prisma` (`model Promotion`), migración `20261221000000_promotions/migration.sql:11-29`. `@@unique([id, business_id])` listo para la FK compuesta de `campaigns`. Cumpleaños fuera (P2), como corresponde. |
+| PRO-01: crear un borrador con beneficio, vigencia y condiciones | ✔ Cumple | `service.ts:118-139`. Días locales del negocio, fin vencido rechazado con error de campo. |
+| PRO-02: activar, pausar, reanudar y finalizar | ✔ Cumple | `service.ts:190-217`, fila bloqueada con `FOR UPDATE` (`service.ts:46-51`), doble clic sin efecto (`service.ts:203`). Confirmación en cada acción; "Finalizar" marcado como peligroso. |
+| PRO-03: elegir un tipo | ✔ Cumple | Tarjetas de tipo en `nueva/page.tsx`; beneficios por plantilla en `domain.ts:115-121`, iguales a la tabla de §2.1. |
+| PRO-RN-01: transiciones y edición por estado | ✔ Cumple (ver B-1) | Matriz en `domain.ts:35-40`; edición `ALL`/`LIVE`/`NONE` en `domain.ts:97-102`; campos bloqueados se ignoran en vivo (probado). |
+| PRO-RN-02: fin automático al leer | ✔ Cumple | `effectiveStatus` en `domain.ts:56-67`; borde `endsAt = now` ya es ENDED (probado). |
+| PRO-RN-03: campañas solo con estado efectivo ACTIVE | ✔ Cumple (preparado) | `canPrepareCampaign` en `domain.ts:70-72`. Se hará cumplir de verdad en INC-11, que **debe** llamarla dentro de la transacción de preparar y de marcar enviado. |
+| PRO-RN-04: rangos del beneficio y fechas | ✔ Cumple | Zod (`schemas.ts:52-84`) + CHECKs (`migration.sql:45-61`). PERCENT entero 1-100, FIXED_AMOUNT > 0 en centavos, CUSTOM con texto ≤ 120, `starts_at < ends_at`. |
+| PRO-RN-28: auditoría | ✔ Cumple | `promotion.created`, `activated`, `paused`, `resumed`, `ended`, `updated`, `duplicated`, sin texto libre en los metadatos (`service.ts:33-39`). Ver N-3 sobre las etiquetas. |
+| CA-PRO-01: PERCENT = 0 → "El porcentaje debe estar entre 1 y 100" | ✔ Cumple | `es.ts` `errors.percentRange`; probado en unitaria e integración. |
+| CA-PRO-02: ACTIVE con fin ayer → "Finalizada" y sin campañas | ✔ Cumple | Probado en `tests/integration/promotions.test.ts:141-162`: lista "Finalizada", sin transiciones ni edición, `canPrepareCampaign` falso. |
+| §0.1: permisos | ✔ Cumple | `rbac.ts:30-32, 55-56, 82`. OWNER y MANAGER gestionan; super admin solo lee; el EMPLOYEE no ve la sección (menú oculto y FORBIDDEN → 404). Probado en unitaria e integración. |
+| Aislamiento entre negocios | ✔ Cumple | IDOR → NOT_FOUND y RLS probados (`promotions.test.ts:222-280`). |
+| Textos en "tú", móvil primero | ✔ Cumple | Sin voseo en `es.ts:391-480`. Formularios en una columna en el celular (`sm:grid-cols-2`), acciones con `flex-wrap`, entrada en "Más". |
+
+**Fallos sobre las decisiones del desarrollador**
+
+1. **(a) ACTIVE con inicio futuro se muestra "Programada" y no admite campañas.** ✔ **Aprobado para el MVP.** Es la lectura correcta de PRO-RN-03 ("estado efectivo ACTIVE"), y el aviso `scheduledHint` explica la situación. **Recomendación sobre las campañas de anuncio:** **no** permitirlas en INC-11. Con el límite de 2 mensajes al mes (D6), un anuncio previo gasta la mitad del cupo del cliente, y quien llega antes del inicio a pedir el descuento genera un conflicto en el mostrador. Lo registro como mejora **P1** ("Anunciar una promoción programada"), con tres condiciones: que empiece en 7 días o menos, que el mensaje incluya obligatoriamente la fecha de inicio (variable `{vigencia}`), y que el compositor lo etiquete como "Anuncio". Si el negocio necesita anunciar hoy, puede activar la promoción con inicio hoy.
+2. **(b) Un DRAFT sigue DRAFT aunque sus fechas pasen.** ✔ **Aprobado.** Nunca se publicó y se puede corregir. Activarlo con el fin vencido da `END_IN_PAST`. Falta explicarlo en la pantalla (N-1).
+3. **(c) `endsAt` exclusivo a las 00:00 locales del día siguiente al último.** ✔ **Aprobado.** El dueño piensa en "último día incluido" (así lo dice el hint `endDateHint`) y el sistema compara instantes sin ambigüedad. `lastDayOf` (`service.ts:61-63`) hace bien la conversión inversa.
+4. **(d) Quitar la fecha de fin cuenta como extensión.** ✔ **Aprobado en la regla, ✘ en la forma (B-1).** Lógicamente es una extensión, pero hoy se logra **vaciando el campo** y es **irreversible**: después ya no se le puede volver a poner fecha (`domain.ts:108-112`) y la promoción queda vigente hasta que alguien recuerde "Finalizar".
+5. **(e) Duplicar desde cualquier estado** (la spec solo hablaba de ENDED). ✔ **Aprobado.** Ampliarlo es útil: crear una variante de una promoción vigente (por ejemplo 15 % → 20 %) sin tocar la original, que no se puede editar libremente. La copia siempre es un borrador nuevo, con "(copia)" en el nombre, y la original no cambia (probado). Actualizo PRO-RN-01: "Cualquier promoción se puede duplicar como borrador nuevo".
+6. **(f) `promotion:read` para el super admin y `promotion:manage` solo para OWNER y MANAGER.** ✔ **Aprobado.** Coincide con §0.1 ("✔ (lectura)"); manda el PO sobre el DEV §3. El aviso "Solo lectura" en la lista es correcto.
+
+**Bloqueantes** (PR de seguimiento antes de INC-11)
+
+- **B-1. Quitar el fin de una promoción publicada ocurre en silencio con solo vaciar el campo, y no tiene vuelta atrás.**
+  - Dónde: `src/app/panel/[slug]/promociones/[promotionId]/page.tsx:122-129` (campo de fecha), `schemas.ts:24-28` y `105-109` (vacío u omitido = `null`), `service.ts:169-175` (`null` se guarda como "sin fin"). Además, como cada campo omitido se interpreta como "borrar", `updatePromotion(..., {})` sobre una publicada borra la descripción, las condiciones **y** el fin a la vez (lo confirma la prueba `promotions.test.ts:136`).
+  - Riesgo: en el celular, un campo de fecha se vacía con un toque. El dueño cree que guardó la descripción y la promoción queda sin vencimiento para siempre, y los mensajes de campañas futuras dirán "sin fecha de fin".
+  - **Corrección pedida:**
+    1. En la edición en vivo, campo vacío u omitido = **conservar** el fin actual. Para quitarlo, una casilla explícita `noEnd` ("Sin fecha de fin") que solo se muestra si hoy tiene fin, con el hint "Si la marcas, la promoción no vencerá y no podrás volver a ponerle fecha. Para cortarla usa Finalizar."
+    2. En `promotionLiveSchema`, `description` y `terms` omitidos (`undefined`) = conservar; solo una cadena vacía los borra.
+    3. Auditar el cambio de fin en `promotion.updated` con `metadata.endsAt: { from, to }` (fechas, no texto libre).
+    4. Pruebas: vaciar el campo conserva el fin; `noEnd=on` lo quita; `{}` no cambia nada; el registro de auditoría trae `from` y `to`.
+
+**No bloqueantes**
+
+- **N-1. Borrador con el fin vencido: el botón "Activar" desaparece sin explicación.** `availableTransitions` lo filtra (`domain.ts:86-88`) y la página no muestra ningún aviso (`[promotionId]/page.tsx:43-44`). Mostrar un `Alert` con `errors.activateEndInPast` ("La fecha de fin ya pasó: cámbiala antes de activar.") cuando `effectiveStatus === "DRAFT"` y el fin ya pasó.
+- **N-2. "Pausar" en una programada.** El texto `confirm.PAUSED` dice "deja de estar vigente", pero una programada todavía no lo estaba. Usar "La promoción no entrará en vigencia hasta que la reanudes." cuando `effectiveStatus === "SCHEDULED"`.
+- **N-3. El registro de auditoría muestra la clave cruda** ("promotion.activated"): faltan etiquetas en `src/components/audit/audit-table.tsx:4` (`ACTION_LABELS`). Agregar "Promoción creada / editada / activada / pausada / reanudada / finalizada / duplicada". Pasa lo mismo con las acciones de citas y consentimiento: conviene corregirlas juntas.
+- **N-4. Ejemplo con moneda fija.** `es.ts:404` dice "₡2000" aunque el negocio use otra moneda. Usar un ejemplo sin símbolo ("Ej.: 2000 de descuento en tu próxima visita") o formatearlo con la moneda del negocio.
+- **N-5. Texto sin usar.** `errors.changedMeanwhile` (`es.ts:478`) no se usa en ningún lado: quitarlo o usarlo.
+- **N-6. Para INC-11:** `canPrepareCampaign` debe evaluarse con la fila bloqueada (`FOR UPDATE`) al preparar **y** al marcar cada envío (PRO-RN-03 y el caso "Promoción PAUSED con campaña a medias" de §2.6). Agregar una prueba de que pausar o finalizar bloquea "Lo envié" en una campaña ya preparada.
+
+## Revisión PO de INC-09 "Segmentos y contactables + lista no contactar"
+
+Fecha: 2026-12-14 · Rama `feature/segmentos` (cambios sin commit) · Revisado con `git diff`, `git status` y los archivos nuevos (`messaging/segments-domain.ts`, `segments.ts`, `exclusions.ts`, migración `20261222000000_contact_exclusions`, `/promociones/segmentos`, `/promociones/no-contactar`, ficha del cliente, `tests/unit/messaging-segments.test.ts`, `tests/integration/segments.test.ts`) contra PRO-04, PRO-05, PRO-RN-05 a 07, 23, 25, 26, CA-PRO-03, CA-PRO-04, N-4 de INC-07 y N-8 de INC-03, y las "Notas de INC-09" del DEV. No ejecuté las pruebas: me apoyo en la lectura del código y de las pruebas.
+
+**Veredicto: APROBADO CON OBSERVACIONES. No hay bloqueos.** Las definiciones de la tabla de segmentos están en SQL dentro de `withTenant`, en la zona del negocio y sin anonimizados; el cálculo de contactables es puro y probado; la lista "no contactar" va por número, con historial protegido por trigger, RLS forzado y auditoría sin el teléfono.
+
+| Criterio | Estado | Evidencia y comentario |
+|---|---|---|
+| PRO-04: elegir segmento y ver contactables | ✔ Cumple | `/promociones/segmentos`: formulario GET con los parámetros del PO por defecto, "Segmento: N · Contactables: M". Enlace desde la lista y desde el detalle con el segmento sugerido por tipo. |
+| PRO-05: por qué se excluye | ✔ Cumple (ver N-3) | Desglose con los 5 motivos, siempre visibles aunque estén en 0. La sugerencia de §2.6 aparece con 0 contactables, en "tú" ("Invita a tus clientes…"). |
+| Tabla de segmentos (`ALL`, `FREQUENT`, `NEW`, `INACTIVE`, `MIN_VISITS`, `NEAR_REWARD`, `REWARD_AVAILABLE`) | ✔ Cumple | `segments.ts` `membersSql`. Defaults F=3/D=90, D=30, D=45, N=5/D=180, K=2 (Zod, `schemas.ts`). `minDays ≤ days`. BIRTHDAY no existe (P2), como corresponde. |
+| Definición de actividad (días, no eventos) | ✔ Cumple, con fallo (5) | Unión de `customer_visit_days` (visitas no anuladas) y días locales con STAMP; `count(DISTINCT día)`. |
+| PRO-RN-05: segmento ≠ contactables | ✔ Cumple, con fallo (4) | `computeReach`: consentimiento GRANTED vigente ∩ E.164 igual al consentido ∩ fuera de la lista ∩ frecuencia, y deduplicación. Segmento = contactables + desglose. |
+| PRO-RN-06: conteo en vivo | ✔ Cumple | Se recalcula en cada "Calcular". El snapshot es de INC-11. |
+| PRO-RN-07: SQL en `withTenant` + prueba por segmento con bordes | ✔ Cumple | Pruebas con día D exacto y D+1, anonimizados, recompensa pendiente, programa inactivo, varios sellos el mismo día, visita anulada. Falta un borde (N-2). |
+| PRO-RN-23: exclusión por número (OWNER/MANAGER) | ✔ Cumple | `contact_exclusions`: CHECK E.164, índice único parcial (una vigente por número), trigger que solo admite "quitar", RLS `FORCE`. Motivo con códigos fijos (sin texto libre). Desde la lista y desde la ficha. |
+| PRO-RN-25: límite de frecuencia | ⚠ Regla lista, fuente pendiente | `withinFrequencyLimit` (2 en 30 × 24 h, ≥ 7 × 24 h) probado en los bordes. `campaignSendHistory` devuelve vacío porque no hay campañas: **TODO(INC-11)** aceptado (ver fallo 3). |
+| PRO-RN-26: deduplicación por número | ✔ Cumple | Gana el perfil más reciente entre los que pasaron 1-4; si el más reciente no tiene consentimiento, cuenta el otro (probado). |
+| CA-PRO-03: "Segmento: 10 · Contactables: 2", desglose 8 | ✔ Cumple | Probado en unitaria e integración (6 NO_CONSENT + 1 INVALID_PHONE + 1 EXCLUDED). |
+| CA-PRO-04: 8/10 con K=2 en "Cerca"; 10/10 con premio en "Con premio sin canjear" | ✔ Cumple | `segments.test.ts` (NEAR_REWARD y REWARD_AVAILABLE). |
+| INC-07 N-4: exclusión por número antes de INC-11 | ✔ Resuelto | `activeExcludedPhonesTx` queda disponible para la revalidación de PRO-RN-18 en INC-11. |
+| INC-03 N-8: `guest_phone` nunca entra | ✔ Cumple | Los segmentos solo leen `customer_business_profiles`; prueba explícita con citas de invitado y números consentidos en otros perfiles. |
+| Datos personales mínimos | ✔ Cumple | `previewSegment` devuelve solo números; `sampleContactable` (`promotion:manage`) solo `{ profileId, firstName }` (probado con `toEqual`). Auditoría `contact_exclusion.added/removed` sin el teléfono. |
+| Permisos y aislamiento | ✔ Cumple, con fallo (6) | Matriz probada en unitaria e integración; IDOR → NOT_FOUND y RLS probados. |
+| Textos en "tú", etiquetas honestas, móvil primero | ✔ Cumple (ver N-4) | Sin voseo en los textos nuevos de `es.ts`. Controles de 44 px (`min-h-11`, `h-11`), botón "Calcular" a todo el ancho en el celular, lista en tarjetas con `flex-wrap`, quitar con confirmación. |
+
+**Fallos sobre las preguntas y decisiones del desarrollador**
+
+1. **¿La anonimización debe quitar el número de "no contactar"?** ✘ **No. Se conserva.** La lista es una **lista de supresión**: existe para respetar la **oposición** del titular del número (derecho de oposición, Ley 8968), y borrarla al anonimizar tendría el efecto contrario: si esa persona (u otra con el mismo número) se vuelve a registrar y acepta, el negocio la contactaría pese a la oposición anterior. Guarda el mínimo indispensable (número, código de motivo y fechas), sin nombre ni vínculo al perfil más allá del `profileId` del evento de auditoría, que tras la anonimización ya no identifica a nadie. Condiciones:
+   - la anonimización **no** toca `contact_exclusions` (el trigger ya impide borrarlas) y la ficha anonimizada no ofrece "No contactar" (ya es así);
+   - agregar una prueba: anonimizar a un cliente con el número en la lista deja la exclusión vigente y el número sigue fuera de los contactables si otro perfil lo usa (N-1);
+   - la política de privacidad (INC-07 N-5, D11) debe mencionar que el número se conserva en la lista de supresión para respetar la oposición. Si el titular pide expresamente que se borre también de la lista, el OWNER lo quita a mano (queda en el historial). La revisión legal puede cambiar esto.
+2. **NEAR_REWARD con una recompensa AVAILABLE en otra tarjeta.** ✔ **Se mantiene por tarjeta.** La tabla dice "una tarjeta ACTIVE … sin recompensa AVAILABLE": la condición es de la tarjeta. Si al cliente le faltan 2 sellos en la tarjeta B, el mensaje "te faltan 2 sellos" es verdadero aunque tenga un premio en la tarjeta A, y ese cliente también aparece en "Con premio sin canjear", que es lo correcto. La deduplicación de PRO-RN-26 evita el doble mensaje dentro de una campaña. Aclaro la tabla: "con **esa** tarjeta sin recompensa AVAILABLE".
+3. **Límite de frecuencia por número o por perfil.** ✔ **Por número, y en INC-11 también por perfil (unión).** La regla protege a la **persona** que recibe los mensajes, y la persona es el número (la misma lógica que la deduplicación). Pero contar solo por número deja un hueco: si el cliente cambia de teléfono y vuelve a aceptar, el número nuevo arranca con el cupo lleno. Pedido para INC-11: `sendsByPhone` cuenta los envíos cuyo `phone_e164` es el número **o** cuyo `profile_id` es alguno de los perfiles del segmento con ese número (unión, sin contar dos veces el mismo envío), con una prueba de cambio de número.
+4. **Precedencia NO_CONSENT → INVALID_PHONE → EXCLUDED → FREQUENCY_LIMIT → DUPLICATE_PHONE.** ✔ **Aprobada.** Va de la base legal a lo operativo y hace que el desglose sume exactamente la diferencia (CA-PRO-03). Que un número de la lista sin consentimiento cuente como "Sin consentimiento" es correcto: la causa primera es la falta de base legal.
+5. **Sellos de una cita con la asistencia anulada cuentan como actividad.** ✔ **Aprobado para el MVP.** Es la definición literal (actividad = STAMP o visita no anulada) y es coherente con CIT-RN-15: anular la asistencia **no** revierte el sello. El impacto es mínimo (un día de actividad de más en un caso raro). Si en P1 el ajuste manual pasa a enlazarse con la cita, se revisa. Falta probarlo (N-2).
+6. **Permisos.** ✔ **Aprobados:** `contact:exclude` solo OWNER y MANAGER (PRO-RN-23; ni el EMPLOYEE ni el super admin); ver la lista con `consent:read` (OWNER, MANAGER, super admin en lectura: es un dato de consentimiento); segmentos con `promotion:read` (solo números); ejemplo con `promotion:manage` (único que devuelve un nombre). No crear `consent:manage`: la división de INC-07 (`consent:read` / `consent:withdraw`) es la vigente; actualizo la referencia de PRO-RN-22 en una próxima versión del documento. El EMPLOYEE sigue registrando "respondió BAJA" como retiro del consentimiento, que también saca al cliente de los contactables.
+7. **"Los últimos D días" inclusivo (de hoy − D a hoy).** ✔ **Aprobado.** Es lo que pide PRO-RN-07 ("día D exacto" dentro) y deja a INACTIVE como complemento exacto (última actividad **anterior** a hoy − D), sin huecos ni solapes: con D = 45, quien vino hace 45 días no es inactivo y quien vino hace 46 sí. Aclaro la tabla: "en los últimos D días (de hoy − D a hoy, ambos incluidos, en fechas del negocio)".
+
+**Bloqueantes**
+
+Ninguno.
+
+**No bloqueantes**
+
+- **N-1. Prueba de anonimización + lista** (fallo 1): anonimizar a un cliente cuyo número está en la lista deja la fila vigente (`removed_at IS NULL`), y un perfil nuevo con ese número y consentimiento cuenta como `EXCLUDED`.
+- **N-2. Bordes que faltan probar:** (a) un sello STAMP de una cita con la asistencia anulada cuenta como día de actividad (fallo 5); (b) INACTIVE para un perfil cuya única actividad es un sello (sin visita).
+- **N-3. Distinguir "se dio de baja" dentro de "Sin consentimiento".** PRO-05 menciona la baja como motivo propio. Sin cambiar la precedencia ni la suma, mostrar debajo de "Sin consentimiento de WhatsApp" una línea secundaria "de ellos, N se dieron de baja" (WITHDRAWN frente a NONE). Ayuda al dueño a entender si el problema es que nadie aceptó o que la gente se está yendo. P1 si complica.
+- **N-4. Copy.**
+  - `segments.kinds.ALL.hint` "Todos tus clientes (sin datos eliminados)." es confuso: usar "Todos tus clientes, salvo los que pidieron eliminar sus datos."
+  - `segments.frequencyNote` dice "por cliente": usar "por número de WhatsApp" para que coincida con la regla (fallo 3), y hasta INC-11 agregar "Se aplica cuando empieces a enviar campañas." para no sugerir que hoy ya está filtrando.
+  - `exclusions.removeTitle` muestra el número completo en el diálogo: está bien (solo OWNER/MANAGER), no cambiar.
+- **N-5. Etiquetas de auditoría** (sigue INC-08 N-3): agregar "Número agregado a no contactar" y "Número quitado de no contactar" para `contact_exclusion.added/removed` en `ACTION_LABELS` de `src/components/audit/audit-table.tsx`.
+- **N-6. Para INC-11:** la revalidación de PRO-RN-18 al abrir WhatsApp debe usar la misma `exclusionReasonOf` (consentimiento, teléfono, lista y frecuencia) con la fila del destinatario bloqueada, para que el motivo mostrado ("Excluido: retiró consentimiento", "Excluido: no contactar") coincida con el desglose de INC-09.

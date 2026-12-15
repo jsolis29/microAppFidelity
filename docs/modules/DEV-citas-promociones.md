@@ -16,7 +16,8 @@
 | **INC-05 Sello al completar la cita** | ✅ Implementado el 2026-12-18, pendiente de PR y revisión del PO | Migración `20261218000000_appointment_stamps`; `loyalty/service.ts` (`addStampTx`), `barbershop/appointment-stamps.ts` (puro), `barbershop/appointment-stamp-service.ts`; UI "Dar sello" en `/agenda` y `/agenda/[appointmentId]`, "Sello por cita" en `/barberia`. Ver "Diferencias de INC-05". |
 | **INC-06 Dashboard de citas** | ✅ Implementado el 2026-12-14, pendiente de PR y revisión del PO | Sin migración. `barbershop/stats.ts` (puro), `barbershop/stats-service.ts` (`getAppointmentStats`, `getAgendaTodaySummary`); UI "Hoy en la agenda" en `/panel/[slug]` y `/panel/[slug]/agenda/indicadores`. Ver "Notas de INC-06". |
 | **INC-08 Promociones: CRUD y ciclo de vida** | ✅ Implementado el 2026-12-14, en revisión del PO | Migración `20261221000000_promotions`; `promotions/domain.ts` (puro), `promotions/schemas.ts`, `promotions/service.ts`; UI `/panel/[slug]/promociones`, `/promociones/nueva`, `/promociones/[promotionId]`. Ver "Notas de INC-08". |
-| INC-09 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
+| **INC-09 Segmentos y contactables + "no contactar"** | ✅ Implementado el 2026-12-14, en revisión del PO | Migración `20261222000000_contact_exclusions`; `messaging/segments-domain.ts` (puro), `messaging/segments.ts`, `messaging/exclusions.ts`; UI `/panel/[slug]/promociones/segmentos`, `/promociones/no-contactar` y "No contactar" en la ficha del cliente. Ver "Notas de INC-09". |
+| INC-10 … INC-21 | Pendiente | Ver `PO-citas-promociones.md §3`. |
 
 Diferencias de INC-01 respecto del diseño de abajo (decisiones reconciliadas con el PO):
 - Activación: `business_settings.appointments_enabled BOOLEAN NULL` (null = según categoría BARBERSHOP; true/false = anulación del
@@ -826,3 +827,51 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   preconfigurado), detalle con acciones de ciclo de vida (con confirmación), edición según estado y "Duplicar como borrador".
   Entrada "Promociones" en el menú (en el celular queda en "Más").
 - **Abierto para el PO**: ¿una promoción "Programada" debería admitir campañas de anuncio antes de empezar? Hoy no.
+
+### Notas de INC-09 (segmentos con conteo de contactables y lista "no contactar"; PRO-04, PRO-05, PRO-RN-05 a 07, 23, 25, 26)
+
+- **Lista "no contactar"** (migración `20261222000000_contact_exclusions`, tabla `contact_exclusions`): `business_id`,
+  `phone_e164` (CHECK E.164), `reason` (enum `ContactExclusionReason`: CUSTOMER_REQUEST, REPLIED_STOP, COMPLAINT,
+  WRONG_NUMBER, OTHER; **códigos fijos, sin texto libre**, para no guardar datos personales en el motivo), `created_by_id`,
+  `created_at`, `removed_at`, `removed_by_id`. RLS `FORCE`. Va por número, no por perfil: sobrevive a nuevos registros.
+- **Historial = baja lógica**: quitar marca `removed_at`/`removed_by_id`; un trigger solo admite esa actualización (y DELETE
+  solo en la cascada al purgar el negocio). Índice único parcial `(business_id, phone_e164) WHERE removed_at IS NULL`: una
+  fila vigente por número; volver a agregar crea otra fila. Agregar usa `INSERT … ON CONFLICT DO NOTHING` (repetir no falla).
+- **Permisos**: permiso nuevo `contact:exclude` (OWNER, MANAGER; ni EMPLOYEE ni super admin) para agregar o quitar
+  (PRO-RN-23). Ver la lista usa `consent:read` (OWNER, MANAGER, super admin en lectura). No se creó `consent:manage`: INC-07 lo
+  separó en `consent:read`/`consent:withdraw` y el EMPLOYEE solo registra bajas. Segmentos: conteos con `promotion:read`; el
+  perfil de ejemplo (`sampleContactable`, para la vista previa de INC-10) con `promotion:manage` y solo devuelve id y primer nombre.
+- **Auditoría**: `contact_exclusion.added` (motivo, origen LIST o PROFILE y, si viene de la ficha, `profileId`) y
+  `contact_exclusion.removed`. Sin el número en los metadatos (igual que el consentimiento).
+- **Actividad**: día local del negocio con un sello STAMP (`stamp_transactions`, incluidos los de cita) o una visita no anulada
+  (`customer_visit_days`). Se cuentan días (`count(DISTINCT día)`), no eventos. Un sello de una cita cuya asistencia se anuló
+  sigue contando (es un STAMP; definición literal del PO).
+- **Ventanas**: "los últimos D días" = de hoy − D a hoy, fechas locales e inclusivas (el día D exacto cuenta). INACTIVE es el
+  complemento: última actividad (o alta, si nunca tuvo) **anterior** a hoy − D. NEW: alta local ≥ hoy − D. NEAR_REWARD: tarjeta
+  ACTIVE no vencida, programa ACTIVE, `1 ≤ stampsRequired − stampCount ≤ K` y **esa tarjeta** sin recompensa AVAILABLE no
+  vencida. REWARD_AVAILABLE: recompensa AVAILABLE con `expires_at` nulo o futuro. Validación Zod con los defaults del PO;
+  `minDays ≤ days`. BIRTHDAY no existe (P2).
+- **Contactables y precedencia** (`computeReach`, puro): cada perfil cuenta en UN solo motivo, en este orden:
+  1) `NO_CONSENT` (sin WHATSAPP GRANTED vigente), 2) `INVALID_PHONE` (sin E.164 o distinto del número consentido),
+  3) `EXCLUDED` (número en la lista), 4) `FREQUENCY_LIMIT`, 5) `DUPLICATE_PHONE`. Así segmento = contactables + suma del
+  desglose (CA-PRO-03). La deduplicación (PRO-RN-26) compite solo entre perfiles que pasaron 1-4: gana el más reciente
+  (`created_at`, luego id); si el perfil más reciente no tiene consentimiento, el otro sí cuenta.
+- **Límite de frecuencia** (PRO-RN-25): regla pura `withinFrequencyLimit` (máx. 2 en 30 × 24 h móviles; ≥ 7 × 24 h desde el
+  último), por número E.164. La fuente es la interfaz `MarketingSendHistory`; la implementación actual `campaignSendHistory`
+  devuelve cero envíos porque no hay campañas. **TODO(INC-11)**: leer `campaign_recipients` MARKED_SENT/`sent`.
+- **N-8**: los segmentos solo leen perfiles; `appointments.guest_phone` nunca entra (prueba explícita: citas de invitado con
+  números consentidos en otros perfiles no cambian ningún conteo ni se consultan en el historial de envíos).
+- **UI**: `/promociones/segmentos` (formulario GET: selector + parámetros, "Segmento: N · Contactables: M", desglose con los 5
+  motivos y la sugerencia del PO cuando hay 0 contactables, en "tú"); enlace desde la lista y desde el detalle de la promoción
+  con el segmento sugerido por tipo (Frecuencia → Frecuentes, Te extrañamos → Inactivos). `/promociones/no-contactar` (alta
+  con motivo, quitar con confirmación, quitados recientes). En la ficha del cliente: aviso si el número está bloqueado y la
+  acción "No contactar" (OWNER/MANAGER, con motivo).
+- **Revisión PO (aprobado con observaciones)**: la anonimización **conserva** el número en la lista (lista de supresión;
+  prueba N-1); NEAR_REWARD sigue por tarjeta; el límite de frecuencia sigue por número (INC-11 sumará los envíos por
+  perfil). Aplicado: pruebas N-1 y N-2 (sello de cita con asistencia anulada cuenta; INACTIVE con solo sellos); N-3
+  `noConsentWithdrawn` ("de ellos, N se dieron de baja", sin cambiar la suma); textos N-4; N-5 etiquetas de auditoría para
+  todas las acciones de `src/server` (incluidas `contact_exclusion.*`, `promotion.*`, citas y consentimiento) con una prueba
+  unitaria (`tests/unit/audit-labels.test.ts`) que falla si una acción nueva no tiene etiqueta.
+- **Preguntas originales al PO** (resueltas arriba): (1) ¿la anonimización debe quitar el número de la lista? Hoy se conserva (sirve para respetar la
+  oposición; es un dato personal mínimo). (2) ¿NEAR_REWARD debe excluir al cliente si tiene una recompensa disponible en
+  **otra** tarjeta? Hoy se mira por tarjeta. (3) El límite de frecuencia se aplica por número; ¿o por perfil?

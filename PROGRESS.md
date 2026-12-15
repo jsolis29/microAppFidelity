@@ -90,7 +90,8 @@ Diseño técnico: [docs/modules/DEV-citas-promociones.md](docs/modules/DEV-citas
 | INC-05 Sello al completar la cita + visitas por día | ✅ Implementado (rama `feature/barberia-sello-citas`, sin commit, pendiente de PR y revisión del PO) |
 | INC-06 Dashboard de citas (indicadores) | ✅ Implementado (rama `feature/barberia-dashboard`, sin commit, pendiente de PR y revisión del PO) |
 | INC-07 Consentimiento WhatsApp (E.164, libro de consentimiento, alta, portal, baja, anonimización) | ✅ Implementado (rama `feature/consentimiento-whatsapp`, sin commit, pendiente de PR, revisión del PO y **revisión legal**) |
-| INC-08 en adelante (promociones, segmentos, campañas) | Pendiente |
+| INC-09 Segmentos con conteo de contactables + lista "no contactar" | ✅ Implementado (rama `feature/segmentos`, sin commit, en revisión del PO) |
+| INC-08 (promociones) y INC-10 en adelante (compositor, campañas) | INC-08 en revisión del PO; el resto pendiente |
 
 > **Pendiente: revisión legal del texto de consentimiento (Ley 8968).** El texto de la casilla de WhatsApp
 > (`es.consent.whatsappText`, versión `wa-2026-12-v2`) y el texto "novedades" no tienen revisión legal. Si cambia una palabra,

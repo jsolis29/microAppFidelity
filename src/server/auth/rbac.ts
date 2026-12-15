@@ -30,6 +30,8 @@ export const PERMISSIONS = [
   "promotion:read",
   /** Promociones: crear, editar, activar, pausar, finalizar y duplicar (OWNER y MANAGER). */
   "promotion:manage",
+  /** Lista "no contactar": bloquear o desbloquear un número aunque tenga consentimiento (PRO-RN-23: OWNER y MANAGER). */
+  "contact:exclude",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -54,6 +56,7 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "consent:withdraw",
     "promotion:read",
     "promotion:manage",
+    "contact:exclude",
   ]),
   EMPLOYEE: new Set<Permission>([
     "customer:read",

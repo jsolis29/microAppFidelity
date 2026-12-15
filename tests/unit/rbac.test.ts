@@ -86,6 +86,12 @@ describe("matriz de permisos", () => {
     expect(can(sa, "promotion:manage", OTHER)).toBe(false);
   });
 
+  it("lista no contactar (PRO-RN-23): solo propietario y administrador bloquean; ni el empleado ni el super admin", () => {
+    for (const role of ["OWNER", "MANAGER"] as const) expect(can(actor(role), "contact:exclude", BIZ)).toBe(true);
+    expect(codeOf(() => assertPermission(actor("EMPLOYEE"), "contact:exclude", BIZ))).toBe("FORBIDDEN");
+    expect(can(actor(null, { superAdmin: true }), "contact:exclude", OTHER)).toBe(false);
+  });
+
   it("el administrador no ve la auditoría", () => {
     expect(can(actor("MANAGER"), "audit:read", BIZ)).toBe(false);
     expect(can(actor("MANAGER"), "stamp:adjust", BIZ)).toBe(true);

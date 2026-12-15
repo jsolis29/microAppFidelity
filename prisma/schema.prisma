@@ -201,6 +201,16 @@ enum PromotionTemplate {
   CUSTOM
 }
 
+/// Motivo de un número en la lista "no contactar" (INC-09, PRO-RN-23). Códigos fijos: sin texto libre (no se
+/// guardan datos personales en el motivo).
+enum ContactExclusionReason {
+  CUSTOMER_REQUEST
+  REPLIED_STOP
+  COMPLAINT
+  WRONG_NUMBER
+  OTHER
+}
+
 // ─────────────────────── Identidad y acceso ───────────────────────
 
 /// Personal de la plataforma y de los negocios (no clientes finales).
@@ -359,6 +369,7 @@ model Business {
   appointmentEvents AppointmentEvent[]
   consentRecords    ConsentRecord[]
   promotions        Promotion[]
+  contactExclusions ContactExclusion[]
 
   @@index([status])
   @@index([createdAt])
@@ -902,4 +913,25 @@ model Promotion {
   @@unique([id, businessId])
   @@index([businessId, status])
   @@map("promotions")
+}
+
+/// Lista "no contactar" por número (INC-09, PRO-RN-23). Bloquea el número aunque haya consentimiento y sobrevive a
+/// nuevos registros (no depende del perfil). Quitar un número NO borra la fila: se marca `removed_at` (historial);
+/// un trigger solo admite esa actualización. Un número tiene a lo sumo una fila vigente (índice único parcial en SQL).
+model ContactExclusion {
+  id          String                 @id @default(uuid(7)) @db.Uuid
+  businessId  String                 @map("business_id") @db.Uuid
+  phoneE164   String                 @map("phone_e164")
+  reason      ContactExclusionReason
+  /// Sin FK, como promotions.created_by_id: el historial no depende del usuario.
+  createdById String?                @map("created_by_id") @db.Uuid
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
+  removedAt   DateTime?              @map("removed_at") @db.Timestamptz(3)
+  removedById String?                @map("removed_by_id") @db.Uuid
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@unique([id, businessId])
+  @@index([businessId, phoneE164])
+  @@map("contact_exclusions")
 }

@@ -10,8 +10,11 @@ import { AppError } from "@/server/lib/errors";
 import { getCustomerDetail } from "@/server/modules/cards/service";
 import { getCustomerVisits } from "@/server/modules/barbershop/visits";
 import { getConsentOverview } from "@/server/modules/messaging/consent";
+import { getProfileExclusion } from "@/server/modules/messaging/exclusions";
+import Link from "next/link";
+import { Alert } from "@/components/ui/misc";
 import { requireBusiness } from "@/server/web/session";
-import { anonymizeCustomerAction } from "../../actions";
+import { anonymizeCustomerAction, excludeProfileContactAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
 import { WithdrawConsent } from "./withdraw-consent";
 import { Email } from "@/components/ui/email";
@@ -33,6 +36,10 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
   // Estado e historial de consentimiento (PRO-15): solo OWNER y MANAGER.
   const consent = can(b.actor, "consent:read", b.businessId) ? await getConsentOverview(b.actor, b.businessId, p.id) : null;
   const cs = t.consent.staff;
+  // Lista "no contactar" (INC-09, PRO-RN-23): estado para quien ve el consentimiento; bloquear, OWNER y MANAGER.
+  const exclusion = consent ? await getProfileExclusion(b.actor, b.businessId, p.id) : null;
+  const canExclude = !!consent?.phoneE164 && !p.anonymizedAt && !exclusion && can(b.actor, "contact:exclude", b.businessId);
+  const xs = t.exclusions;
 
   return (
     <div className="grid gap-6">
@@ -133,6 +140,44 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
                   </Table>
                 </div>
               </>
+            ) : null}
+            {exclusion ? (
+              <Alert tone="warning">
+                {xs.profile.excluded} ({xs.reasons[exclusion.reason]}).{" "}
+                <Link href={`/panel/${slug}/promociones/no-contactar`} className="font-medium underline underline-offset-4">
+                  {xs.link}
+                </Link>
+              </Alert>
+            ) : null}
+            {canExclude ? (
+              <div className="grid gap-2 rounded-md border p-3">
+                <p className="text-xs text-muted-foreground">{xs.profile.actionHint}</p>
+                <div>
+                  <ConfirmAction
+                    action={excludeProfileContactAction.bind(null, slug, p.id)}
+                    title={`${xs.profile.action}: ${consent!.phoneE164}`}
+                    description={xs.profile.actionHint}
+                    confirmLabel={xs.profile.action}
+                    successMessage={xs.profile.done}
+                    size="lg"
+                    danger
+                    extra={
+                      <label className="grid gap-1.5 text-sm font-medium">
+                        {xs.reasonLabel}
+                        <select name="reason" defaultValue="CUSTOMER_REQUEST" className="h-11 w-full rounded-md border border-input bg-white px-3 text-base font-normal sm:text-sm">
+                          {(Object.keys(xs.reasons) as (keyof typeof xs.reasons)[]).map((r) => (
+                            <option key={r} value={r}>
+                              {xs.reasons[r]}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    }
+                  >
+                    {xs.profile.action}
+                  </ConfirmAction>
+                </div>
+              </div>
             ) : null}
             {canWithdrawConsent ? <WithdrawConsent slug={slug} profileId={p.id} /> : null}
           </CardContent>

@@ -1,7 +1,8 @@
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDateTime } from "@/i18n";
 
-const ACTION_LABELS: Record<string, string> = {
+/** Etiqueta en español de cada acción auditada (una prueba exige que toda acción usada en src/server tenga una). */
+export const ACTION_LABELS: Record<string, string> = {
   "auth.login": "Inicio de sesión",
   "auth.password_reset": "Contraseña restablecida",
   "business.created": "Negocio creado",
@@ -33,6 +34,44 @@ const ACTION_LABELS: Record<string, string> = {
   "user.platform_role_changed": "Rol de plataforma cambiado",
   "user.access_reset": "Acceso restablecido",
   "platform.settings_updated": "Configuración global",
+  "business.payment_registered": "Pago registrado",
+  "business.trial_set": "Prueba gratuita configurada",
+  "business.appointments_override": "Módulo de citas activado o desactivado",
+  "business.appointment_stamp_settings": "Sello por cita configurado",
+  "professional.created": "Barbero creado",
+  "professional.updated": "Barbero editado",
+  "professional.activated": "Barbero activado",
+  "professional.deactivated": "Barbero desactivado",
+  "professional.schedule_replaced": "Horario de barbero actualizado",
+  "professional.time_off_added": "Día libre agregado",
+  "professional.time_off_removed": "Día libre quitado",
+  "service.created": "Servicio creado",
+  "service.updated": "Servicio editado",
+  "service.activated": "Servicio activado",
+  "service.deactivated": "Servicio desactivado",
+  "appointment.created": "Cita creada",
+  "appointment.updated": "Cita editada",
+  "appointment.rescheduled": "Cita reprogramada",
+  "appointment.confirmed": "Cita confirmada",
+  "appointment.cancelled": "Cita cancelada",
+  "appointment.completed": "Cita atendida",
+  "appointment.no_show": "Cliente no asistió",
+  "appointment.walk_in": "Llegada sin cita",
+  "appointment.attendance_voided": "Asistencia anulada",
+  "appointment.stamp_denied": "Sello por cita no otorgado",
+  "consent.granted": "Consentimiento de marketing otorgado",
+  "consent.withdrawn": "Consentimiento de marketing retirado",
+  "promotion.created": "Promoción creada",
+  "promotion.updated": "Promoción editada",
+  "promotion.activated": "Promoción activada",
+  "promotion.paused": "Promoción pausada",
+  "promotion.resumed": "Promoción reanudada",
+  "promotion.ended": "Promoción finalizada",
+  "promotion.duplicated": "Promoción duplicada",
+  "contact_exclusion.added": "Número agregado a no contactar",
+  "contact_exclusion.removed": "Número quitado de no contactar",
+  "wallet.apple_pass_issued": "Pase de Apple Wallet emitido",
+  "wallet.google_pass_issued": "Pase de Google Wallet emitido",
 };
 
 export function AuditTable({

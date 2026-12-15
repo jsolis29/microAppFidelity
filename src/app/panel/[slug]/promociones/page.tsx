@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { BadgePercent, Plus } from "lucide-react";
+import { BadgePercent, PhoneOff, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, EmptyState, PageHeader } from "@/components/ui/misc";
@@ -41,6 +41,20 @@ export default async function PromotionsPage({ params }: PageProps<"/panel/[slug
           ) : null
         }
       />
+      <nav aria-label={t.segments.title} className="flex flex-wrap gap-2">
+        <Button asChild variant="outline" size="lg">
+          <Link href={`${base}/segmentos`}>
+            <Users className="size-4" aria-hidden /> {t.segments.link}
+          </Link>
+        </Button>
+        {can(b.actor, "consent:read", b.businessId) ? (
+          <Button asChild variant="outline" size="lg">
+            <Link href={`${base}/no-contactar`}>
+              <PhoneOff className="size-4" aria-hidden /> {t.exclusions.link}
+            </Link>
+          </Button>
+        ) : null}
+      </nav>
       {!canManage ? <Alert>{s.readOnly}</Alert> : null}
       {data.items.length === 0 ? (
         <EmptyState icon={<BadgePercent />} title={s.empty} description={s.emptyHint} />

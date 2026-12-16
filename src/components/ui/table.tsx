@@ -1,10 +1,11 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
-/** `framed`: la tabla va dentro de una tarjeta marfil (mismo marco que `GroupedList`). */
+/** `framed`: la tabla va dentro de una tarjeta marfil (mismo marco que `GroupedList`).
+ * `w-0 min-w-full`: si la tabla no cabe se desplaza por dentro; nunca ensancha la página. */
 export function Table({ className, framed, ...props }: React.TableHTMLAttributes<HTMLTableElement> & { framed?: boolean }) {
   return (
-    <div className={cn("w-full overflow-x-auto", framed && "rounded-lg border border-border bg-surface")}>
+    <div className={cn("w-0 min-w-full overflow-x-auto", framed && "rounded-lg border border-border bg-surface")}>
       <table className={cn("w-full text-sm", className)} {...props} />
     </div>
   );

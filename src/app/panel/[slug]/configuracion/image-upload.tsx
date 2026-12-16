@@ -13,7 +13,7 @@ function FileInput({ onPreview }: { onPreview: (url: string | null) => void }) {
         name="file"
         accept="image/png,image/jpeg,image/webp"
         aria-invalid={errors ? true : undefined}
-        className="max-w-full text-sm text-muted-foreground file:mr-3 file:h-11 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-surface file:px-4 file:text-sm file:font-semibold file:text-foreground hover:file:bg-muted"
+        className="w-0 min-w-full text-sm text-muted-foreground file:mr-3 file:h-11 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-surface file:px-4 file:text-sm file:font-semibold file:text-foreground hover:file:bg-muted"
         onChange={(e) => {
           const f = e.target.files?.[0];
           onPreview(f ? URL.createObjectURL(f) : null);
@@ -39,7 +39,7 @@ export function ImageUpload({ action, currentUrl, label, square }: { action: For
             <span className="text-xs text-muted-foreground">Sin imagen</span>
           )}
         </div>
-        <div className="grid gap-2">
+        <div className="grid flex-1 basis-56 gap-2">
           <FileInput onPreview={setPreview} />
           <SubmitButton pendingText="Subiendo…" className="w-fit">{label}</SubmitButton>
         </div>

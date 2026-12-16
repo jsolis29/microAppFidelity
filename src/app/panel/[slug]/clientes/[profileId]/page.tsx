@@ -166,7 +166,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
                     extra={
                       <label className="grid gap-1.5 text-sm font-medium">
                         {xs.reasonLabel}
-                        <Select name="reason" defaultValue="CUSTOMER_REQUEST" className="text-base font-normal sm:text-sm">
+                        <Select name="reason" defaultValue="CUSTOMER_REQUEST" className="font-normal">
                           {(Object.keys(xs.reasons) as (keyof typeof xs.reasons)[]).map((r) => (
                             <option key={r} value={r}>
                               {xs.reasons[r]}

@@ -202,7 +202,7 @@ export function ScanStation({ slug, canRedeem }: { slug: string; canRedeem: bool
             placeholder="XXXXX XXXXX XXXXX XXXXX"
             autoComplete="off"
             autoCapitalize="characters"
-            className="h-12 font-mono text-lg tracking-widest"
+            className="h-12 font-mono text-lg tracking-widest pointer-fine:text-lg"
             autoFocus
           />
           <Button size="lg" disabled={pending}>{pending ? "Buscando…" : "Buscar tarjeta"}</Button>

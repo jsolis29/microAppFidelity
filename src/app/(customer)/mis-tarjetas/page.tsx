@@ -26,7 +26,7 @@ export default async function MyCardsPage() {
       ) : (
         <ul className="grid gap-4">
           {cards.map((c) => (
-            <li key={c.id}>
+            <li key={c.id} className="min-w-0">
               <Link href={`/mis-tarjetas/${c.id}`} className="block rounded-[14px] focus-visible:outline-offset-4">
                 <StampCard
                   businessName={c.business.name}

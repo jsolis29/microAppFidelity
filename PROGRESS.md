@@ -305,6 +305,12 @@ Desplegado en `preview` con `TRUSTED_PROXY_HOPS=4`: las IP inventadas ya no cuen
 
 Pendiente: base de datos en red privada; segundo factor para el super admin.
 
+## Vista en teléfono (2026-12-15)
+
+- Campos a 16 px con pantalla táctil: con 14 px, Safari de iPhone acercaba la página al tocarlos y la dejaba así. No se desactiva el zoom
+  manual (accesibilidad).
+- Las tarjetas, tablas y subidas de imagen ya no ensanchan la página en pantallas angostas. `tests/e2e/mobile.spec.ts` lo revisa a 360 px.
+
 ## Bloqueos (externos)
 
 | Bloqueo | Necesita | Estado mientras tanto |

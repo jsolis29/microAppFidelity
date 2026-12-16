@@ -1,8 +1,9 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 
+// 16 px con pantalla táctil: con menos, Safari de iPhone acerca la página al tocar el campo y no la vuelve a alejar.
 const base =
-  "w-full rounded-md border border-input bg-surface px-3 text-sm text-foreground placeholder:text-muted-foreground transition-colors focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50 aria-invalid:border-danger";
+  "w-full rounded-md border border-input bg-surface px-3 text-base text-foreground placeholder:text-muted-foreground pointer-fine:text-sm transition-colors focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring disabled:opacity-50 aria-invalid:border-danger";
 
 export function Input({ className, ...props }: React.InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cn(base, "h-11", className)} {...props} />;

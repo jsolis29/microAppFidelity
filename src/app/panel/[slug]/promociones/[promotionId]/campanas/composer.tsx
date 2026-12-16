@@ -127,7 +127,7 @@ function MessageField({
           onBlur={() => setTouched(true)}
           maxLength={TEMPLATE_MAX}
           rows={6}
-          className="min-h-36 text-base sm:text-sm"
+          className="min-h-36"
         />
       </Field>
 

@@ -3,6 +3,7 @@
  * nada del servidor (Prisma, env, etc.).
  */
 import { z } from "zod";
+import { textOn } from "@/lib/color";
 
 /** Plantillas disponibles. Cada una vive en src/landing/templates/<id> (o src/landing/custom/<id>) y se registra en src/landing/registry.ts. */
 export const TEMPLATE_IDS = ["clasica", "barberia", "spa", "restaurante", "sirius"] as const;
@@ -72,7 +73,44 @@ export function siteRewritePath(host: string, pathname: string, appUrl: string |
   if (isPlatformHost(host, appUrl, extraHosts)) return null;
   const domain = normalizeDomain(hostFromHeader(host));
   if (!domain) return null;
+  // Los navegadores y buscadores piden /favicon.ico aunque la página declare su ícono: el del negocio, no el de la plataforma.
+  if (pathname === "/favicon.ico") return siteIconPath(domain);
   return `/sitio/${domain}${pathname === "/" ? "" : pathname}`;
+}
+
+// ───────────────────────── Ícono (favicon) ─────────────────────────
+
+/**
+ * Ícono del sitio: el logo del negocio en un cuadrado (o, sin logo, un monograma). Vive bajo /api/ para que el proxy
+ * no lo reescriba y responda igual en el dominio propio. `version` (la clave del logo) cambia la URL al cambiar el
+ * logo, así el navegador no se queda con el anterior.
+ */
+export function siteIconPath(site: string, opts: { apple?: boolean; version?: string | null } = {}): string {
+  const q = new URLSearchParams();
+  if (opts.apple) q.set("apple", "1");
+  if (opts.version) q.set("v", opts.version.replace(/^.*\//, "").replace(/\.png$/, ""));
+  const qs = q.toString();
+  return `/api/sites/${encodeURIComponent(site)}/icon${qs ? `?${qs}` : ""}`;
+}
+
+/** Imagen del favicon: el ícono cuadrado del negocio (se lee mejor a 16 px) o, si no tiene, su logo. */
+export function siteIconImageKey(b: { logoKey: string | null; iconKey: string | null }): string | null {
+  return b.iconKey ?? b.logoKey;
+}
+
+const XML_ESCAPES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
+
+/** Ícono para un negocio sin logo: su inicial sobre su color principal (o grafito si el color no es válido). */
+export function monogramSvg(name: string, color: string): string {
+  const bg = /^#[0-9a-f]{6}$/i.test(color) ? color : "#1e1c24";
+  const letter = (Array.from(name.trim().normalize("NFC"))[0] ?? "?").toLocaleUpperCase("es");
+  const safe = letter.replace(/[&<>"']/g, (c) => XML_ESCAPES[c]!);
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">` +
+    `<rect width="64" height="64" rx="14" fill="${bg}"/>` +
+    `<text x="32" y="44" text-anchor="middle" font-family="system-ui, -apple-system, Segoe UI, Roboto, sans-serif" font-size="36" font-weight="700" fill="${textOn(bg)}">${safe}</text>` +
+    `</svg>`
+  );
 }
 
 /** En /sitio/[site], un valor con punto es un dominio; sin punto, el slug del negocio (vista previa). Los slugs no llevan puntos. */

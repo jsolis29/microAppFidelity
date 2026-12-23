@@ -1,9 +1,9 @@
-import { AtSign, Clock, ExternalLink, MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
+import { AtSign, CalendarDays, Clock, ExternalLink, MapPin, MessageCircle, Navigation, Phone } from "lucide-react";
 import { Bodoni_Moda, Jost } from "next/font/google";
 import type { CSSProperties, ReactNode } from "react";
 import { t } from "@/i18n";
-import { BookingWidget, MobileActionBar, SolidLink, StampRow } from "@/landing/shared/components";
-import { aboutText, hasContact, primaryActions, rewardText, sectionLinks, telHref } from "@/landing/shared/site";
+import { BookingWidget, SolidLink, StampRow } from "@/landing/shared/components";
+import { aboutText, hasContact, rewardText, sectionLinks, telHref } from "@/landing/shared/site";
 import { SECTION_IDS, type LandingProps } from "@/landing/types";
 import { groupServices, whatsappUrl } from "@/server/modules/website/domain";
 
@@ -11,7 +11,8 @@ import { groupServices, whatsappUrl } from "@/server/modules/website/domain";
  * A la medida: Sirius Clínica & Spa. Sigue sus piezas de Instagram: fondo de mármol blanco, titulares en serif
  * didona con degradado dorado, mayúsculas finas y espaciadas ("CLÍNICA & SPA"), etiquetas en rosa palo, precios en
  * cápsula blanca con letra dorada y el botón de WhatsApp en rosa. La paleta es fija (no usa los colores de marca):
- * es la de su identidad. Sin fotos: los adornos (hojas doradas, vetas, destellos) son SVG.
+ * es la de su identidad. Sin fotos: los adornos (hojas doradas, vetas, destellos) son SVG. A pedido del cliente, sin la
+ * barra fija de acciones abajo en el móvil: reservar y WhatsApp están en la portada.
  */
 const serif = Bodoni_Moda({ subsets: ["latin", "latin-ext"], weight: ["400", "500", "600"], style: ["normal", "italic"], variable: "--font-sirius-serif", display: "swap" });
 const sans = Jost({ subsets: ["latin", "latin-ext"], weight: ["300", "400", "500", "600", "700"], variable: "--font-sirius-sans", display: "swap" });
@@ -129,12 +130,11 @@ function ContactRow({ href, icon, children }: { href?: string; icon: ReactNode; 
 export function SiriusTemplate({ site, logoUrl }: LandingProps) {
   const { business: b, content: c } = site;
   const links = sectionLinks(site, { services: th.servicesTitle });
-  const actions = primaryActions(site, th.bookCta);
   const about = aboutText(site);
   const whatsapp = c.whatsapp ? { href: whatsappUrl(c.whatsapp), label: siriusPhoneLabel(c.whatsapp) } : null;
 
   return (
-    <div className={`lp-root ${serif.variable} ${sans.variable} min-h-dvh pb-24 [font-variant-numeric:lining-nums_proportional-nums] font-[family-name:var(--font-sirius-sans)] sm:pb-0`} style={{ background: C.bg, color: C.fg }}>
+    <div className={`lp-root ${serif.variable} ${sans.variable} min-h-dvh [font-variant-numeric:lining-nums_proportional-nums] font-[family-name:var(--font-sirius-sans)]`} style={{ background: C.bg, color: C.fg }}>
       {/* Degradado dorado compartido por los adornos SVG. */}
       <svg aria-hidden className="absolute size-0">
         <defs>
@@ -181,11 +181,16 @@ export function SiriusTemplate({ site, logoUrl }: LandingProps) {
               // eslint-disable-next-line @next/next/no-img-element
               <img src={logoUrl} alt={`Logo de ${b.name}`} className="h-24 w-auto max-w-[16rem] object-contain sm:h-32" />
             ) : null}
-            <p className={`${capsCls} text-sm sm:text-base`} style={{ color: C.goldText }}>{th.eyebrow}</p>
+            {/* Su logo ya dice "CLÍNICA & SPA": el texto solo va cuando no hay logo. */}
+            {logoUrl ? null : <p className={`${capsCls} text-sm sm:text-base`} style={{ color: C.goldText }}>{th.eyebrow}</p>}
             <Gold as="h1" className={`${serifCls} pb-2 text-[2.75rem] leading-[1.05] font-medium sm:text-[4.75rem]`}>{c.heroTitle ?? b.name}</Gold>
             {c.heroSubtitle ? <p className="max-w-xl text-lg leading-relaxed" style={{ color: C.muted }}>{c.heroSubtitle}</p> : null}
             <div className="mt-2 flex flex-wrap justify-center gap-3">
-              {site.booking ? <SolidLink href={`#${SECTION_IDS.booking}`} color={C.rose} className="rounded-full shadow-[0_8px_20px_-8px_rgba(184,88,98,0.6)]">{th.bookCta}</SolidLink> : null}
+              {site.booking ? (
+                <SolidLink href={`#${SECTION_IDS.booking}`} color={C.rose} className="rounded-full shadow-[0_8px_20px_-8px_rgba(184,88,98,0.6)]">
+                  <CalendarDays aria-hidden /> {th.bookCta}
+                </SolidLink>
+              ) : null}
               {whatsapp ? (
                 <a href={whatsapp.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-12 cursor-pointer items-center gap-2 rounded-full border-[1.5px] bg-white/70 px-6 font-semibold transition-colors duration-200 hover:bg-white" style={{ borderColor: "#d9b56a", color: C.goldText }}>
                   <MessageCircle aria-hidden className="size-5" /> {l.whatsapp}
@@ -299,7 +304,6 @@ export function SiriusTemplate({ site, logoUrl }: LandingProps) {
         <Gold as="p" className={`${serifCls} mb-1 text-xl font-medium`}>{b.name}</Gold>
         <p>© {new Date().getFullYear()} · {l.poweredBy}</p>
       </footer>
-      <MobileActionBar actions={actions} accent={C.rose} background={C.surface} foreground={C.fg} border={C.border} />
     </div>
   );
 }

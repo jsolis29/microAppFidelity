@@ -31,11 +31,15 @@ src/landing/
 
 | Plantilla | Cliente | Detalles |
 |---|---|---|
-| `sirius` | Sirius Clínica & Spa | Sigue sus piezas de Instagram: fondo de mármol, titulares Bodoni con degradado dorado, mayúsculas finas espaciadas, servicios con etiqueta rosa palo y precio en cápsula blanca, WhatsApp grande en rosa. Paleta fija (no usa los colores de marca). Nombres de servicio cortos ("Spa Premium") y el detalle en la descripción (el nombre admite 80 caracteres) |
+| `sirius` | Sirius Clínica & Spa | Sigue sus piezas de Instagram: fondo de mármol, titulares Bodoni con degradado dorado, mayúsculas finas espaciadas, servicios con etiqueta rosa palo y precio en cápsula blanca, WhatsApp grande en rosa. Sin barra fija abajo en el móvil (pedido del cliente). Paleta fija (no usa los colores de marca). Nombres de servicio cortos ("Spa Premium") y el detalle en la descripción (el nombre admite 80 caracteres) |
 
 Todas (salvo `clasica`) tienen menú fijo arriba, barra fija abajo en el móvil con la acción principal (reservar, o
 WhatsApp o llamar) y "Mi tarjeta", íconos SVG (no emojis), toques de 44 px mínimo y desplazamiento suave que respeta
 "reducir movimiento". Cada sección se oculta si no tiene contenido.
+
+**Ícono (favicon):** lo pone la página (`src/app/(public)/sitio/[site]/page.tsx`), no la plantilla: el Icono cuadrado del
+negocio, si no su logo, si no su inicial (`/api/sites/<sitio>/icon`). Para que se vea bien en la pestaña, conviene subir el
+Icono (Admin → negocio → Icono): un logo ancho queda muy pequeño a 16 px.
 
 **Colores:** cada plantilla tiene su fondo y su texto. El color de marca resalta botones, precios y sellos solo si se
 lee sobre ese fondo (`accentOn`, contraste 3:1); si ni el principal ni el secundario llegan, usa el color de reserva

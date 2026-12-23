@@ -31,6 +31,12 @@ describe("proxy: dominio propio del sitio web", () => {
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/sitio/esteticapatitos.com/admin");
   });
 
+  it("en un dominio propio /favicon.ico es el ícono del negocio; en la plataforma, el de SelloClub", () => {
+    const res = proxy(request("https://www.esteticapatitos.com/favicon.ico"));
+    expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/api/sites/esteticapatitos.com/icon");
+    expect(proxy(request("https://app.selloclub.com/favicon.ico")).headers.get("x-middleware-rewrite")).toBeNull();
+  });
+
   it("el host de la plataforma sigue igual", () => {
     const res = proxy(request("https://app.selloclub.com/admin"));
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();

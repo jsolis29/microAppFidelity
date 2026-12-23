@@ -90,6 +90,12 @@ test("enlace para agendar: crear → reservar sin cuenta → agenda → cambiar 
   await expect(visitor.getByRole("heading", { name: `Salón E2E ${run}` })).toBeVisible();
   await expect(visitor.locator('meta[name="robots"]')).toHaveAttribute("content", /noindex/);
   const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica" }).format(new Date(Date.now() + 86_400_000));
+  // En el celular el servicio es una lista desplegable (con un solo servicio ya viene elegido) y la fecha cabe en el formulario.
+  await expect(visitor.getByRole("combobox", { name: "Servicio" })).toHaveValue(/[0-9a-f-]{36}/);
+  await expect(visitor.getByRole("combobox", { name: "Servicio" })).toContainText("Manicure");
+  const width = visitor.viewportSize()!.width;
+  const dateBox = (await visitor.getByLabel("Fecha").boundingBox())!;
+  expect(dateBox.x + dateBox.width).toBeLessThanOrEqual(width);
   await visitor.getByLabel("Fecha").fill(tomorrow);
   await visitor.getByRole("button", { name: "10:00", exact: true }).click();
   await visitor.getByLabel("Tu nombre").fill("Valeria");

@@ -1,6 +1,6 @@
 # SelloClub — Progreso
 
-Última actualización: 2026-12-23 · Rama: `fix/favicon-sitio`
+Última actualización: 2026-12-23 · Rama: `fix/agendar-movil`
 
 ## Funcionalidades terminadas
 
@@ -324,6 +324,13 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
+## Agendar en el celular (2026-12-23, rama `fix/agendar-movil`)
+
+- En la reserva pública (landing y enlace para agendar) el servicio es una lista desplegable en vez de fichas.
+  El panel del negocio sigue con fichas.
+- El campo de fecha ya no se sale del formulario: no se estiraba más allá de su contenedor y Safari de iPhone le daba un
+  ancho mínimo propio. `tests/e2e/booking-link.spec.ts` revisa las dos cosas en el celular.
 
 ## Ícono de los sitios web (2026-12-23, rama `fix/favicon-sitio`)
 

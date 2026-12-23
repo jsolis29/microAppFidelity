@@ -59,6 +59,20 @@
   html {
     touch-action: manipulation;
   }
+  /* Safari de iPhone da a los campos de fecha y hora un ancho mínimo propio (y centra el texto): se salían del
+     formulario en pantallas angostas. Solo en iOS (-webkit-touch-callout), para no tocar el selector de escritorio. */
+  @supports (-webkit-touch-callout: none) {
+    input[type="date"],
+    input[type="time"],
+    input[type="datetime-local"] {
+      -webkit-appearance: none;
+      appearance: none;
+      min-width: 0;
+    }
+  }
+  input::-webkit-date-and-time-value {
+    text-align: left;
+  }
   body {
     background: var(--color-background);
     color: var(--color-foreground);

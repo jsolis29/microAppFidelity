@@ -300,7 +300,7 @@ export function BookingForm<T = Target>({
     <ActionForm
       action={action}
       successMessage={mode === "create" ? a.created : mode === "reschedule" ? a.rescheduled : undefined}
-      redirectTo={agendaHref ? (d: T) => `${agendaHref}?fecha=${(d as Target).date}` : undefined}
+      redirectTo={agendaHref ? (d: T) => `${agendaHref}?vista=dia&fecha=${(d as Target).date}` : undefined}
       onSuccess={onSaved}
     >
       <input type="hidden" name="serviceId" value={serviceId} />
@@ -418,7 +418,7 @@ export function WalkInForm({
   const [serviceId, setServiceId] = React.useState(services.length === 1 ? services[0]!.id : "");
   const [professionalId, setProfessionalId] = React.useState(initialProfessionalId ?? (professionals.length === 1 ? professionals[0]!.id : ""));
   return (
-    <ActionForm action={action} successMessage={a.walkInSaved} redirectTo={(d: Target) => `${agendaHref}?fecha=${d.date}`}>
+    <ActionForm action={action} successMessage={a.walkInSaved} redirectTo={(d: Target) => `${agendaHref}?vista=dia&fecha=${d.date}`}>
       <input type="hidden" name="serviceId" value={serviceId} />
       <input type="hidden" name="professionalId" value={professionalId} />
       <ChipGroup label={a.step.professional} name="professionalId" value={professionalId} onChange={setProfessionalId} options={professionals.map((p) => ({ value: p.id, label: p.name }))} />

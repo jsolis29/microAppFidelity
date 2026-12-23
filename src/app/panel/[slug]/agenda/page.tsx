@@ -13,7 +13,7 @@ import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { getAgendaDay, getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
-import { agendaHref, readProfessionalFilter } from "@/server/modules/barbershop/agenda-week";
+import { agendaHref, parseAgendaView, readProfessionalFilter } from "@/server/modules/barbershop/agenda-week";
 import { agendaFilterParam, wantsAllProfessionals } from "@/server/modules/barbershop/links";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
@@ -32,8 +32,8 @@ function asNotFound(e: unknown): never {
 }
 
 /**
- * Agenda: vista de día (por defecto) o de semana (`?vista=semana`, INC-12), misma ruta para que el filtro
- * (`?barbero=<id>&barbero=<id>`) y la fecha se conserven al cambiar de vista.
+ * Agenda: vista de semana (por defecto) o de día (`?vista=dia`, donde están las acciones de cada cita), misma ruta
+ * para que el filtro (`?barbero=<id>&barbero=<id>`) y la fecha se conserven al cambiar de vista.
  */
 export default async function AgendaPage({ params, searchParams }: PageProps<"/panel/[slug]/agenda">) {
   const { slug } = await params;
@@ -46,7 +46,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   const canManage = can(b.actor, "appointment:manage", b.businessId);
   const base = `/panel/${slug}/agenda`;
 
-  if (sp.vista === "semana") {
+  if (parseAgendaView(sp.vista) === "semana") {
     const week = await getAgendaWeek(b.actor, b.businessId, { date: fecha, professionalIds: requested, explicitAll }).catch(asNotFound);
     const barberos = agendaFilterParam(week.selectedIds, week.defaultMine);
     const one = week.selectedIds.length === 1 ? week.selectedIds[0] : undefined;
@@ -76,7 +76,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   const canStamp = can(b.actor, "stamp:create", b.businessId);
   const currency = day.currency;
 
-  const href = (date: string) => agendaHref(base, { fecha: date, barberos });
+  const href = (date: string) => agendaHref(base, { vista: "dia", fecha: date, barberos });
   const time = (d: Date) => formatTimeOfDay(utcToZoned(d, day.timezone).minute);
   const title = formatDate(`${day.date}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, "UTC");
 

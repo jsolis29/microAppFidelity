@@ -19,8 +19,9 @@ export const buttonVariants = cva(
       },
       size: {
         default: "h-11 px-4",
-        // Compacto (32px) para filas densas: la zona táctil se amplía a 44px con un pseudo-elemento.
-        sm: "relative h-8 px-3 text-xs after:absolute after:inset-x-0 after:-inset-y-1.5",
+        // Compacto para filas densas: 40px en pantallas táctiles y 32px con ratón; en ambos casos la zona
+        // táctil llega a 44px con un pseudo-elemento.
+        sm: "relative h-10 px-3 text-sm after:absolute after:inset-x-0 after:-inset-y-0.5 pointer-fine:h-8 pointer-fine:text-xs pointer-fine:after:-inset-y-1.5",
         lg: "h-12 px-6 text-base",
         xl: "h-16 px-8 text-lg",
         icon: "size-11",

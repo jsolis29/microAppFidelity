@@ -55,7 +55,7 @@ export function AgendaFilter({
   const chip = (current: boolean) => chipClassName(current);
   return (
     <form method="get" action={base} className="grid gap-3">
-      {vista === "semana" ? <input type="hidden" name="vista" value="semana" /> : null}
+      {vista === "dia" ? <input type="hidden" name="vista" value="dia" /> : null}
       {defaultMine ? <input type="hidden" name="barbero" value={ALL_PROFESSIONALS_TOKEN} /> : null}
       <div className="grid gap-1.5 sm:max-w-xs">
         <Label htmlFor="agenda-fecha">{t.barbershop.date}</Label>

@@ -43,7 +43,7 @@ export function BarSeries({
         </ResponsiveContainer>
       </div>
       <details className="mt-2 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">Ver como tabla ({label}: {total} en total)</summary>
+        <summary className="flex min-h-11 cursor-pointer items-center pointer-fine:min-h-0">Ver como tabla ({label}: {total} en total)</summary>
         <table className="mt-2 w-full text-left">
           <thead>
             <tr>

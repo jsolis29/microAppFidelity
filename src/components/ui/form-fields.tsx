@@ -69,8 +69,8 @@ export function CheckboxField({ label, name, defaultChecked, hint }: { label: Re
   const errors = useFieldErrors(name);
   return (
     <div className="grid gap-1">
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-0.5 size-4 shrink-0 accent-primary" aria-invalid={errors ? true : undefined} />
+      <label className="flex min-h-11 cursor-pointer items-start gap-3 py-2.5 text-sm pointer-fine:min-h-0 pointer-fine:gap-2 pointer-fine:py-0">
+        <input type="checkbox" name={name} defaultChecked={defaultChecked} className="mt-0.5 size-5 shrink-0 accent-primary pointer-fine:size-4" aria-invalid={errors ? true : undefined} />
         <span>{label}</span>
       </label>
       {errors ? <p className="text-xs text-danger">{errors[0]}</p> : hint ? <p className="text-xs text-muted-foreground">{hint}</p> : null}

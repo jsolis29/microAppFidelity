@@ -3,7 +3,7 @@ import { waitForLink } from "./mailbox";
 
 /**
  * La app se ve completa en un teléfono angosto: ningún campo provoca el zoom automático de iPhone (letra menor a
- * 16 px) y ninguna página se sale del ancho. Recorre los enlaces del panel, del super admin y las páginas públicas.
+ * 16 px), ningún botón queda con zona táctil menor a 44 px y ninguna página se sale del ancho. Recorre los enlaces del panel, del super admin y las páginas públicas.
  */
 const WIDTH = 360;
 const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@selloclub.local";
@@ -20,6 +20,19 @@ async function problemsIn(page: Page): Promise<string[]> {
     for (const e of document.querySelectorAll<HTMLInputElement>("input, select, textarea")) {
       const size = parseFloat(getComputedStyle(e).fontSize);
       if (!skip.includes(e.type) && size < 16) out.push(`campo con letra de ${size}px: ${name(e)}`);
+    }
+    // Zona táctil de 44 px: alto propio más lo que agregue un ::after posicionado (botones compactos). Un
+    // checkbox o radio cuenta por su etiqueta; los enlaces dentro de un texto corrido no son botones.
+    const targets = document.querySelectorAll<HTMLElement>("button, [role=button], summary, a, input[type=checkbox], input[type=radio]");
+    for (const t of targets) {
+      const e = t instanceof HTMLInputElement ? (t.closest("label") ?? t) : t;
+      const r = e.getBoundingClientRect();
+      const cs = getComputedStyle(e);
+      if (r.width < 2 || r.height < 2 || cs.visibility === "hidden") continue;
+      if (e.tagName === "A" && cs.display === "inline") continue;
+      const after = getComputedStyle(e, "::after");
+      const grow = after.position === "absolute" ? Math.max(0, -parseFloat(after.top) || 0) + Math.max(0, -parseFloat(after.bottom) || 0) : 0;
+      if (r.height + grow < 43.5) out.push(`zona táctil de ${Math.round(r.height + grow)}px: ${name(e)}`);
     }
     if (document.documentElement.scrollWidth > width) {
       const wide = [...document.querySelectorAll("main *, body > *")].filter((e) => e.getBoundingClientRect().right > width + 1).slice(0, 4);
@@ -50,14 +63,14 @@ async function crawl(page: Page, start: string[], prefix: RegExp) {
   return { problems, visited: [...seen] };
 }
 
-test("en un teléfono no hay zoom automático ni páginas más anchas que la pantalla", async ({ browser }) => {
+test("en un teléfono no hay zoom automático, botones pequeños ni páginas más anchas que la pantalla", async ({ browser }) => {
   test.setTimeout(300_000);
   const phone = { ...devices["Pixel 7"], viewport: { width: WIDTH, height: 740 } };
   const admin = await (await browser.newContext(phone)).newPage();
   const owner = await (await browser.newContext(phone)).newPage();
 
   await admin.goto("/entrar");
-  expect(await problemsIn(admin)).toEqual([]);
+  expect.soft(await problemsIn(admin)).toEqual([]);
   await admin.getByLabel("Correo electrónico").fill(ADMIN_EMAIL);
   await admin.getByLabel("Contraseña").fill(ADMIN_PASSWORD);
   await admin.getByRole("button", { name: "Entrar" }).click();
@@ -73,7 +86,7 @@ test("en un teléfono no hay zoom automático ni páginas más anchas que la pan
   const forAdmin = await crawl(admin, ["/admin", new URL(admin.url()).pathname], /^\/admin/);
 
   await owner.goto(await waitForLink(ownerEmail, t1));
-  expect(await problemsIn(owner)).toEqual([]);
+  expect.soft(await problemsIn(owner)).toEqual([]);
   await owner.getByLabel("Tu nombre").fill("Olga Propietaria");
   await owner.getByLabel("Crea una contraseña").fill("clave-segura-e2e-123");
   await owner.getByRole("button", { name: "Aceptar invitación" }).click();
@@ -120,5 +133,5 @@ test("en un teléfono no hay zoom automático ni páginas más anchas que la pan
   expect(forOwner.visited.length).toBeGreaterThan(15);
   expect(forOwner.visited).toContain(`${base}/clientes/:id`);
   expect(forCustomer.visited).toContain("/mis-tarjetas/:id");
-  expect([...forAdmin.problems, ...forOwner.problems, ...forPublic.problems, ...forCustomer.problems]).toEqual([]);
+  expect.soft([...forAdmin.problems, ...forOwner.problems, ...forPublic.problems, ...forCustomer.problems]).toEqual([]);
 });

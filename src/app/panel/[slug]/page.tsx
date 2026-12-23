@@ -113,7 +113,7 @@ export default async function BusinessDashboard({ params }: PageProps<"/panel/[s
   if (agenda) {
     if (agenda.myToday) {
       quick.push({
-        href: agendaHref(`/panel/${slug}/agenda`, { barberos: [agenda.myToday.professionalId] }),
+        href: agendaHref(`/panel/${slug}/agenda`, { vista: "dia", barberos: [agenda.myToday.professionalId] }),
         label: k.myToday.replace("{n}", String(agenda.myToday.count)),
         icon: <CalendarCheck aria-hidden />,
       });

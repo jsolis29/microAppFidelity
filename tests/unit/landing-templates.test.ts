@@ -28,6 +28,7 @@ const full: PublicSite = {
     address: "Calle 1\nSan José",
     phone: "+506 2222 3333",
     logoKey: null,
+    iconKey: null,
     primaryColor: "#3b2a20",
     secondaryColor: "#f2b544",
   },
@@ -135,6 +136,20 @@ describe("plantilla a la medida: sirius", () => {
     // Con otros colores de marca, la página es la misma.
     const other = { ...full, business: { ...full.business, primaryColor: "#00ff00", secondaryColor: "#0000ff" } };
     expect(render("sirius", other)).toBe(render("sirius", full));
+  });
+
+  it("sin la barra fija de abajo en el móvil (pedido del cliente); reservar sigue en la portada", () => {
+    const html = render("sirius", full);
+    expect(html).not.toContain("fixed inset-x-0 bottom-0");
+    expect(html).not.toContain("pb-24");
+    expect(html.match(/href="#agendar"/g)?.length).toBeGreaterThanOrEqual(2); // menú de escritorio y portada
+  });
+
+  it("\"Clínica & Spa\" bajo el logo solo si no hay logo (su logo ya lo dice)", () => {
+    expect(render("sirius", full)).toContain("Clínica &amp; Spa");
+    const withLogo = renderToStaticMarkup(createElement(TEMPLATES.sirius, { site: full, logoUrl: "/api/files/b/x/logo-1.png" }));
+    expect(withLogo).not.toContain("Clínica &amp; Spa");
+    expect(withLogo).toContain('src="/api/files/b/x/logo-1.png"');
   });
 
   it("muestra el WhatsApp como lo escriben ellos y lo pone como botón grande", async () => {

@@ -58,7 +58,8 @@ export function proxy(request: NextRequest) {
 
 export const config = {
   matcher: [
-    // Excluye estáticos, imágenes y el servicio web de Apple Wallet (no es HTML).
-    { source: "/((?!_next/static|_next/image|favicon.ico|api/).*)", missing: [{ type: "header", key: "next-router-prefetch" }] },
+    // Excluye estáticos, imágenes y las rutas /api (no son HTML). /favicon.ico sí pasa: en un dominio propio se
+    // reescribe al ícono del negocio.
+    { source: "/((?!_next/static|_next/image|api/).*)", missing: [{ type: "header", key: "next-router-prefetch" }] },
   ],
 };

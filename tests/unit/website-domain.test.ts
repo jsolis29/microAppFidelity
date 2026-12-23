@@ -3,11 +3,14 @@ import {
   groupServices,
   hostFromHeader,
   isPlatformHost,
+  monogramSvg,
   normalizeDomain,
   parseServicesText,
   parseSiteKey,
   readWebsiteContent,
   servicesToText,
+  siteIconImageKey,
+  siteIconPath,
   siteRewritePath,
   templateOrDefault,
   websiteContentFormSchema,
@@ -171,5 +174,39 @@ describe("ajustes", () => {
   it("una plantilla retirada cae en la clásica", () => {
     expect(templateOrDefault("retirada")).toBe("clasica");
     expect(templateOrDefault(null)).toBe("clasica");
+  });
+});
+
+describe("ícono del sitio", () => {
+  it("la ruta vive bajo /api (el proxy no la reescribe) y cambia con el logo", () => {
+    expect(siteIconPath("estetica-patitos")).toBe("/api/sites/estetica-patitos/icon");
+    expect(siteIconPath("esteticapatitos.com", { version: "b/1f2e/logo-AbC123xyz_-9.png" })).toBe("/api/sites/esteticapatitos.com/icon?v=logo-AbC123xyz_-9");
+    expect(siteIconPath("estetica-patitos", { apple: true, version: "b/x/logo-1.png" })).toBe("/api/sites/estetica-patitos/icon?apple=1&v=logo-1");
+    expect(siteIconPath("estetica-patitos", { version: null })).toBe("/api/sites/estetica-patitos/icon");
+  });
+
+  it("usa el ícono cuadrado del negocio; sin él, el logo; sin ninguno, nada (monograma)", () => {
+    expect(siteIconImageKey({ iconKey: "b/x/icon-1.png", logoKey: "b/x/logo-1.png" })).toBe("b/x/icon-1.png");
+    expect(siteIconImageKey({ iconKey: null, logoKey: "b/x/logo-1.png" })).toBe("b/x/logo-1.png");
+    expect(siteIconImageKey({ iconKey: null, logoKey: null })).toBeNull();
+  });
+
+  it("sin logo: la inicial del negocio sobre su color, con texto legible y escapado", () => {
+    const svg = monogramSvg("ñandú spa", "#f2b544");
+    expect(svg).toContain(">Ñ</text>");
+    expect(svg).toContain('fill="#f2b544"');
+    expect(svg).toContain('fill="#1e1c24"'); // amarillo claro → texto oscuro
+    expect(monogramSvg("Barbería", "#1d1d1f")).toContain('fill="#ffffff">B<');
+    expect(monogramSvg("<script>", "#000000")).toContain(">&lt;</text>");
+    expect(monogramSvg("X", "red; onload=alert(1)")).toContain('fill="#1e1c24"/>'); // color inválido → grafito
+    expect(monogramSvg("X", "red; onload=alert(1)")).not.toContain("onload");
+    expect(monogramSvg("   ", "#123456")).toContain(">?</text>");
+  });
+});
+
+describe("siteRewritePath: favicon", () => {
+  it("/favicon.ico de un dominio propio va al ícono del negocio; el de la plataforma no se toca", () => {
+    expect(siteRewritePath("esteticapatitos.com", "/favicon.ico", APP)).toBe("/api/sites/esteticapatitos.com/icon");
+    expect(siteRewritePath("app.selloclub.com", "/favicon.ico", APP)).toBeNull();
   });
 });

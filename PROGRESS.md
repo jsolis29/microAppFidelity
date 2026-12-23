@@ -1,6 +1,6 @@
 # SelloClub — Progreso
 
-Última actualización: 2026-12-23 · Rama: `feature/plantilla-sirius`
+Última actualización: 2026-12-23 · Rama: `fix/favicon-sitio`
 
 ## Funcionalidades terminadas
 
@@ -324,6 +324,15 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
+## Ícono de los sitios web (2026-12-23, rama `fix/favicon-sitio`)
+
+- Cada sitio muestra el ícono del negocio en la pestaña y en la pantalla de inicio del iPhone: su **Icono** cuadrado si lo
+  tiene, si no su logo (centrado, sin deformar) y, sin ninguno, su inicial sobre su color. Lo sirve `/api/sites/<sitio>/icon`.
+- En un dominio propio, `/favicon.ico` también es el del negocio (antes era el de SelloClub y los demás íconos daban 404).
+  El `favicon.ico` de la plataforma pasó a `public/` para que no se cuele en el `<head>` de los sitios.
+- Sirius: sin la barra fija de abajo en el móvil (pedido del cliente), con ícono de calendario en "Agenda tu cita" y sin
+  repetir "Clínica & Spa" debajo de su logo.
 
 ## Plantilla a la medida: Sirius (2026-12-23, rama `feature/plantilla-sirius`)
 

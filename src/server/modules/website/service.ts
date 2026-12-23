@@ -21,6 +21,7 @@ import {
   isPlatformHost,
   parseSiteKey,
   readWebsiteContent,
+  siteIconImageKey,
   templateOrDefault,
   websiteContentFormSchema,
   websiteSettingsSchema,
@@ -143,6 +144,25 @@ export async function getWebsiteForPanel(actor: StaffActor, businessId: string) 
  * Datos de la landing para /sitio/[site] (dominio propio o slug), o null si no hay sitio. Solo datos públicos del
  * negocio: sus programas activos y, si tiene citas y el enlace para agendar activos, lo necesario para agendar.
  */
+/**
+ * Lo mínimo para el ícono del sitio (favicon) de un sitio activo, por dominio o slug: la imagen (el ícono cuadrado del
+ * negocio si lo tiene, si no su logo), su nombre y su color. Las mismas reglas que la página: apagado, suspendido o
+ * desconocido → null.
+ */
+export async function getSiteIconSource(siteKey: string) {
+  const key = parseSiteKey(siteKey);
+  if (!key) return null;
+  const found = await withPlatform((tx) =>
+    tx.businessSettings.findFirst({
+      where: "domain" in key ? { websiteDomain: key.domain } : { business: { slug: key.slug } },
+      select: { websiteEnabled: true, business: { select: { name: true, status: true, primaryColor: true, logoKey: true, iconKey: true } } },
+    }),
+  );
+  if (!found || !found.websiteEnabled || found.business.status !== "ACTIVE") return null;
+  const { name, primaryColor, logoKey, iconKey } = found.business;
+  return { name, primaryColor, imageKey: siteIconImageKey({ logoKey, iconKey }) };
+}
+
 export async function getPublicSite(siteKey: string, now: Date = new Date()) {
   const key = parseSiteKey(siteKey);
   if (!key) return null;
@@ -174,6 +194,7 @@ export async function getPublicSite(siteKey: string, now: Date = new Date()) {
       address: b.address,
       phone: b.phone,
       logoKey: b.logoKey,
+      iconKey: b.iconKey,
       primaryColor: b.primaryColor,
       secondaryColor: b.secondaryColor,
     },

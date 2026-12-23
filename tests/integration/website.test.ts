@@ -6,6 +6,7 @@ import { setBookingLink } from "@/server/modules/barbershop/booking-link";
 import { setAppointmentsOverride } from "@/server/modules/barbershop/service";
 import {
   getPublicSite,
+  getSiteIconSource,
   getWebsiteForAdmin,
   getWebsiteForPanel,
   isWebsiteEnabledFor,
@@ -118,6 +119,28 @@ describe("panel del negocio", () => {
     const otro = await createTenantWithStaff();
     expect(await isWebsiteEnabledFor(otro.owner, t.business.id)).toBe(false);
     await expect(getWebsiteForPanel(otro.owner, t.business.id)).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("ícono del sitio", () => {
+  it("sale del negocio del sitio (logo, nombre y color) con las mismas reglas que la página", async () => {
+    const t = await createTenantWithStaff({ name: "Ñandú Spa" });
+    const d = domain("nandu");
+    await setWebsiteSettings(sa, t.business.id, { domain: d }, ctx);
+    expect(await getSiteIconSource(d)).toBeNull();
+
+    await setWebsiteSettings(sa, t.business.id, { enabled: "on", domain: d }, ctx);
+    await withPlatform((tx) => tx.business.update({ where: { id: t.business.id }, data: { logoKey: `b/${t.business.id}/logo-abc.png`, primaryColor: "#b85862" } }));
+    const expected = { name: "Ñandú Spa", primaryColor: "#b85862", imageKey: `b/${t.business.id}/logo-abc.png` };
+    expect(await getSiteIconSource(d)).toEqual(expected);
+    expect(await getSiteIconSource(t.business.slug)).toEqual(expected);
+    // Con ícono cuadrado, ese va primero.
+    await withPlatform((tx) => tx.business.update({ where: { id: t.business.id }, data: { iconKey: `b/${t.business.id}/icon-xyz.png` } }));
+    expect(await getSiteIconSource(d)).toMatchObject({ imageKey: `b/${t.business.id}/icon-xyz.png` });
+    expect(await getSiteIconSource(domain("nadie"))).toBeNull();
+
+    await withPlatform((tx) => tx.business.update({ where: { id: t.business.id }, data: { status: "SUSPENDED" } }));
+    expect(await getSiteIconSource(d)).toBeNull();
   });
 });
 

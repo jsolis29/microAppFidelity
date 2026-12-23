@@ -800,14 +800,15 @@ model ProfessionalTimeOff {
   @@map("professional_time_off")
 }
 
-/// Servicio del catálogo (p. ej. "Corte", "Barba"). Precio en centavos de business.currency (informativo).
+/// Servicio del catálogo (p. ej. "Corte", "Barba"). Precio en centavos de business.currency (informativo y opcional:
+/// sin precio, p. ej. una sesión de un paquete, no se muestra ni suma a los ingresos).
 model CatalogService {
   id              String   @id @default(uuid(7)) @db.Uuid
   businessId      String   @map("business_id") @db.Uuid
   name            String
   description     String?
   durationMinutes Int      @map("duration_minutes")
-  priceCents      Int      @map("price_cents")
+  priceCents      Int?     @map("price_cents")
   active          Boolean  @default(true)
   sortOrder       Int      @default(0) @map("sort_order")
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
@@ -836,7 +837,7 @@ model Appointment {
   endsAt               DateTime               @map("ends_at") @db.Timestamptz(3)
   serviceName          String                 @map("service_name")
   durationMinutes      Int                    @map("duration_minutes")
-  priceCents           Int                    @map("price_cents")
+  priceCents           Int?                   @map("price_cents")
   status               AppointmentStatus      @default(PENDING)
   notes                String?
   cancelledAt          DateTime?              @map("cancelled_at") @db.Timestamptz(3)

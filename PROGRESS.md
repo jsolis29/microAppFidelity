@@ -325,6 +325,14 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
 
+## Precio opcional en los servicios (2026-12-23, rama `fix/servicio-sin-precio`)
+
+- El precio de un servicio es opcional (p. ej. una sesión de un paquete ya pagado). Sin precio no se muestra en la
+  reserva pública, el sitio web, la agenda ni el catálogo, y la cita se guarda sin precio: no suma al ingreso estimado
+  (en "servicios más pedidos" cuenta con ingreso 0).
+- Migración `20261229000000_service_price_optional` (quita el NOT NULL de `catalog_services.price_cents` y
+  `appointments.price_cents`). Hay que aplicarla en RDS antes de desplegar.
+
 ## Nombre ClubCR y servicio como lista en el panel (2026-12-23, rama `feature/clubcr`)
 
 - La marca visible pasa de SelloClub a **ClubCR**: textos, logo (sello con "CR"), íconos (`icon.svg`, `apple-icon.png`,

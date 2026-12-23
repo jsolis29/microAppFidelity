@@ -3,7 +3,7 @@ import { CalendarDays, Gift, MessageCircle, Phone, Stamp } from "lucide-react";
 import type { ReactNode } from "react";
 import { PublicBooking } from "@/app/(public)/agendar/[token]/public-booking";
 import { Alert } from "@/components/ui/misc";
-import { formatMoney, t } from "@/i18n";
+import { serviceOptionLabel, t } from "@/i18n";
 import { textOn } from "@/lib/color";
 import { cn } from "@/lib/utils";
 import type { LandingProps } from "../types";
@@ -25,7 +25,7 @@ export function BookingWidget({ site, accent, className }: { site: Site; accent:
         <PublicBooking
           token={bk.token}
           accent={accent}
-          services={bk.services.map((s) => ({ id: s.id, label: `${s.name} · ${s.durationMinutes} ${t.barbershop.minutes} · ${formatMoney(s.priceCents, bk.currency)}` }))}
+          services={bk.services.map((s) => ({ id: s.id, label: serviceOptionLabel(s, bk.currency) }))}
           professionals={bk.professionals}
           timezone={bk.timezone}
           minDate={bk.today}

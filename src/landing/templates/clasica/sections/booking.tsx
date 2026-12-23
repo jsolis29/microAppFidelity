@@ -1,6 +1,6 @@
 import { PublicBooking } from "@/app/(public)/agendar/[token]/public-booking";
 import { Alert } from "@/components/ui/misc";
-import { formatMoney, t } from "@/i18n";
+import { serviceOptionLabel, t } from "@/i18n";
 import { SECTION_IDS, type LandingProps } from "@/landing/types";
 import { Section } from "./shared";
 
@@ -17,7 +17,7 @@ export function Booking({ site }: Pick<LandingProps, "site">) {
           <PublicBooking
             token={bk.token}
             accent={site.business.primaryColor}
-            services={bk.services.map((s) => ({ id: s.id, label: `${s.name} · ${s.durationMinutes} ${t.barbershop.minutes} · ${formatMoney(s.priceCents, bk.currency)}` }))}
+            services={bk.services.map((s) => ({ id: s.id, label: serviceOptionLabel(s, bk.currency) }))}
             professionals={bk.professionals}
             timezone={bk.timezone}
             minDate={bk.today}

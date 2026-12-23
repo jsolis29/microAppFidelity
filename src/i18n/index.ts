@@ -53,3 +53,13 @@ export function formatMoney(cents: number, currency: string) {
     return `${formatNumber(cents / 100)} ${currency}`;
   }
 }
+
+/**
+ * "Corte · 30 min · ₡7 500" para elegir un servicio. El precio es opcional: sin precio (p. ej. una sesión de un paquete
+ * ya pagado) no se muestra.
+ */
+export function serviceOptionLabel(s: { name: string; durationMinutes: number; priceCents: number | null }, currency: string) {
+  const parts = [s.name, `${s.durationMinutes} ${es.barbershop.minutes}`];
+  if (s.priceCents !== null) parts.push(formatMoney(s.priceCents, currency));
+  return parts.join(" · ");
+}

@@ -88,7 +88,8 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
             {formatDate(`${appt.date}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long" }, "UTC")} · {formatTimeOfDay(start.minute)}–{formatTimeOfDay(end.minute)}
           </p>
           <p>
-            {appt.serviceName} · {appt.durationMinutes} {t.barbershop.minutes} · {formatMoney(appt.priceCents, setup.currency)}
+            {appt.serviceName} · {appt.durationMinutes} {t.barbershop.minutes}
+            {appt.priceCents !== null ? ` · ${formatMoney(appt.priceCents, setup.currency)}` : null}
             {` · ${appt.professionalName}`}
           </p>
           {appt.customerPhone ? (

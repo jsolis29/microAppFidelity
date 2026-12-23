@@ -67,7 +67,7 @@ async function seed(
     service: Svc;
     startsAt: Date;
     status: AppointmentStatus;
-    priceCents: number;
+    priceCents: number | null;
     profileId?: string;
     walkIn?: boolean;
     voided?: boolean;
@@ -290,6 +290,25 @@ describe("Hoy en la agenda y deduplicación de visitas con sello por QR", () => 
     expect(s!.next.map((a) => [a.startsAt.getTime(), a.customerName, a.professionalName])).toEqual([
       [at(today, 15).getTime(), "Luis", "Carlos"],
       [at(today, 16).getTime(), "Invitado", "Carlos"],
+    ]);
+  });
+});
+
+describe("Servicios sin precio (sesiones de un paquete)", () => {
+  it("no suman al ingreso estimado y cuentan en los servicios con ingreso 0", async () => {
+    const t = await setup();
+    const sesion = await createCatalogService(t.owner, t.business.id, { name: "Sesión de paquete", durationMinutes: "30", price: "" }, ctx);
+    expect(sesion.priceCents).toBeNull();
+    await seed(t, { professionalId: t.carlos.id, service: sesion, startsAt: at(D, 9), status: "COMPLETED", priceCents: null });
+    await seed(t, { professionalId: t.carlos.id, service: sesion, startsAt: at(D, 9, 30), status: "COMPLETED", priceCents: null });
+    await seed(t, { professionalId: t.carlos.id, service: t.corte, startsAt: at(D, 10), status: "COMPLETED", priceCents: 5000 });
+
+    const s = await getAppointmentStats(t.owner, t.business.id, { from: D, to: D });
+    expect(s.counts.completed).toBe(3);
+    expect(s.estimatedRevenueCents).toBe(5000);
+    expect(s.topServices).toEqual([
+      { serviceId: sesion.id, name: "Sesión de paquete", completed: 2, revenueCents: 0 },
+      { serviceId: t.corte.id, name: "Corte", completed: 1, revenueCents: 5000 },
     ]);
   });
 });

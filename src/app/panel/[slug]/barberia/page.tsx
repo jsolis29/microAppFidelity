@@ -75,7 +75,7 @@ function ServiceFields(d: { currency: string; name?: string; description?: strin
     <>
       <TextField label={s.name} name="name" defaultValue={d.name} maxLength={80} required />
       <TextField label={s.durationMinutes} name="durationMinutes" type="number" min={5} max={480} step={5} defaultValue={d.durationMinutes ?? 30} hint={s.durationHint} required />
-      <TextField label={`${s.price} (${currencySymbol(d.currency)})`} name="price" inputMode="decimal" defaultValue={d.price ?? ""} hint={s.priceHint} required />
+      <TextField label={`${s.price} (${currencySymbol(d.currency)})`} name="price" inputMode="decimal" defaultValue={d.price ?? ""} hint={s.priceHint} />
       <TextField label={s.sortOrder} name="sortOrder" type="number" min={0} max={999} defaultValue={d.sortOrder ?? 0} hint={s.sortOrderHint} />
       <TextAreaField className="sm:col-span-2" label={s.descriptionField} name="description" defaultValue={d.description ?? ""} maxLength={300} />
     </>
@@ -223,7 +223,8 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                     <div className="grid gap-0.5">
                       <span className={svc.active ? "font-medium" : "font-medium text-muted-foreground line-through"}>{svc.name}</span>
                       <span className="text-sm text-muted-foreground">
-                        {svc.durationMinutes} {s.minutes} · {formatMoney(svc.priceCents, catalog.currency)}
+                        {svc.durationMinutes} {s.minutes}
+                        {svc.priceCents !== null ? ` · ${formatMoney(svc.priceCents, catalog.currency)}` : null}
                       </span>
                       {svc.description ? <span className="text-sm text-muted-foreground">{svc.description}</span> : null}
                     </div>
@@ -264,7 +265,7 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
                           name={svc.name}
                           description={svc.description}
                           durationMinutes={svc.durationMinutes}
-                          price={centsToPriceInput(svc.priceCents)}
+                          price={svc.priceCents !== null ? centsToPriceInput(svc.priceCents) : ""}
                           sortOrder={svc.sortOrder}
                         />
                         <div className="sm:col-span-2"><SubmitButton>{s.save}</SubmitButton></div>

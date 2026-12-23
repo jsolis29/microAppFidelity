@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Alert } from "@/components/ui/misc";
-import { formatMoney, t } from "@/i18n";
+import { serviceOptionLabel, t } from "@/i18n";
 import { textOn } from "@/lib/color";
 import { getPublicBooking } from "@/server/modules/barbershop/public-booking";
 import { publicFileUrl } from "@/server/storage";
@@ -41,7 +41,7 @@ export default async function PublicBookingPage({ params }: PageProps<"/agendar/
             <PublicBooking
               token={token}
               accent={b.primaryColor}
-              services={data.services.map((s) => ({ id: s.id, label: `${s.name} · ${s.durationMinutes} ${t.barbershop.minutes} · ${formatMoney(s.priceCents, data.currency)}` }))}
+              services={data.services.map((s) => ({ id: s.id, label: serviceOptionLabel(s, data.currency) }))}
               professionals={data.professionals}
               timezone={data.timezone}
               minDate={data.today}

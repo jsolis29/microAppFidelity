@@ -182,6 +182,12 @@ describe("Llegada sin cita (walk-in)", () => {
     expect((await events(t.business.id, w.id)).map((e) => [e.type, e.toStatus, e.actorName])).toEqual([["WALK_IN", "COMPLETED", t.employee.name]]);
   });
 
+  it("servicio sin precio (sesión de un paquete): la visita se registra sin precio", async () => {
+    const sesion = await createCatalogService(t.owner, t.business.id, { name: "Sesión de paquete", durationMinutes: "30", price: "" }, ctx);
+    const w = await registerWalkIn(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: sesion.id }, ctx, at(day(4), 10, 2));
+    expect(w).toMatchObject({ status: "COMPLETED", serviceName: "Sesión de paquete", priceCents: null });
+  });
+
   it("cliente opcional: sin datos se guarda como \"Cliente sin cita\"; con invitado, su nombre", async () => {
     const now = at(day(3), 16, 2);
     const anon = await registerWalkIn(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id }, ctx, now);

@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Alert, PageHeader } from "@/components/ui/misc";
-import { formatMoney, t } from "@/i18n";
+import { serviceOptionLabel, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getBookingSetup } from "@/server/modules/barbershop/agenda-service";
@@ -47,7 +47,7 @@ export default async function NewAppointmentPage({ params, searchParams }: PageP
               action={createAppointmentAction.bind(null, slug)}
               findSlots={findSlotsAction.bind(null, slug)}
               searchCustomers={can(b.actor, "customer:read", b.businessId) ? searchAgendaCustomersAction.bind(null, slug) : null}
-              services={setup.services.map((s) => ({ id: s.id, label: `${s.name} · ${s.durationMinutes} ${t.barbershop.minutes} · ${formatMoney(s.priceCents, setup.currency)}` }))}
+              services={setup.services.map((s) => ({ id: s.id, label: serviceOptionLabel(s, setup.currency) }))}
               professionals={setup.professionals}
               timezone={setup.timezone}
               minDate={setup.today}

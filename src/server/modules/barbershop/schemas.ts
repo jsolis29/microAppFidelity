@@ -37,9 +37,12 @@ export const catalogServiceSchema = z.object({
   durationMinutes: z.coerce
     .number({ error: "Indica la duración en minutos." })
     .refine(isValidServiceDuration, "Entre 5 y 480 minutos, en múltiplos de 5."),
+  /** Opcional: vacío = sin precio (no se muestra al cliente). */
   price: z
-    .union([z.string(), z.number()], { error: "Indica el precio." })
+    .union([z.string(), z.number(), z.null()])
+    .optional()
     .transform((v, ctx) => {
+      if (v === undefined || v === null || String(v).trim() === "") return null;
       const cents = parsePriceToCents(String(v));
       if (cents === null) {
         ctx.addIssue({ code: "custom", message: "Precio inválido. Usa solo números, con hasta 2 decimales (ej.: 7500)." });

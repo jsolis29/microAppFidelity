@@ -188,7 +188,7 @@ export const es = {
     durationMinutes: "Duración (minutos)",
     durationHint: "Entre 5 y 480, en múltiplos de 5.",
     price: "Precio",
-    priceHint: "Solo números, sin separador de miles (ej.: 7500).",
+    priceHint: "Opcional. Solo números, sin separador de miles (ej.: 7500). Déjalo vacío si no quieres mostrar precio, por ejemplo en una sesión de un paquete.",
     sortOrder: "Orden",
     sortOrderHint: "Los números menores aparecen primero.",
     // INC-14 (CIT-16): vínculo barbero ↔ miembro del equipo para "Mis citas"

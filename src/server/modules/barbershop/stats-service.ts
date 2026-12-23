@@ -183,7 +183,7 @@ export async function getAppointmentStats(actor: StaffActor, businessId: string,
     const totalAvailable = byProfessional.reduce((s, p) => s + p.availableMinutes, 0);
 
     const topServices = await tx.$queryRaw<{ service_id: string; name: string; completed: number; revenue: bigint }[]>`
-      SELECT a.service_id, s.name, count(*)::int AS completed, sum(a.price_cents)::bigint AS revenue
+      SELECT a.service_id, s.name, count(*)::int AS completed, coalesce(sum(a.price_cents), 0)::bigint AS revenue
         FROM appointments a
         JOIN catalog_services s ON s.id = a.service_id AND s.business_id = a.business_id
        WHERE a.business_id = ${businessId}::uuid AND a.starts_at >= ${range.start} AND a.starts_at < ${range.end}

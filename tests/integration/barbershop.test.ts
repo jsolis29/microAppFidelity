@@ -70,6 +70,18 @@ describe("Barbería: catálogo de barberos y servicios", () => {
     expect(catalog.services.find((x) => x.id === s.id)).toMatchObject({ active: false, priceCents: 800_050 });
   });
 
+  it("el precio es opcional: vacío u omitido se guarda sin precio, y al editar se puede quitar", async () => {
+    const pkg = await createCatalogService(t.owner, t.business.id, { name: "Sesión de paquete", durationMinutes: "60", price: "" }, ctx);
+    expect(pkg.priceCents).toBeNull();
+    const omitted = await createCatalogService(t.owner, t.business.id, { name: "Sin precio", durationMinutes: "30" }, ctx);
+    expect(omitted.priceCents).toBeNull();
+
+    const priced = await updateCatalogService(t.owner, t.business.id, pkg.id, { name: "Sesión de paquete", durationMinutes: "60", price: "15000" }, ctx);
+    expect(priced.priceCents).toBe(1_500_000);
+    const cleared = await updateCatalogService(t.owner, t.business.id, pkg.id, { name: "Sesión de paquete", durationMinutes: "60", price: "  " }, ctx);
+    expect(cleared.priceCents).toBeNull();
+  });
+
   it("no permite dos servicios con el mismo nombre (sin distinguir mayúsculas)", async () => {
     await createCatalogService(t.owner, t.business.id, { ...corte, name: "Barba" }, ctx);
     await expect(createCatalogService(t.owner, t.business.id, { ...corte, name: " barba " }, ctx)).rejects.toMatchObject({

@@ -1,6 +1,6 @@
 # SelloClub — Progreso
 
-Última actualización: 2026-12-09 · Rama: `feature/selloclub-foundation`
+Última actualización: 2026-12-22 · Rama: `feature/sitio-web`
 
 ## Funcionalidades terminadas
 
@@ -304,6 +304,19 @@ Revisión enfocada del código (no una auditoría completa). Sin fugas entre neg
 Desplegado en `preview` con `TRUSTED_PROXY_HOPS=4`: las IP inventadas ya no cuentan. En `production` falta definir esa variable.
 
 Pendiente: base de datos en red privada; segundo factor para el super admin.
+
+## Sitio web del negocio, fase 1 (2026-12-22, rama `feature/sitio-web`)
+
+- El super admin activa el sitio web de un negocio, le pone dominio propio y plantilla, y edita su contenido
+  (título, frase, sobre nosotros, servicios, horario, WhatsApp, Instagram, Facebook, ubicación). El negocio ve
+  "Sitio web" en su menú con el dominio y la vista previa; no edita el contenido.
+- Plantillas en `src/landing` (por ahora `clasica`). Secciones: fidelidad (el registro se hace en SelloClub) y agendar
+  dentro del sitio (solo con módulo de citas, enlace para agendar y la sección encendidos).
+- Dominio propio: `src/proxy.ts` reescribe los hosts que no son de la plataforma a `/sitio/<dominio>`. Vista previa
+  en `/sitio/<slug>`. Nueva variable opcional `PLATFORM_HOSTS`.
+- Migración `20261228000000_website`: aplicarla antes de desplegar este código.
+- Sin verificar en Amplify con un dominio real (ver docs/DEPLOYMENT.md, sección 4c).
+- Fase 2: fotos y galería, editor para el negocio, alta del dominio y verificación de DNS automáticas.
 
 ## Bloqueos (externos)
 

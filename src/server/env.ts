@@ -12,6 +12,11 @@ const schema = z.object({
   AMPLIFY_APP_NAME: optional,
   /** URL pública canónica (sin barra final). Se usa en enlaces, QR y wallets. */
   APP_URL: z.string().url().default("http://localhost:3000").transform((v) => v.replace(/\/$/, "")),
+  /**
+   * Otros hosts de la propia plataforma, separados por comas (además del de APP_URL, localhost y *.amplifyapp.com).
+   * Cualquier otro host se trata como el dominio propio del sitio web de un negocio (ver src/proxy.ts).
+   */
+  PLATFORM_HOSTS: optional,
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
 
   /** Proxies de confianza delante de la app que agregan una IP a X-Forwarded-For (ver docs/DEPLOYMENT.md). */

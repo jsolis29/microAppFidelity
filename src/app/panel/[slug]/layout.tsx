@@ -7,6 +7,7 @@ import { Alert } from "@/components/ui/misc";
 import { t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { isBarbershopEnabledFor } from "@/server/modules/barbershop/service";
+import { isWebsiteEnabledFor } from "@/server/modules/website/service";
 import { shouldWarnTrial, subscriptionState } from "@/server/modules/businesses/subscription";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { requireBusiness } from "@/server/web/session";
@@ -34,7 +35,10 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
   const trialWarning = (ctx.role === "OWNER" || ctx.role === "MANAGER") && ctx.status === "ACTIVE" && shouldWarnTrial(sub);
 
   const allowed = (p: Parameters<typeof can>[1]) => can(ctx.actor, p, ctx.businessId);
-  const barbershop = await isBarbershopEnabledFor(ctx.actor, ctx.businessId);
+  const [barbershop, website] = await Promise.all([
+    isBarbershopEnabledFor(ctx.actor, ctx.businessId),
+    isWebsiteEnabledFor(ctx.actor, ctx.businessId),
+  ]);
 
   const nav: NavItem[] = [
     { href: base, label: t.nav.dashboard, icon: "home" },
@@ -48,6 +52,7 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     ...(allowed("report:read") ? [{ href: `${base}/reportes`, label: t.nav.reports, icon: "reports" as const }] : []),
     ...(allowed("staff:manage") ? [{ href: `${base}/equipo`, label: t.nav.staff, icon: "staff" as const }] : []),
     { href: `${base}/qr`, label: t.nav.registrationQr, icon: "qr" },
+    ...(website ? [{ href: `${base}/sitio-web`, label: t.nav.website, icon: "website" as const }] : []),
     ...(allowed("audit:read") ? [{ href: `${base}/actividad`, label: t.nav.activity, icon: "activity" as const }] : []),
     ...(allowed("business:update") ? [{ href: `${base}/configuracion`, label: t.nav.settings, icon: "settings" as const }] : []),
   ];

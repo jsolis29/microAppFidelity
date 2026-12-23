@@ -127,6 +127,36 @@ y pon un proxy HTTPS delante del puerto 3000.
 - **Worker:** no hay procesos permanentes ni cron. Para wallets, un programador externo debe llamar a
   `POST /api/cron/wallet-sync`.
 
+## 4c. Sitio web de un negocio en su dominio propio
+
+Un negocio con el sitio web activado (Admin → Negocios → [negocio] → Sitio web) se ve en `APP_URL/sitio/<slug>`
+(vista previa, fuera de buscadores) y, con dominio, en ese dominio. Es la misma app: [src/proxy.ts](../src/proxy.ts)
+reescribe cualquier host que no sea de la plataforma a `/sitio/<dominio>/…`. En ese dominio no existen `/admin`,
+`/panel` ni el resto de la app.
+
+Hosts de la plataforma: el de `APP_URL` (con o sin `www.`), `localhost`, `*.amplifyapp.com` y los de
+`PLATFORM_HOSTS` (separados por comas). **Si la plataforma tiene otro host además de `APP_URL`, agrégalo a
+`PLATFORM_HOSTS`**: si no, ese host se trataría como el sitio de un negocio y daría 404.
+
+Pasos para publicar un dominio (por ejemplo `esteticapatitos.com`):
+
+1. En el admin, activa el sitio y escribe el dominio (sin `www`). La vista previa ya funciona.
+2. En Amplify: Hosting → Dominios personalizados → agrega `esteticapatitos.com` con `www` en la rama de producción.
+   Amplify crea el certificado SSL y muestra los registros DNS.
+3. El cliente crea esos registros donde compró el dominio: `CNAME` para `www` y `ALIAS`/`ANAME` para el dominio raíz,
+   o delega el dominio en Route 53. Si su proveedor no admite `ALIAS`, redirige el raíz a `www`.
+4. Cuando Amplify marque el dominio como disponible, abre `https://esteticapatitos.com` y prueba agendar.
+
+Pendiente de comprobar en Amplify, con el primer dominio real:
+
+- Que la app reciba el dominio del cliente en `X-Forwarded-Host` o `Host`, no el de Amplify. El proxy usa
+  `X-Forwarded-Host` y, si no viene, `Host`. Si llega otro valor, el dominio mostrará la app de la plataforma.
+- Que agendar funcione: Next.js compara el `Origin` del formulario con ese mismo host.
+- Cuántos dominios personalizados admite una app de Amplify (hay un límite por app, ampliable con una solicitud).
+  Con muchos clientes conviene automatizar el alta o poner CloudFront delante.
+- HSTS lleva `includeSubDomains`: en el dominio del cliente obliga a HTTPS en todos sus subdominios. Avísale si
+  usa subdominios sin HTTPS.
+
 ## 5. HTTPS, proxy y cabeceras
 
 - Termina TLS en un proxy (Caddy, nginx, el balanceador del proveedor) y reenvía `Host` y `X-Forwarded-*`.

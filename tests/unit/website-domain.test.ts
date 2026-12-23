@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import {
+  hostFromHeader,
+  isPlatformHost,
+  normalizeDomain,
+  parseServicesText,
+  parseSiteKey,
+  readWebsiteContent,
+  servicesToText,
+  siteRewritePath,
+  templateOrDefault,
+  websiteContentFormSchema,
+  websiteSettingsSchema,
+} from "@/server/modules/website/domain";
+
+const APP = "https://app.selloclub.com";
+
+describe("normalizeDomain", () => {
+  it.each([
+    ["esteticapatitos.com", "esteticapatitos.com"],
+    ["  EsteticaPatitos.COM ", "esteticapatitos.com"],
+    ["https://www.esteticapatitos.com/", "esteticapatitos.com"],
+    ["http://esteticapatitos.com:8080/agendar?x=1#y", "esteticapatitos.com"],
+    ["www.estetica-patitos.co.cr", "estetica-patitos.co.cr"],
+    ["esteticapatitos.com.", "esteticapatitos.com"],
+    ["peluquería.com", "xn--peluquera-n5a.com"],
+    ["citas.esteticapatitos.com", "citas.esteticapatitos.com"],
+  ])("%s → %s", (raw, expected) => {
+    expect(normalizeDomain(raw)).toBe(expected);
+  });
+
+  it.each(["", "localhost", "127.0.0.1", "estetica", "-mal.com", "mal-.com", "a b.com", "user@esteticapatitos.com", "esteticapatitos.c0m", `${"a".repeat(64)}.com`])(
+    "rechaza %j",
+    (raw) => {
+      expect(normalizeDomain(raw)).toBeNull();
+    },
+  );
+});
+
+describe("hosts de la plataforma", () => {
+  it("lee el host de las cabeceras sin puerto y en minúsculas", () => {
+    expect(hostFromHeader("EsteticaPatitos.com:443")).toBe("esteticapatitos.com");
+    expect(hostFromHeader("a.com, proxy.interno")).toBe("a.com");
+    expect(hostFromHeader("[::1]:3000")).toBe("[::1]");
+    expect(hostFromHeader(null)).toBe("");
+  });
+
+  it("APP_URL, localhost, Amplify y PLATFORM_HOSTS son de la plataforma", () => {
+    for (const h of ["app.selloclub.com", "www.app.selloclub.com", "localhost:3000", "127.0.0.1:3000", "[::1]:3000", "main.d1abc.amplifyapp.com", ""]) {
+      expect(isPlatformHost(h, APP)).toBe(true);
+    }
+    expect(isPlatformHost("selloclub.com", APP, "selloclub.com, otro.com")).toBe(true);
+    expect(isPlatformHost("esteticapatitos.com", APP, "selloclub.com")).toBe(false);
+  });
+});
+
+describe("siteRewritePath", () => {
+  it("un dominio propio sirve su sitio en todas las rutas", () => {
+    expect(siteRewritePath("esteticapatitos.com", "/", APP)).toBe("/sitio/esteticapatitos.com");
+    expect(siteRewritePath("www.esteticapatitos.com", "/", APP)).toBe("/sitio/esteticapatitos.com");
+    expect(siteRewritePath("EsteticaPatitos.com:443", "/agendar", APP)).toBe("/sitio/esteticapatitos.com/agendar");
+  });
+
+  it("en un dominio propio no se llega al panel ni al admin: quedan dentro de /sitio/<dominio>", () => {
+    expect(siteRewritePath("esteticapatitos.com", "/admin", APP)).toBe("/sitio/esteticapatitos.com/admin");
+    expect(siteRewritePath("esteticapatitos.com", "/panel/otro", APP)).toBe("/sitio/esteticapatitos.com/panel/otro");
+    expect(siteRewritePath("esteticapatitos.com", "/sitio/otro.com", APP)).toBe("/sitio/esteticapatitos.com/sitio/otro.com");
+  });
+
+  it("los hosts de la plataforma y los que no son dominios no se reescriben", () => {
+    expect(siteRewritePath("app.selloclub.com", "/admin", APP)).toBeNull();
+    expect(siteRewritePath("localhost:3000", "/", APP)).toBeNull();
+    expect(siteRewritePath("10.0.0.5", "/", APP)).toBeNull();
+  });
+});
+
+describe("parseSiteKey", () => {
+  it("con punto es un dominio; sin punto, un slug", () => {
+    expect(parseSiteKey("esteticapatitos.com")).toEqual({ domain: "esteticapatitos.com" });
+    expect(parseSiteKey("www.EsteticaPatitos.com")).toEqual({ domain: "esteticapatitos.com" });
+    expect(parseSiteKey("estetica-patitos")).toEqual({ slug: "estetica-patitos" });
+    expect(parseSiteKey("ab")).toBeNull();
+    expect(parseSiteKey("mal%E0")).toBeNull();
+    expect(parseSiteKey("no..valido")).toBeNull();
+  });
+});
+
+describe("contenido", () => {
+  it("los servicios van uno por línea: Nombre | Precio | Descripción", () => {
+    const parsed = parseServicesText("Limpieza facial | ₡15 000 | 60 minutos\n\n  Manicure  \nPedicure | | Con spa | y masaje");
+    expect(parsed).toEqual([
+      { name: "Limpieza facial", price: "₡15 000", description: "60 minutos" },
+      { name: "Manicure", price: undefined, description: undefined },
+      { name: "Pedicure", price: undefined, description: "Con spa | y masaje" },
+    ]);
+  });
+
+  it("formulario → contenido, y servicios de ida y vuelta", () => {
+    const c = websiteContentFormSchema.parse({
+      heroTitle: "  Estética Patitos ",
+      servicesText: "Limpieza facial | ₡15 000 | 60 minutos\nManicure",
+      whatsapp: "+506 8888-7777",
+      instagram: "https://instagram.com/esteticapatitos/",
+      facebook: "https://facebook.com/esteticapatitos",
+      showLoyalty: "on",
+    });
+    expect(c).toMatchObject({
+      heroTitle: "Estética Patitos",
+      whatsapp: "50688887777",
+      instagram: "esteticapatitos",
+      showLoyalty: true,
+      showBooking: false,
+    });
+    expect(servicesToText(c.services)).toBe("Limpieza facial | ₡15 000 | 60 minutos\nManicure");
+  });
+
+  it("errores del formulario: los de servicios caen en su campo con la línea", () => {
+    const r = websiteContentFormSchema.safeParse({ servicesText: `Bien\n${"x".repeat(81)}`, facebook: "javascript:alert(1)", whatsapp: "123" });
+    expect(r.success).toBe(false);
+    const byField = Object.fromEntries(r.error!.issues.map((i) => [i.path.join("."), i.message]));
+    expect(byField.servicesText).toMatch(/^Línea 2:/);
+    expect(byField.facebook).toMatch(/https/);
+    expect(byField.whatsapp).toMatch(/código de país/);
+  });
+
+  it("solo enlaces https", () => {
+    expect(websiteContentFormSchema.safeParse({ mapUrl: "http://maps.google.com" }).success).toBe(false);
+    expect(websiteContentFormSchema.safeParse({ mapUrl: "https://maps.app.goo.gl/abc" }).success).toBe(true);
+  });
+
+  it("contenido guardado inválido o vacío → contenido vacío con secciones visibles", () => {
+    expect(readWebsiteContent(null)).toEqual({ services: [], showLoyalty: true, showBooking: true });
+    expect(readWebsiteContent({ services: "no es lista" })).toEqual({ services: [], showLoyalty: true, showBooking: true });
+  });
+});
+
+describe("ajustes", () => {
+  it("dominio vacío = sin dominio; inválido = error en el campo", () => {
+    expect(websiteSettingsSchema.parse({ enabled: "on" })).toEqual({ enabled: true, domain: null, template: "clasica" });
+    expect(websiteSettingsSchema.parse({ domain: "https://www.EsteticaPatitos.com/" }).domain).toBe("esteticapatitos.com");
+    const r = websiteSettingsSchema.safeParse({ domain: "localhost" });
+    expect(r.error?.issues[0]?.path).toEqual(["domain"]);
+    expect(websiteSettingsSchema.safeParse({ template: "otra" }).success).toBe(false);
+  });
+
+  it("una plantilla retirada cae en la clásica", () => {
+    expect(templateOrDefault("retirada")).toBe("clasica");
+    expect(templateOrDefault(null)).toBe("clasica");
+  });
+});

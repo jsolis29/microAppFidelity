@@ -80,6 +80,16 @@ test("flujo completo: negocio → programa → cliente → sellos → canje", as
   const code = (await customer.getByTestId("card-code").innerText()).replace(/\s/g, "");
   expect(code).toMatch(/^[0-9A-Z]{20}$/);
 
+  // El área del cliente no lleva el logo de la plataforma; vuelve a Mis tarjetas y de ahí al inicio.
+  const cardUrl = customer.url();
+  await expect(customer.getByRole("link", { name: /ClubCR/ })).toHaveCount(0);
+  await customer.getByRole("link", { name: "Mis tarjetas", exact: true }).click();
+  await expect(customer).toHaveURL(/\/mis-tarjetas$/);
+  await expect(customer.getByRole("link", { name: /ClubCR/ })).toHaveCount(0);
+  await customer.getByRole("link", { name: "Volver al inicio" }).click();
+  await expect(customer).toHaveURL(/\/$/);
+  await customer.goto(cardUrl);
+
   // 4–5. El empleado registra sellos hasta completar la tarjeta
   async function scan() {
     await employee.goto(`/panel/${slug}/escanear`);

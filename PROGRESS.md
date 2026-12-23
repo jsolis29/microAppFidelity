@@ -325,6 +325,10 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
 
+## Área del cliente, nombre del cliente, agenda y registro en el local (2026-12-23)
+
+- Mis tarjetas sin el logo de la plataforma; "Volver al inicio" en Mis tarjetas y en el acceso (`fix/mis-tarjetas-volver`).
+
 ## Precio opcional en los servicios (2026-12-23, rama `fix/servicio-sin-precio`)
 
 - El precio de un servicio es opcional (p. ej. una sesión de un paquete ya pagado). Sin precio no se muestra en la

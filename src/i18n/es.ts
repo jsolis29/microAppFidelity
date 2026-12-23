@@ -30,6 +30,9 @@ export const es = {
     audit: "Auditoría",
     account: "Mi cuenta",
     logout: "Cerrar sesión",
+    /** Área del cliente (Mis tarjetas): sin logo de la plataforma, con un botón para volver. */
+    backHome: "Volver al inicio",
+    myCards: "Mis tarjetas",
   },
   common: {
     save: "Guardar",

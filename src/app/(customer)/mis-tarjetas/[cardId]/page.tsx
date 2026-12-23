@@ -1,10 +1,9 @@
-import Link from "next/link";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import QRCode from "qrcode";
-import { ArrowLeft } from "lucide-react";
 import { AddToWallet } from "@/components/cards/add-to-wallet";
 import { StampCard } from "@/components/cards/stamp-card";
+import { BackLink } from "@/components/ui/back-link";
 import { Alert, GroupedList } from "@/components/ui/misc";
 import { formatDate, formatDateTime, t } from "@/i18n";
 import { detectPlatform } from "@/lib/wallet-platform";
@@ -34,9 +33,7 @@ export default async function MyCardPage({ params, searchParams }: PageProps<"/m
 
   return (
     <>
-      <Link href="/mis-tarjetas" className="mb-2 inline-flex min-h-11 items-center gap-1 text-sm font-medium text-muted-foreground hover:text-foreground hover:underline">
-        <ArrowLeft className="size-4" /> Mis tarjetas
-      </Link>
+      <BackLink href="/mis-tarjetas">{t.nav.myCards}</BackLink>
       {isNew ? (
         <Alert tone="success" className="mb-4">
           ¡Listo, {card.profile.displayName}! Tu tarjeta está activa.

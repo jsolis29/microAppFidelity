@@ -29,6 +29,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "staff.role_changed": "Rol cambiado",
   "customer.anonymized": "Datos de cliente eliminados",
   "customer.data_exported": "Datos de cliente exportados",
+  "customer.renamed": "Nombre de cliente corregido",
+  "customer.registered_in_person": "Cliente registrado en el local",
   "user.suspended": "Usuario suspendido",
   "user.reactivated": "Usuario reactivado",
   "user.platform_role_changed": "Rol de plataforma cambiado",

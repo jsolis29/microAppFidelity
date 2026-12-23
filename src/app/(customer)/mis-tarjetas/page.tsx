@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { StampCard } from "@/components/cards/stamp-card";
+import { BackLink } from "@/components/ui/back-link";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/misc";
 import { t } from "@/i18n";
@@ -20,6 +21,7 @@ export default async function MyCardsPage() {
 
   return (
     <>
+      <BackLink href="/">{t.nav.backHome}</BackLink>
       <h1 className="type-display mb-5 text-[2.125rem]">Mis tarjetas</h1>
       {cards.length === 0 ? (
         <EmptyState title="Aún no tienes tarjetas" description="Escanea el código QR de un negocio participante para obtener la primera." />

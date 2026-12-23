@@ -18,7 +18,8 @@ import { campaignMessagesForProfileTx, redactCampaignRecipientsForAnonymizationT
 import { normalizePhone } from "@/server/modules/messaging/phone";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { getPublicProgram } from "@/server/modules/programs/service";
-import { customerListSchema, joinProgramSchema } from "./schemas";
+import { customerListSchema, customerNameSchema, joinProgramSchema } from "./schemas";
+import { enqueueWalletSync } from "@/server/wallet/outbox";
 
 export type JoinResult =
   | { status: "SESSION_CREATED"; cardId: string; session: { token: string; expiresAt: Date } }
@@ -290,6 +291,81 @@ export async function getCustomerDetail(actor: StaffActor, businessId: string, p
     if (!profile) throw errors.notFound("El cliente");
     // El correo vive en la cuenta global del cliente: si pidió la eliminación, este negocio ya no lo ve.
     return { ...profile, customer: { email: profile.anonymizedAt ? null : profile.customer.email } };
+  });
+}
+
+/**
+ * Transacción para operaciones del personal que pueden registrar un cliente nuevo (cita o visita con "Guardar como
+ * cliente"). Sin correo es una transacción normal del negocio. Con correo, la identidad global del cliente se busca o
+ * crea con el bypass de plataforma y el resto corre con RLS del negocio: si la cita falla, tampoco queda el cliente.
+ */
+export async function withOptionalNewCustomer<T>(businessId: string, email: string | undefined, fn: (tx: Tx, customerId: string | null) => Promise<T>) {
+  if (!email) return withTenant(businessId, (tx) => fn(tx, null));
+  return withPlatform(async (tx) => {
+    const customer = await tx.customer.upsert({ where: { email }, update: {}, create: { email }, select: { id: true } });
+    await switchToTenant(tx, businessId);
+    return fn(tx, customer.id);
+  });
+}
+
+/**
+ * Registro en el local: el personal da de alta al cliente en este negocio, con la constancia de que el cliente aceptó
+ * los términos y la política de privacidad en persona (queda en la auditoría quién lo registró). Sin consentimientos de
+ * marketing: esos los da solo el cliente. Si el correo ya es cliente del negocio, se usa su perfil sin cambiar sus datos.
+ */
+export async function registerCustomerInPersonTx(
+  tx: Tx,
+  actor: StaffActor,
+  input: { businessId: string; customerId: string; name: string; phone?: string; termsVersion: string },
+  ctx: RequestContext,
+): Promise<{ profileId: string; created: boolean }> {
+  const { businessId, customerId } = input;
+  const existing = await tx.customerBusinessProfile.findUnique({ where: { businessId_customerId: { businessId, customerId } } });
+  if (existing?.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
+  if (existing) return { profileId: existing.id, created: false };
+  const business = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { country: true } });
+  const phone = normalizePhone(input.phone, business.country);
+  const profile = await tx.customerBusinessProfile.create({
+    data: {
+      businessId,
+      customerId,
+      displayName: input.name,
+      phone: input.phone ?? null,
+      phoneE164: phone.ok ? phone.e164 : null,
+      termsAcceptedAt: new Date(),
+      termsVersion: input.termsVersion,
+      marketingOptIn: false,
+    },
+  });
+  await audit(tx, actor, {
+    businessId,
+    action: "customer.registered_in_person",
+    entityType: "customer_profile",
+    entityId: profile.id,
+    metadata: { termsVersion: input.termsVersion, termsAcceptedInPerson: true },
+    ip: ctx.ip,
+  });
+  return { profileId: profile.id, created: true };
+}
+
+/**
+ * Corrige el nombre del cliente en este negocio (no en los demás: cada negocio tiene su perfil). El nombre sale en el
+ * pase de Wallet, así que se actualizan los pases de sus tarjetas en la misma transacción. La auditoría no guarda el
+ * nombre (es un dato personal que la supresión debe poder borrar).
+ */
+export async function renameCustomer(actor: StaffActor, businessId: string, profileId: string, input: unknown, ctx: RequestContext) {
+  assertPermission(actor, "customer:update", businessId);
+  const id = parseInput(uuidSchema, profileId);
+  const { name } = parseInput(customerNameSchema, input);
+  return withTenant(businessId, async (tx) => {
+    const p = await tx.customerBusinessProfile.findFirst({ where: { id, businessId, anonymizedAt: null }, select: { displayName: true } });
+    if (!p) throw errors.notFound("El cliente");
+    if (p.displayName === name) return { changed: false };
+    await tx.customerBusinessProfile.update({ where: { id }, data: { displayName: name } });
+    const cards = await tx.loyaltyCard.findMany({ where: { profileId: id, businessId }, select: { id: true } });
+    for (const c of cards) await enqueueWalletSync(tx, businessId, c.id, "customer_renamed");
+    await audit(tx, actor, { businessId, action: "customer.renamed", entityType: "customer_profile", entityId: id, ip: ctx.ip });
+    return { changed: true };
   });
 }
 

@@ -30,6 +30,9 @@ export const es = {
     audit: "Auditoría",
     account: "Mi cuenta",
     logout: "Cerrar sesión",
+    /** Área del cliente (Mis tarjetas): sin logo de la plataforma, con un botón para volver. */
+    backHome: "Volver al inicio",
+    myCards: "Mis tarjetas",
   },
   common: {
     save: "Guardar",
@@ -366,6 +369,13 @@ export const es = {
     registeredToggle: "Cliente registrado",
     guestName: "Nombre",
     guestPhone: "Teléfono (opcional)",
+    /** "Guardar como cliente": registro en el local (el personal confirma que el cliente aceptó los términos). */
+    saveAsCustomer: "Guardar como cliente",
+    saveAsCustomerHint: "Queda en Clientes y lo encuentras en tus próximas citas. Con su correo entra a Mis tarjetas.",
+    guestEmail: "Correo del cliente",
+    termsAcceptedInPerson: "El cliente aceptó los términos y la política de privacidad",
+    termsLink: "términos",
+    privacyLink: "privacidad",
     notes: "Notas (opcional)",
     notesHint: "Máximo 500 caracteres.",
     save: "Agendar cita",
@@ -590,6 +600,15 @@ export const es = {
     openAgenda: "Abrir agenda",
     seeStats: "Ver indicadores",
     myToday: "Mis citas de hoy ({n})",
+  },
+  /** Ficha del cliente en el panel: corregir el nombre (OWNER y MANAGER). */
+  customerName: {
+    edit: "Editar nombre",
+    label: "Nombre del cliente",
+    hint: "Solo cambia en este negocio. También se actualiza en su tarjeta de Wallet.",
+    save: "Guardar nombre",
+    saved: "Nombre actualizado.",
+    unchanged: "El nombre no cambió.",
   },
   visits: {
     title: "Visitas",

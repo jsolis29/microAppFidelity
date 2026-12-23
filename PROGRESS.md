@@ -325,6 +325,20 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
 
+## Área del cliente, nombre del cliente, agenda y registro en el local (2026-12-23)
+
+- Mis tarjetas sin el logo de la plataforma; "Volver al inicio" en Mis tarjetas y en el acceso (`fix/mis-tarjetas-volver`).
+- Agenda: el botón "Ver" del filtro queda junto a la fecha. Sitio web: al agendar, la confirmación se lleva a la
+  pantalla y recibe el foco (`fix/agenda-y-confirmacion`).
+- Ficha del cliente: "Editar nombre" (permiso `customer:update`, OWNER y MANAGER). Solo cambia en este negocio,
+  vuelve a sincronizar sus pases de Wallet y la auditoría no guarda el nombre (`feature/editar-nombre-cliente`).
+- Nueva cita y visita sin cita: "Guardar como cliente" registra al cliente sin registro en el negocio (nombre, correo,
+  teléfono opcional y la casilla "El cliente aceptó los términos y la política de privacidad"). Va en la misma
+  transacción que la cita; queda auditado como `customer.registered_in_person` con quién lo registró. Si el correo ya
+  es cliente del negocio, se usa su perfil. No da consentimientos de marketing ni envía correo; su tarjeta se emite con
+  el sello de la cita (si el negocio lo tiene configurado) y entra a Mis tarjetas pidiendo el enlace con su correo
+  (`feature/registrar-cliente-en-local`).
+
 ## Precio opcional en los servicios (2026-12-23, rama `fix/servicio-sin-precio`)
 
 - El precio de un servicio es opcional (p. ej. una sesión de un paquete ya pagado). Sin precio no se muestra en la

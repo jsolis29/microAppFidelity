@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { t } from "@/i18n";
 import { optionalText, uuidSchema } from "@/server/lib/validation";
+import { emailSchema } from "@/server/modules/auth/schemas";
 import { isValidServiceDuration, parsePriceToCents } from "./domain";
 import { MAX_PROFESSIONAL_FILTER } from "./agenda-week";
 import { addDaysToDate, parseLocalDate, parseTimeOfDay, validateWeeklySchedule } from "./scheduling";
@@ -161,6 +162,33 @@ const customerFields = {
   guestPhone: guestPhoneSchema,
 };
 
+/**
+ * "Guardar como cliente" (registro en el local): el cliente sin registro queda como cliente del negocio. Pide correo
+ * (su identidad para entrar a Mis tarjetas) y que el personal confirme que aceptó los términos en persona.
+ */
+const newCustomerFields = {
+  newCustomer: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true"),
+  guestEmail: z
+    .union([emailSchema, z.literal("")])
+    .optional()
+    .transform((v) => v || undefined),
+  termsAccepted: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true"),
+};
+
+function refineNewCustomer(v: { newCustomer: boolean; profileId?: string; guestName?: string; guestEmail?: string; termsAccepted: boolean }, ctx: z.RefinementCtx) {
+  if (!v.newCustomer) return;
+  if (v.profileId) ctx.addIssue({ code: "custom", path: ["guestName"], message: "Elige un cliente registrado o registra uno nuevo, no ambos." });
+  if (!v.guestName || v.guestName.length < 2) ctx.addIssue({ code: "custom", path: ["guestName"], message: "Escribe el nombre del cliente." });
+  if (!v.guestEmail) ctx.addIssue({ code: "custom", path: ["guestEmail"], message: "Escribe el correo del cliente." });
+  if (!v.termsAccepted) ctx.addIssue({ code: "custom", path: ["termsAccepted"], message: "Confirma que el cliente aceptó los términos y la política de privacidad." });
+}
+
 function refineCustomer(v: { profileId?: string; guestName?: string; guestPhone?: string }, ctx: z.RefinementCtx, required: boolean) {
   if (v.profileId && (v.guestName || v.guestPhone)) {
     ctx.addIssue({ code: "custom", path: ["guestName"], message: "Elige un cliente registrado o escribe un cliente sin registro, no ambos." });
@@ -184,8 +212,12 @@ export const createAppointmentSchema = z
     /** "Ya confirmó": la cita nace CONFIRMED. */
     confirmed: checkbox,
     ...customerFields,
+    ...newCustomerFields,
   })
-  .superRefine((v, ctx) => refineCustomer(v, ctx, true));
+  .superRefine((v, ctx) => {
+    refineCustomer(v, ctx, true);
+    refineNewCustomer(v, ctx);
+  });
 
 export const rescheduleAppointmentSchema = z.object({
   professionalId: uuidSchema,
@@ -227,8 +259,12 @@ export const walkInSchema = z
     serviceId: uuidSchema,
     notes: optionalText(500, "Máximo 500 caracteres."),
     ...customerFields,
+    ...newCustomerFields,
   })
-  .superRefine((v, ctx) => refineCustomer(v, ctx, false));
+  .superRefine((v, ctx) => {
+    refineCustomer(v, ctx, false);
+    refineNewCustomer(v, ctx);
+  });
 
 /** Anular quita una visita (y puede dejar un sello que revisar): el motivo es obligatorio (revisión PO INC-04). */
 export const voidAttendanceSchema = z.object({

@@ -1,4 +1,4 @@
-// SelloClub — modelo de datos.
+// ClubCR — modelo de datos.
 // Las políticas RLS, restricciones CHECK e índices parciales viven en las migraciones SQL
 // (prisma/migrations/*_security), porque Prisma no las expresa en el esquema.
 

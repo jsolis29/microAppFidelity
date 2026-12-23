@@ -1,4 +1,4 @@
-# SelloClub: Citas para barberías y Promociones por WhatsApp (análisis de producto)
+# ClubCR: Citas para barberías y Promociones por WhatsApp (análisis de producto)
 
 Autor: Loyalty Product Owner · Fecha: 2026-12-14 · Rama: `feature/barberia-citas-promociones`
 Estado: **propuesta para aprobación**. No hay código. Las decisiones abiertas están en la sección 5.
@@ -221,7 +221,7 @@ Vista de semana · modo `AUTO` · "Mis citas" para barberos con usuario · vincu
 
 El dueño crea **promociones** (una oferta con beneficio, vigencia y condiciones), elige un **segmento** de clientes calculado con datos reales, redacta un **mensaje** con variables, lo previsualiza y lo envía:
 
-- **Modalidad 1 (MVP): envío manual asistido.** SelloClub prepara la lista de destinatarios y, para cada uno, un enlace `https://wa.me/<E.164>?text=<mensaje>`. El usuario lo abre, envía desde su propio WhatsApp y **confirma a mano** "Lo envié". SelloClub **no puede saber** si el mensaje salió, se entregó o se leyó, y las métricas lo dicen así.
+- **Modalidad 1 (MVP): envío manual asistido.** ClubCR prepara la lista de destinatarios y, para cada uno, un enlace `https://wa.me/<E.164>?text=<mensaje>`. El usuario lo abre, envía desde su propio WhatsApp y **confirma a mano** "Lo envié". ClubCR **no puede saber** si el mensaje salió, se entregó o se leyó, y las métricas lo dicen así.
 - **Modalidad 2 (P2): automatizada con la WhatsApp Business Cloud API oficial.** Usa plantillas aprobadas por Meta, opt-in previo, webhooks de estado (enviado, entregado, leído, fallido) y bajas automáticas. Requiere credenciales, tiene costo por mensaje y depende de una decisión comercial (D7).
 
 Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.3, PRO-RN-20 en adelante), con límite de frecuencia, deduplicación y auditoría.
@@ -326,7 +326,7 @@ Las dos modalidades exigen el **consentimiento específico para WhatsApp** (§2.
 - PRO-RN-29: Horario de contacto: en el modo manual, si se intenta abrir WhatsApp entre las 20:00 y las 8:00 (zona del negocio), aparece un aviso que se puede ignorar. En el modo API los envíos programados solo salen entre las 8:00 y las 20:00.
 
 **WhatsApp Cloud API (modalidad 2, P2)**
-- PRO-RN-30: Cada negocio conecta **su propia** cuenta de WhatsApp Business (WABA) y su número mediante Embedded Signup. SelloClub actúa como proveedor tecnológico y **no** envía desde un número compartido de la plataforma (D7).
+- PRO-RN-30: Cada negocio conecta **su propia** cuenta de WhatsApp Business (WABA) y su número mediante Embedded Signup. ClubCR actúa como proveedor tecnológico y **no** envía desde un número compartido de la plataforma (D7).
 - PRO-RN-31: Los mensajes iniciados por el negocio usan **plantillas de categoría Marketing aprobadas por Meta**. Las variables del compositor se mapean a parámetros de la plantilla. El texto libre solo se permite dentro de la ventana de atención de 24 h.
 - PRO-RN-32: El envío se hace por un **outbox con worker** (el mismo patrón que `wallet_sync_events`: reintentos, backoff y estado DEAD). Los estados `sent`, `delivered`, `read` y `failed` llegan por webhook firmado. **Solo en el modo API** se muestran "Entregados" y "Leídos".
 - PRO-RN-33: Las credenciales y tokens se guardan solo en el servidor y cifrados. Sin credenciales, la UI muestra "WhatsApp automático no configurado" y no ofrece el modo (la misma regla que con los wallets). Nunca se afirma que funciona sin haberlo verificado contra Meta.
@@ -378,7 +378,7 @@ Configuración → WhatsApp → "Conectar" (Embedded Signup) → elegir una plan
 | Caso | Comportamiento |
 |---|---|
 | Teléfono sin código de país | Se asume el país del negocio (CR: 8 dígitos → +506). Si queda ambiguo o inválido, se excluye con el motivo "teléfono inválido". |
-| El cliente responde BAJA en WhatsApp (modo manual) | SelloClub no lo ve. El personal debe registrar la baja. En la lista de campaña se muestra el recordatorio: "Si alguien responde BAJA, registralo aquí". |
+| El cliente responde BAJA en WhatsApp (modo manual) | ClubCR no lo ve. El personal debe registrar la baja. En la lista de campaña se muestra el recordatorio: "Si alguien responde BAJA, registralo aquí". |
 | El navegador bloquea la pestaña nueva | Se muestra el enlace como botón de respaldo y el estado queda OPENED solo al hacer clic. |
 | WhatsApp no está instalado en el equipo | wa.me abre WhatsApp Web. No es un error del sistema. |
 | El usuario marca enviados sin enviar | No se puede evitar en el modo manual. Por eso la métrica se etiqueta "confirmado por vos", con auditoría por usuario. |
@@ -472,11 +472,11 @@ Fuera de alcance: horarios, agenda, citas y sellos.
 | **D4** | Clientes con el `marketingOptIn` genérico ("novedades") | (A) Tratarlos como consentimiento para WhatsApp. (B) Marcarlos como "legado" y excluirlos hasta que reconfirmen en su portal o en un nuevo registro. (C) Permitirlos solo en el modo manual con una declaración del dueño. | **B** (conservador). El texto no mencionaba WhatsApp ni guardaba la fecha ni el origen. Bajo la Ley 8968 el responsable debe poder **probar** un consentimiento específico. |
 | **D5** | Consentimiento registrado por el personal (verbal en el mostrador) | Permitirlo · no permitirlo · permitirlo con confirmación del cliente | **No en el MVP.** En P1 se permite con origen `STAFF_RECORDED`, actor y aviso, y idealmente con confirmación posterior del cliente. |
 | **D6** | Límite de frecuencia por defecto | 1/semana · 2/30 días · 4/30 días | **2 cada 30 días con un mínimo de 7 días entre mensajes.** El dueño solo puede bajarlo. |
-| **D7** | **Cloud API: costos y modelo** | (A) Cada negocio conecta su WABA (Embedded Signup) y paga a Meta directamente. (B) SelloClub paga y lo traslada al cliente (reventa con margen). (C) Un número compartido de la plataforma. | **A.** Requiere el registro de SelloClub como Tech Provider ante Meta. Meta cobra los mensajes de marketing por mensaje y según el país: hay que confirmar la tarifa vigente para CR antes de definir el plan. C se descarta porque mezcla las marcas y el opt-in de distintos negocios. |
+| **D7** | **Cloud API: costos y modelo** | (A) Cada negocio conecta su WABA (Embedded Signup) y paga a Meta directamente. (B) ClubCR paga y lo traslada al cliente (reventa con margen). (C) Un número compartido de la plataforma. | **A.** Requiere el registro de ClubCR como Tech Provider ante Meta. Meta cobra los mensajes de marketing por mensaje y según el país: hay que confirmar la tarifa vigente para CR antes de definir el plan. C se descarta porque mezcla las marcas y el opt-in de distintos negocios. |
 | **D8** | Activar el módulo de citas en otras categorías | Solo SUPER_ADMIN · el OWNER desde Configuración | **SUPER_ADMIN en el MVP** (control del alcance comercial). Después puede ser una opción del plan. |
 | **D9** | Cumpleaños | No pedirlo · día y mes opcional · fecha completa | **Día y mes opcional (P2)**, con la finalidad explicada. El año no hace falta (minimización de datos). |
 | **D10** | Ventana para "No asistió" y política de ausencias | 10, 15 o 30 min · penalizar o no | **15 min fijo, sin penalización en el MVP.** Solo se mide. |
-| **D11** | **Revisión legal** (Ley 8968 y PRODHAB) | n/a | Antes de lanzar el módulo 2: actualizar `/legal/privacidad` (finalidad marketing por WhatsApp, encargado vs. responsable, derechos de acceso, rectificación, cancelación y oposición) y confirmar si los negocios deben inscribir su base ante la PRODHAB. SelloClub actúa como **encargado** y el negocio como **responsable**. Esto no es asesoría legal. |
+| **D11** | **Revisión legal** (Ley 8968 y PRODHAB) | n/a | Antes de lanzar el módulo 2: actualizar `/legal/privacidad` (finalidad marketing por WhatsApp, encargado vs. responsable, derechos de acceso, rectificación, cancelación y oposición) y confirmar si los negocios deben inscribir su base ante la PRODHAB. ClubCR actúa como **encargado** y el negocio como **responsable**. Esto no es asesoría legal. |
 | **D12** | ¿Citas y promociones son módulos pagos? | Incluidos · complemento del plan | Hay que decidirlo junto con "Planes y facturación" (pendiente en `PROGRESS.md`). La activación por bandera (D8) ya deja preparado el cobro. |
 | **D13** | Límite de destinatarios por campaña manual | 50 · 100 · sin límite | **100** (protege el número del negocio de reportes y bloqueos). |
 
@@ -802,7 +802,7 @@ Fecha: 2026-12-14 · Rama `feature/consentimiento-whatsapp` (sin commit) · Revi
 - **N-2. Mezcla de "tú" y voseo.** En un mismo bloque conviven "Indicá" (voseo) con "usa", "vuelve a aceptar" y "Recibes" (tú). El resto de la app usa "tú": unificar a "Indica tu número…".
 - **N-3. Rangos de fijos y móviles de SUTEL** sin verificar (fallo 4).
 - **N-4. La exclusión por número** (PRO-RN-23) es condición de entrada para INC-11 y debe planificarse en INC-09.
-- **N-5. Revisión legal (D11).** Hay que actualizar `/legal/privacidad`: finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, y los derechos de acceso, rectificación, cancelación y oposición. Es condición para **lanzar** el módulo 2, no para hacer el merge de INC-07.
+- **N-5. Revisión legal (D11).** Hay que actualizar `/legal/privacidad`: finalidad de marketing por WhatsApp, el negocio como responsable y ClubCR como encargado, y los derechos de acceso, rectificación, cancelación y oposición. Es condición para **lanzar** el módulo 2, no para hacer el merge de INC-07.
 
 ## Revisión PO de INC-08 "Promociones: CRUD y ciclo de vida"
 
@@ -1069,7 +1069,7 @@ Fecha: 2026-12-15 · Rama `feature/envio-whatsapp` (cambios sin commit) · Revis
 **Sí en funcionalidad, cuando se corrijan B-1 a B-3.** Con INC-07 a INC-11 están los 7 puntos de §2.7: consentimiento, promociones, segmentos, compositor, envío asistido con frecuencia y deduplicación, y métricas honestas. Falta el E2E del punto 7 (N-3).
 
 **Antes de lanzarlo a clientes reales** (no basta con que el código esté integrado):
-1. **Revisión legal (D11)**, Ley 8968 y PRODHAB. Incluye: actualizar `/legal/privacidad` (finalidad de marketing por WhatsApp, el negocio como responsable y SelloClub como encargado, derechos ARCO, conservación del número en la lista de supresión y el borrado al anonimizar, fallo 1); validar el texto del consentimiento (N-7); confirmar si los negocios deben inscribir su base; y un contrato o anexo de encargado para los negocios. Esto no es asesoría legal: lo decide un abogado.
+1. **Revisión legal (D11)**, Ley 8968 y PRODHAB. Incluye: actualizar `/legal/privacidad` (finalidad de marketing por WhatsApp, el negocio como responsable y ClubCR como encargado, derechos ARCO, conservación del número en la lista de supresión y el borrado al anonimizar, fallo 1); validar el texto del consentimiento (N-7); confirmar si los negocios deben inscribir su base; y un contrato o anexo de encargado para los negocios. Esto no es asesoría legal: lo decide un abogado.
 2. **D4 confirmado:** los clientes legados con `marketingOptIn` no son contactables por WhatsApp hasta que acepten con la casilla nueva.
 3. **E2E y prueba en dispositivos reales** (N-3), con `npm test`, `lint`, `typecheck` y el E2E en verde en la CI.
 4. **Aviso al dueño sobre su número.** Una línea en la primera preparación: el envío sale de su WhatsApp, y los envíos masivos a quien no lo espera provocan reportes y bloqueos de WhatsApp. El tope de 100 y la frecuencia ayudan, pero no lo garantizan. Revisar también las políticas de WhatsApp Business sobre mensajes de marketing.

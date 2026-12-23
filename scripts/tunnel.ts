@@ -118,7 +118,7 @@ async function main() {
 
   console.log(`
 ────────────────────────────────────────────────────────────
-  SelloClub en internet: ${url}
+  ClubCR en internet: ${url}
   ${publicOk ? "✔ responde a través del túnel" : "⚠ desde esta PC aún no responde; suele ser el DNS. Prueba en 1–2 minutos (o desde el celular)"}
 
   Entrar (admin / negocio):  ${url}/entrar

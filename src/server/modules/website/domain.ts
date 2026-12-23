@@ -48,7 +48,7 @@ function hostnameOf(url: string | undefined): string | null {
 }
 
 /**
- * ¿Es un host de la propia plataforma (panel, admin, páginas públicas de SelloClub)? Lo es el host de APP_URL (con
+ * ¿Es un host de la propia plataforma (panel, admin, páginas públicas de ClubCR)? Lo es el host de APP_URL (con
  * o sin "www."), localhost, el dominio por defecto de Amplify y los de PLATFORM_HOSTS (separados por comas).
  */
 export function isPlatformHost(host: string, appUrl: string | undefined, extraHosts: string | undefined = ""): boolean {

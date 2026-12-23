@@ -96,7 +96,8 @@ test("barbería: cita → completar → dar sello → +1 sello en la tarjeta", a
 
   // 5. El propietario agenda la cita del cliente registrado en el primer horario libre de hoy
   await owner.goto(`/panel/${slug}/agenda/nueva`);
-  await owner.getByRole("radio", { name: /Corte rápido/ }).click();
+  const service = owner.getByRole("combobox", { name: "Servicio" });
+  await service.selectOption((await service.getByRole("option", { name: /Corte rápido/ }).getAttribute("value"))!);
   await owner.getByRole("button", { name: /^\d{2}:\d{2}$/ }).first().click();
   await owner.getByLabel("Buscar cliente (nombre, teléfono o correo)").fill(run);
   await owner.getByRole("button", { name: new RegExp(customerName) }).click();

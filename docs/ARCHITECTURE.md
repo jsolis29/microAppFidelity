@@ -1,4 +1,4 @@
-# SelloClub — Arquitectura
+# ClubCR — Arquitectura
 
 Plataforma SaaS multiempresa de fidelización mediante tarjetas digitales de sellos,
 con pases para Apple Wallet y Google Wallet.

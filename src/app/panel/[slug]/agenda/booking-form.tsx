@@ -91,8 +91,8 @@ export function ChipGroup({
 }
 
 /**
- * Servicio como lista desplegable (reserva pública): con muchos servicios y nombres largos, las fichas ocupaban media
- * pantalla en el celular. Escribe su valor en el input oculto `name` del formulario, como ChipGroup.
+ * Servicio como lista desplegable (reserva pública, citas y visitas sin cita del panel): con muchos servicios y nombres
+ * largos, las fichas ocupaban media pantalla en el celular. Escribe su valor en el input oculto `name` del formulario, como ChipGroup.
  */
 export function ServiceSelect({ label, name, value, onChange, options }: { label: string; name: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
   const id = `select-${name}`;
@@ -333,11 +333,7 @@ export function BookingForm<T = Target>({
       <input type="hidden" name="professionalId" value={slot?.professionalId ?? professionalId} />
       <input type="hidden" name="startsAt" value={slot?.startsAt ?? ""} />
 
-      {mode === "public" ? (
-        <ServiceSelect label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
-      ) : (
-        <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
-      )}
+      <ServiceSelect label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
       <ChipGroup
         label={mode === "public" ? pub.professional : a.step.professional}
         name="professionalId"
@@ -452,7 +448,7 @@ export function WalkInForm({
       <input type="hidden" name="serviceId" value={serviceId} />
       <input type="hidden" name="professionalId" value={professionalId} />
       <ChipGroup label={a.step.professional} name="professionalId" value={professionalId} onChange={setProfessionalId} options={professionals.map((p) => ({ value: p.id, label: p.name }))} />
-      <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
+      <ServiceSelect label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
       <CustomerPicker searchCustomers={searchCustomers} />
       <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
       <StickySubmit disabled={!serviceId || !professionalId}>{a.walkInSave}</StickySubmit>

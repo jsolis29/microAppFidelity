@@ -11,8 +11,8 @@ const fraunces = Fraunces({ subsets: ["latin", "latin-ext"], axes: ["opsz"], var
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "SelloClub", template: "%s · SelloClub" },
-  description: "Tarjetas de sellos digitales para negocios locales, compatibles con Apple Wallet y Google Wallet.",
+  title: { default: "ClubCR", template: "%s · ClubCR" },
+  description: "Tarjetas de sellos digitales y agenda de citas en línea para negocios locales, compatibles con Apple Wallet y Google Wallet.",
 };
 
 // Toasts en la paleta: cada tipo usa su par *-soft/tono ya medido (docs/DESIGN.md). Sonner añade el icono

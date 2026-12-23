@@ -1,6 +1,6 @@
 # Despliegue
 
-SelloClub es un monolito modular con dos procesos del mismo código:
+ClubCR es un monolito modular con dos procesos del mismo código:
 
 | Proceso | Comando | Imagen (`Dockerfile`) |
 |---|---|---|
@@ -22,7 +22,7 @@ Para mostrar la app o probar el QR desde celulares sin desplegar nada. Expone tu
    - `npm run tunnel:dev`: modo desarrollo. No requiere SMTP; los correos (invitaciones, enlaces de acceso)
      se muestran en la terminal.
    - `npm run tunnel`: modo producción, más rápido. Requiere `npm run build` y `SMTP_URL` en `.env`.
-4. Espera el recuadro "SelloClub en internet" (alrededor de un minuto) y comparte esa URL.
+4. Espera el recuadro "ClubCR en internet" (alrededor de un minuto) y comparte esa URL.
 
 El script ([scripts/tunnel.ts](../scripts/tunnel.ts)) abre el túnel, toma la URL y arranca Next con
 `APP_URL` igual a esa URL, para que los QR, las invitaciones y los enlaces apunten a la dirección pública.
@@ -146,6 +146,25 @@ Pasos para publicar un dominio (por ejemplo `esteticapatitos.com`):
 3. El cliente crea esos registros donde compró el dominio: `CNAME` para `www` y `ALIAS`/`ANAME` para el dominio raíz,
    o delega el dominio en Route 53. Si su proveedor no admite `ALIAS`, redirige el raíz a `www`.
 4. Cuando Amplify marque el dominio como disponible, abre `https://esteticapatitos.com` y prueba agendar.
+
+### Dominio de la plataforma y subdominios de clientes (`clubcr.net`)
+
+La app vive en `clubcr.net` y cada negocio sin dominio propio puede tener uno nuestro, por ejemplo
+`sirius.clubcr.net`. El código ya lo distingue: `clubcr.net` y `www.clubcr.net` son la plataforma y cualquier otro
+subdominio es el sitio de un negocio (probado en `tests/unit/website-domain.test.ts`).
+
+1. Compra `clubcr.net` en Route 53 (o delega sus servidores DNS a una zona de Route 53): así Amplify crea los registros
+   y los certificados solo.
+2. **Antes del primer despliegue de producción**: `aws amplifygen3 var set APP_URL https://clubcr.net -e production` y
+   `EMAIL_FROM` con un remitente del dominio (por ejemplo `ClubCR <no-reply@clubcr.net>`, verificado en el proveedor
+   de correo). Sin `APP_URL` correcto, `clubcr.net` se trataría como el sitio de un negocio.
+3. Despliega producción (`domain add` exige que el entorno ya tenga un despliegue). Luego
+   `aws amplifygen3 domain add clubcr.net -e production` y `aws amplifygen3 domain add www.clubcr.net -e production`.
+4. Por cada cliente: `aws amplifygen3 domain add sirius.clubcr.net -e production` y, en el admin, escribe
+   `sirius.clubcr.net` como dominio del sitio. Amplify Gen 3 no admite comodines (`*.clubcr.net`): cada subdominio se
+   agrega aparte y cuenta para el límite de dominios de la app.
+5. No uses como subdominio de cliente un nombre que la plataforma necesite (`www`, `app`, `api`, `mail`). Si la app
+   se sirve también desde otro host, agrégalo a `PLATFORM_HOSTS`.
 
 Pendiente de comprobar en Amplify, con el primer dominio real:
 

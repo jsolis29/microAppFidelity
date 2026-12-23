@@ -1,4 +1,4 @@
-# SelloClub — Progreso
+# ClubCR — Progreso
 
 Última actualización: 2026-12-23 · Rama: `fix/formularios-conservan-datos`
 
@@ -310,7 +310,7 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - El super admin activa el sitio web de un negocio, le pone dominio propio y plantilla, y edita su contenido
   (título, frase, sobre nosotros, servicios, horario, WhatsApp, Instagram, Facebook, ubicación). El negocio ve
   "Sitio web" en su menú con el dominio y la vista previa; no edita el contenido.
-- Plantillas en `src/landing` (por ahora `clasica`). Secciones: fidelidad (el registro se hace en SelloClub) y agendar
+- Plantillas en `src/landing` (por ahora `clasica`). Secciones: fidelidad (el registro se hace en ClubCR) y agendar
   dentro del sitio (solo con módulo de citas, enlace para agendar y la sección encendidos).
 - Dominio propio: `src/proxy.ts` reescribe los hosts que no son de la plataforma a `/sitio/<dominio>`. Vista previa
   en `/sitio/<slug>`. Nueva variable opcional `PLATFORM_HOSTS`.
@@ -324,6 +324,19 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
+## Nombre ClubCR y servicio como lista en el panel (2026-12-23, rama `feature/clubcr`)
+
+- La marca visible pasa de SelloClub a **ClubCR**: textos, logo (sello con "CR"), íconos (`icon.svg`, `apple-icon.png`,
+  `favicon.ico`), asuntos de correo, términos, nombre del archivo `.pkpass` y valores por defecto (`platformName`,
+  `EMAIL_FROM`). Los nombres internos se quedan: rol y base `selloclub*`, app y perfil de AWS `selloclub`, nombre del
+  paquete, claves de `localStorage` y el admin del seed.
+- Dominio previsto `clubcr.net`, con un subdominio por cliente (`sirius.clubcr.net`): ya funciona con el proxy actual;
+  pasos en `docs/DEPLOYMENT.md` §4c y prueba en `tests/unit/website-domain.test.ts`.
+- En el panel, el servicio de una cita o una visita sin cita se elige en una lista desplegable, como en la reserva pública.
+- La página principal muestra también la agenda (sección "Agenda y citas" con un ejemplo del día) y su descripción la menciona.
+- Pendiente fuera del código: cambiar el nombre guardado en Ajustes de la plataforma (si dice SelloClub) y `EMAIL_FROM`
+  en Amplify.
 
 ## Formularios conservan lo escrito (2026-12-23, rama `fix/formularios-conservan-datos`)
 
@@ -343,7 +356,7 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 
 - Cada sitio muestra el ícono del negocio en la pestaña y en la pantalla de inicio del iPhone: su **Icono** cuadrado si lo
   tiene, si no su logo (centrado, sin deformar) y, sin ninguno, su inicial sobre su color. Lo sirve `/api/sites/<sitio>/icon`.
-- En un dominio propio, `/favicon.ico` también es el del negocio (antes era el de SelloClub y los demás íconos daban 404).
+- En un dominio propio, `/favicon.ico` también es el del negocio (antes era el de ClubCR y los demás íconos daban 404).
   El `favicon.ico` de la plataforma pasó a `public/` para que no se cuele en el `<head>` de los sitios.
 - Sirius: sin la barra fija de abajo en el móvil (pedido del cliente), con ícono de calendario en "Agenda tu cita" y sin
   repetir "Clínica & Spa" debajo de su logo.

@@ -6,7 +6,7 @@ import { ActionForm, SubmitButton, useFieldErrors, type FormAction } from "@/com
 import { Button } from "@/components/ui/button";
 import { Email } from "@/components/ui/email";
 import { TextAreaField, TextField } from "@/components/ui/form-fields";
-import { Input, Label } from "@/components/ui/input";
+import { Input, Label, Select } from "@/components/ui/input";
 import { CheckboxField } from "@/components/ui/form-fields";
 import { Alert, chipClassName, GroupedList } from "@/components/ui/misc";
 import { t } from "@/i18n";
@@ -85,6 +85,32 @@ export function ChipGroup({
           );
         })}
       </div>
+      <FieldError name={name} />
+    </div>
+  );
+}
+
+/**
+ * Servicio como lista desplegable (reserva pública): con muchos servicios y nombres largos, las fichas ocupaban media
+ * pantalla en el celular. Escribe su valor en el input oculto `name` del formulario, como ChipGroup.
+ */
+export function ServiceSelect({ label, name, value, onChange, options }: { label: string; name: string; value: string; onChange: (v: string) => void; options: { value: string; label: string }[] }) {
+  const id = `select-${name}`;
+  return (
+    <div className="grid min-w-0 gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <Select id={id} value={value} onChange={(e) => onChange(e.target.value)} required className="w-full min-w-0 truncate">
+        {options.length > 1 ? (
+          <option value="" disabled>
+            {a.pickService}
+          </option>
+        ) : null}
+        {options.map((o) => (
+          <option key={o.value} value={o.value}>
+            {o.label}
+          </option>
+        ))}
+      </Select>
       <FieldError name={name} />
     </div>
   );
@@ -307,7 +333,11 @@ export function BookingForm<T = Target>({
       <input type="hidden" name="professionalId" value={slot?.professionalId ?? professionalId} />
       <input type="hidden" name="startsAt" value={slot?.startsAt ?? ""} />
 
-      <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
+      {mode === "public" ? (
+        <ServiceSelect label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
+      ) : (
+        <ChipGroup label={a.step.service} name="serviceId" value={serviceId} onChange={setServiceId} options={services.map((x) => ({ value: x.id, label: x.label }))} />
+      )}
       <ChipGroup
         label={mode === "public" ? pub.professional : a.step.professional}
         name="professionalId"
@@ -315,9 +345,9 @@ export function BookingForm<T = Target>({
         onChange={setProfessionalId}
         options={[{ value: "", label: a.anyProfessional }, ...professionals.map((p) => ({ value: p.id, label: p.name }))]}
       />
-      <div className="grid gap-1.5 sm:max-w-xs">
+      <div className="grid min-w-0 gap-1.5 sm:max-w-xs">
         <Label htmlFor="b-date">{a.step.date}</Label>
-        <Input id="b-date" type="date" value={date} min={minDate} max={maxDate} onChange={(e) => setDate(e.target.value)} required />
+        <Input id="b-date" type="date" value={date} min={minDate} max={maxDate} onChange={(e) => setDate(e.target.value)} required className="w-full min-w-0" />
       </div>
 
       <fieldset className="grid gap-2">

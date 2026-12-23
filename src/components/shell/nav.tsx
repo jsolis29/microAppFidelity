@@ -33,6 +33,7 @@ const ICONS = {
   barbershop: Icons.ListChecks,
   agenda: Icons.CalendarDays,
   promotions: Icons.BadgePercent,
+  website: Icons.Globe,
 };
 
 function isActive(pathname: string, href: string, exact: boolean) {

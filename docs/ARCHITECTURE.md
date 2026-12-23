@@ -150,6 +150,7 @@ src/server/             código solo-servidor (import 'server-only')
   modules/<módulo>/     schemas.ts (Zod), domain.ts, repository.ts, service.ts
   wallet/               outbox, apple, google
   storage/ email/
+src/landing/            plantillas del sitio web de cada negocio (ver src/landing/README.md)
 src/i18n/               diccionarios (es) y helper t()
 tests/unit|integration|e2e
 docs/                   arquitectura, despliegue, wallets

@@ -38,6 +38,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "business.trial_set": "Prueba gratuita configurada",
   "business.booking_link": "Enlace para agendar actualizado",
   "business.appointments_override": "Módulo de citas activado o desactivado",
+  "business.website_updated": "Sitio web activado, desactivado o con otro dominio",
+  "business.website_content_updated": "Contenido del sitio web actualizado",
   "business.appointment_stamp_settings": "Sello por cita configurado",
   "professional.created": "Profesional creado",
   "professional.updated": "Profesional editado",

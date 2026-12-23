@@ -11,6 +11,7 @@ import { formatDate, formatDateTime, t } from "@/i18n";
 import { AppError } from "@/server/lib/errors";
 import { getBusinessForAdmin } from "@/server/modules/businesses/service";
 import { getAppointmentsOverride } from "@/server/modules/barbershop/service";
+import { WebsiteCard } from "./website-card";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { SelectField } from "@/components/ui/form-fields";
 import { getPlatformSettings } from "@/server/modules/platform/service";
@@ -154,6 +155,8 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
           </ActionForm>
         </CardContent>
       </Card>
+
+      <WebsiteCard businessId={b.id} />
 
       <Card>
         <CardHeader>

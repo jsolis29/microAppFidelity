@@ -13,6 +13,7 @@ import {
   uploadBusinessImage,
 } from "@/server/modules/businesses/service";
 import { setAppointmentsOverride } from "@/server/modules/barbershop/service";
+import { setWebsiteSettings, updateWebsiteContent } from "@/server/modules/website/service";
 import { resetUserAccess, setPlatformRole, setUserStatus, updatePlatformSettings, type PlatformSettingsSection } from "@/server/modules/platform/service";
 import type { ActionNotice } from "@/components/ui/action-form";
 import { t } from "@/i18n";
@@ -59,6 +60,20 @@ export async function setAppointmentsOverrideAction(id: string, _: ActionResult<
   return runAction("admin_appointments_override", async () => {
     const { actor, ctx } = await admin();
     await setAppointmentsOverride(actor, id, formToObject(form), ctx);
+  });
+}
+
+export async function setWebsiteSettingsAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_website_settings", async () => {
+    const { actor, ctx } = await admin();
+    await setWebsiteSettings(actor, id, formToObject(form), ctx);
+  });
+}
+
+export async function updateWebsiteContentAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_website_content", async () => {
+    const { actor, ctx } = await admin();
+    await updateWebsiteContent(actor, id, formToObject(form), ctx);
   });
 }
 

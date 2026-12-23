@@ -441,6 +441,14 @@ model BusinessSettings {
   appointmentAutoIssueCard Boolean              @default(false) @map("appointment_auto_issue_card")
   /// Código secreto del enlace para agendar (/agendar/<código>). null = enlace desactivado. Identifica a UN negocio.
   bookingToken             String?              @unique @map("booking_token")
+  /// Sitio web (landing) del negocio. Solo el super admin lo activa y edita. Ver src/server/modules/website.
+  websiteEnabled           Boolean              @default(false) @map("website_enabled")
+  /// Dominio propio del sitio, normalizado (minúsculas, sin "www." ni protocolo). Identifica a UN negocio.
+  websiteDomain            String?              @unique @map("website_domain")
+  /// Plantilla de src/landing/templates (o src/landing/custom) con la que se dibuja el sitio.
+  websiteTemplate          String               @default("clasica") @map("website_template")
+  /// Contenido del sitio (textos, servicios, contacto). Se valida con websiteContentSchema al leer y al guardar.
+  websiteContent           Json?                @map("website_content")
   updatedAt                DateTime             @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   business           Business        @relation(fields: [businessId], references: [id], onDelete: Cascade)

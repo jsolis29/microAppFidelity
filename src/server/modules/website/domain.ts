@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 /** Plantillas disponibles. Cada una vive en src/landing/templates/<id> (o src/landing/custom/<id>) y se registra en src/landing/registry.ts. */
-export const TEMPLATE_IDS = ["clasica", "barberia", "spa", "restaurante"] as const;
+export const TEMPLATE_IDS = ["clasica", "barberia", "spa", "restaurante", "sirius"] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
 /** Igual que el CHECK de la migración 20261228000000_website. */

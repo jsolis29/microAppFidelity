@@ -56,7 +56,7 @@ export const es = {
     domain: "Dominio propio",
     domainHint: "Por ejemplo esteticapatitos.com (sin https:// ni www). Déjalo vacío mientras el cliente no tenga dominio.",
     template: "Plantilla",
-    templates: { clasica: "Clásica", barberia: "Barbería", spa: "Spa", restaurante: "Restaurante" },
+    templates: { clasica: "Clásica", barberia: "Barbería", spa: "Spa", restaurante: "Restaurante", sirius: "Sirius Clínica & Spa (a la medida)" },
     saveSettings: "Guardar sitio",
     saved: "Sitio guardado",
     stateOn: "Activado",
@@ -133,6 +133,19 @@ export const es = {
         bookingEyebrow: "Sin llamadas ni filas",
         loyaltyEyebrow: "Clientes frecuentes",
         contactEyebrow: "Encuéntranos",
+      },
+      /** A la medida: Sirius Clínica & Spa (src/landing/custom/sirius). */
+      sirius: {
+        eyebrow: "Clínica & Spa",
+        aboutEyebrow: "Quiénes somos",
+        servicesTitle: "Tratamientos y paquetes",
+        servicesEyebrow: "¿Cuál necesita tu piel?",
+        bookCta: "Agenda tu cita",
+        bookingTitle: "Agenda tu valoración",
+        bookingEyebrow: "Elige el día y la hora",
+        loyaltyEyebrow: "Te consentimos",
+        contactEyebrow: "Escríbenos",
+        whatsappCta: "Reserva tu paquete",
       },
       spa: {
         aboutEyebrow: "Nuestro espacio",

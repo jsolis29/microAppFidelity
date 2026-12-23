@@ -18,6 +18,7 @@ import { Alert } from "@/components/ui/misc";
 import { requireBusiness } from "@/server/web/session";
 import { anonymizeCustomerAction, excludeProfileContactAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
+import { EditCustomerName } from "./edit-name";
 import { WithdrawConsent } from "./withdraw-consent";
 import { Email } from "@/components/ui/email";
 
@@ -33,6 +34,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
   // Solo con el módulo de citas activo (si no, devuelve null y no se muestra el bloque).
   const visits = await getCustomerVisits(b.actor, b.businessId, p.id);
   const canAdjust = can(b.actor, "stamp:adjust", b.businessId);
+  const canRename = can(b.actor, "customer:update", b.businessId) && !p.anonymizedAt;
   const canPrivacy = can(b.actor, "customer:privacy", b.businessId);
   const canWithdrawConsent = can(b.actor, "consent:withdraw", b.businessId) && !p.anonymizedAt;
   // Estado e historial de consentimiento (PRO-15): solo OWNER y MANAGER.
@@ -58,6 +60,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
           )
         }
       />
+      {canRename ? <EditCustomerName key={p.displayName} slug={slug} profileId={p.id} name={p.displayName} /> : null}
       {visits ? (
         <Card>
           <CardHeader>

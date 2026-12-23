@@ -28,3 +28,8 @@ export const customerListSchema = paginationSchema.extend({
   q: z.string().trim().max(100).optional(),
   sort: z.enum(["recent", "name", "stamps"]).default("recent"),
 });
+
+/** El negocio corrige el nombre de un cliente (solo en su negocio). */
+export const customerNameSchema = z.object({
+  name: z.string().trim().min(2, "Escribe el nombre del cliente.").max(100, "Nombre demasiado largo."),
+});

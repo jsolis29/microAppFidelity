@@ -56,6 +56,13 @@ describe("matriz de permisos", () => {
     expect(can(actor("EMPLOYEE", { status: "SUSPENDED" }), "appointment:manage", BIZ)).toBe(false);
   });
 
+  it("editar el nombre del cliente: propietario y administrador (no el empleado ni el super admin)", () => {
+    expect(can(actor("OWNER"), "customer:update", BIZ)).toBe(true);
+    expect(can(actor("MANAGER"), "customer:update", BIZ)).toBe(true);
+    expect(can(actor("EMPLOYEE"), "customer:update", BIZ)).toBe(false);
+    expect(can(actor(null, { superAdmin: true }), "customer:update", OTHER)).toBe(false);
+  });
+
   it("anular asistencia: solo propietario y administrador (no el empleado ni el super admin)", () => {
     expect(can(actor("OWNER"), "attendance:void", BIZ)).toBe(true);
     expect(can(actor("MANAGER"), "attendance:void", BIZ)).toBe(true);

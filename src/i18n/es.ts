@@ -594,6 +594,15 @@ export const es = {
     seeStats: "Ver indicadores",
     myToday: "Mis citas de hoy ({n})",
   },
+  /** Ficha del cliente en el panel: corregir el nombre (OWNER y MANAGER). */
+  customerName: {
+    edit: "Editar nombre",
+    label: "Nombre del cliente",
+    hint: "Solo cambia en este negocio. También se actualiza en su tarjeta de Wallet.",
+    save: "Guardar nombre",
+    saved: "Nombre actualizado.",
+    unchanged: "El nombre no cambió.",
+  },
   visits: {
     title: "Visitas",
     total: "Días con visita",

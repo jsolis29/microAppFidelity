@@ -18,7 +18,8 @@ import { campaignMessagesForProfileTx, redactCampaignRecipientsForAnonymizationT
 import { normalizePhone } from "@/server/modules/messaging/phone";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { getPublicProgram } from "@/server/modules/programs/service";
-import { customerListSchema, joinProgramSchema } from "./schemas";
+import { customerListSchema, customerNameSchema, joinProgramSchema } from "./schemas";
+import { enqueueWalletSync } from "@/server/wallet/outbox";
 
 export type JoinResult =
   | { status: "SESSION_CREATED"; cardId: string; session: { token: string; expiresAt: Date } }
@@ -290,6 +291,27 @@ export async function getCustomerDetail(actor: StaffActor, businessId: string, p
     if (!profile) throw errors.notFound("El cliente");
     // El correo vive en la cuenta global del cliente: si pidió la eliminación, este negocio ya no lo ve.
     return { ...profile, customer: { email: profile.anonymizedAt ? null : profile.customer.email } };
+  });
+}
+
+/**
+ * Corrige el nombre del cliente en este negocio (no en los demás: cada negocio tiene su perfil). El nombre sale en el
+ * pase de Wallet, así que se actualizan los pases de sus tarjetas en la misma transacción. La auditoría no guarda el
+ * nombre (es un dato personal que la supresión debe poder borrar).
+ */
+export async function renameCustomer(actor: StaffActor, businessId: string, profileId: string, input: unknown, ctx: RequestContext) {
+  assertPermission(actor, "customer:update", businessId);
+  const id = parseInput(uuidSchema, profileId);
+  const { name } = parseInput(customerNameSchema, input);
+  return withTenant(businessId, async (tx) => {
+    const p = await tx.customerBusinessProfile.findFirst({ where: { id, businessId, anonymizedAt: null }, select: { displayName: true } });
+    if (!p) throw errors.notFound("El cliente");
+    if (p.displayName === name) return { changed: false };
+    await tx.customerBusinessProfile.update({ where: { id }, data: { displayName: name } });
+    const cards = await tx.loyaltyCard.findMany({ where: { profileId: id, businessId }, select: { id: true } });
+    for (const c of cards) await enqueueWalletSync(tx, businessId, c.id, "customer_renamed");
+    await audit(tx, actor, { businessId, action: "customer.renamed", entityType: "customer_profile", entityId: id, ip: ctx.ip });
+    return { changed: true };
   });
 }
 

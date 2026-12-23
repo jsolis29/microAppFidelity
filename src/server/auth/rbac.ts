@@ -8,6 +8,8 @@ export const PERMISSIONS = [
   "staff:manage",
   "customer:read",
   "customer:privacy",
+  /** Corregir el nombre del cliente en este negocio (OWNER y MANAGER). */
+  "customer:update",
   "card:read",
   "stamp:create",
   "stamp:adjust",
@@ -45,6 +47,7 @@ const ROLE_PERMISSIONS: Record<MembershipRole, ReadonlySet<Permission>> = {
     "staff:manage",
     "customer:read",
     "customer:privacy",
+    "customer:update",
     "card:read",
     "stamp:create",
     "stamp:adjust",

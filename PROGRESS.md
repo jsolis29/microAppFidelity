@@ -330,6 +330,8 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Mis tarjetas sin el logo de la plataforma; "Volver al inicio" en Mis tarjetas y en el acceso (`fix/mis-tarjetas-volver`).
 - Agenda: el botón "Ver" del filtro queda junto a la fecha. Sitio web: al agendar, la confirmación se lleva a la
   pantalla y recibe el foco (`fix/agenda-y-confirmacion`).
+- Ficha del cliente: "Editar nombre" (permiso `customer:update`, OWNER y MANAGER). Solo cambia en este negocio,
+  vuelve a sincronizar sus pases de Wallet y la auditoría no guarda el nombre (`feature/editar-nombre-cliente`).
 
 ## Precio opcional en los servicios (2026-12-23, rama `fix/servicio-sin-precio`)
 

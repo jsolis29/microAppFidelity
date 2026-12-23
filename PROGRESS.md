@@ -1,6 +1,6 @@
 # SelloClub — Progreso
 
-Última actualización: 2026-12-23 · Rama: `fix/agendar-movil`
+Última actualización: 2026-12-23 · Rama: `fix/formularios-conservan-datos`
 
 ## Funcionalidades terminadas
 
@@ -324,6 +324,13 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
+## Formularios conservan lo escrito (2026-12-23, rama `fix/formularios-conservan-datos`)
+
+- Con un error (por ejemplo un teléfono inválido al agendar), el formulario ya no borra lo escrito. React 19 vacía un
+  `<form action={fn}>` al terminar la acción, salga bien o mal; `ActionForm` ahora envía desde `onSubmit` y solo vacía
+  el formulario si salió bien (antes `resetOnSuccess`, que se quitó). Sin JS sigue enviando de forma nativa.
+- `tests/e2e/booking-link.spec.ts` lo comprueba con un teléfono inválido.
 
 ## Agendar en el celular (2026-12-23, rama `fix/agendar-movil`)
 

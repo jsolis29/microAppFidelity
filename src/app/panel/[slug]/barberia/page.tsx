@@ -198,7 +198,7 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
           {canManage ? (
             <details className="rounded-md border border-border px-3 open:pb-3" open={catalog.professionals.length === 0}>
               <summary className="cursor-pointer py-3 text-sm font-medium">{s.newProfessional}</summary>
-              <ActionForm action={createProfessionalAction.bind(null, slug)} successMessage={s.saved} resetOnSuccess className="mt-1 sm:grid-cols-2">
+              <ActionForm action={createProfessionalAction.bind(null, slug)} successMessage={s.saved} className="mt-1 sm:grid-cols-2">
                 <ProfessionalFields />
                 <div className="sm:col-span-2"><SubmitButton>{s.add}</SubmitButton></div>
               </ActionForm>
@@ -278,7 +278,7 @@ export default async function BarbershopPage({ params }: PageProps<"/panel/[slug
           {canManage ? (
             <details className="rounded-md border border-border px-3 open:pb-3" open={catalog.services.length === 0}>
               <summary className="cursor-pointer py-3 text-sm font-medium">{s.newService}</summary>
-              <ActionForm action={createCatalogServiceAction.bind(null, slug)} successMessage={s.saved} resetOnSuccess className="mt-1 sm:grid-cols-2">
+              <ActionForm action={createCatalogServiceAction.bind(null, slug)} successMessage={s.saved} className="mt-1 sm:grid-cols-2">
                 <ServiceFields currency={catalog.currency} />
                 <div className="sm:col-span-2"><SubmitButton>{s.add}</SubmitButton></div>
               </ActionForm>

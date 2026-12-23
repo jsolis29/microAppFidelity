@@ -41,6 +41,10 @@ export function useFieldErrors(name: string): string[] | undefined {
  * Formulario conectado a una Server Action con respuesta ActionResult:
  * errores por campo, toast de éxito/error y redirección opcional.
  * Funciona sin JS (envío nativo) y mejora progresivamente.
+ *
+ * Con error, lo escrito se queda. React 19 vacía los campos de un `<form action={fn}>` al terminar la acción, salió
+ * bien o mal; por eso, con JS, el envío pasa por onSubmit (preventDefault + transición en el mismo evento: React sigue
+ * marcando el formulario como enviando, y useFormStatus funciona, pero no lo vacía). Si sale bien, se vacía aquí.
  */
 export function ActionForm<T>({
   action,
@@ -48,7 +52,6 @@ export function ActionForm<T>({
   successMessage,
   redirectTo,
   onSuccess,
-  resetOnSuccess,
   noticeLabel,
   className,
   ...rest
@@ -58,7 +61,6 @@ export function ActionForm<T>({
   successMessage?: string;
   redirectTo?: string | ((data: T) => string);
   onSuccess?: (data: T) => void;
-  resetOnSuccess?: boolean;
   /** Texto del botón del aviso (ver ActionNotice). */
   noticeLabel?: string;
   className?: string;
@@ -75,7 +77,7 @@ export function ActionForm<T>({
       if (successMessage && !(state.data as ActionNotice | undefined)?.noticeOnly) toast.success(successMessage);
       showNotice(state.data, router.push, noticeLabel);
       onSuccess?.(state.data);
-      if (resetOnSuccess) formRef.current?.reset();
+      formRef.current?.reset();
       const target = typeof redirectTo === "function" ? redirectTo(state.data) : redirectTo;
       if (target) router.push(target);
       else router.refresh();
@@ -85,10 +87,17 @@ export function ActionForm<T>({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
+  function onSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const data = new FormData(e.currentTarget, submitter instanceof HTMLButtonElement || submitter instanceof HTMLInputElement ? submitter : null);
+    React.startTransition(() => formAction(data));
+  }
+
   const fieldErrors = state && !state.ok ? state.error.fieldErrors : undefined;
   return (
     <FieldErrorsContext.Provider value={fieldErrors}>
-      <form ref={formRef} action={formAction} className={cn("grid gap-4", className)} noValidate {...rest}>
+      <form ref={formRef} action={formAction} onSubmit={onSubmit} className={cn("grid gap-4", className)} noValidate {...rest}>
         {state && !state.ok && state.error.fieldErrors ? (
           <p role="alert" className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-sm text-danger">
             {state.error.message}

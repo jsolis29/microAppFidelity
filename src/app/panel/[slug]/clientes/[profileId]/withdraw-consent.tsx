@@ -15,7 +15,6 @@ export function WithdrawConsent({ slug, profileId }: { slug: string; profileId: 
       <p className="mt-2 text-xs text-muted-foreground">{s.withdrawHint}</p>
       <ActionForm<{ changed: boolean }>
         action={withdrawConsentAction.bind(null, slug, profileId)}
-        resetOnSuccess
         onSuccess={(d) => (d.changed ? toast.success(s.withdrawn) : toast.info(s.alreadyWithdrawn))}
         className="mt-3 sm:grid-cols-[1fr_auto] sm:items-end"
       >

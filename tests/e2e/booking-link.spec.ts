@@ -112,6 +112,9 @@ test("enlace para agendar: crear → reservar sin cuenta → agenda → cambiar 
   await visitor.getByLabel("Teléfono").fill(localPhone);
   await visitor.getByRole("button", { name: "Agendar cita" }).click();
   await expect(visitor.getByRole("heading", { name: "Recibimos tu cita" })).toBeVisible();
+  // El formulario es largo: la confirmación se lleva a la pantalla y recibe el foco.
+  await expect(visitor.getByRole("heading", { name: "Recibimos tu cita" })).toBeInViewport();
+  await expect(visitor.getByRole("status").filter({ hasText: "Recibimos tu cita" })).toBeFocused();
   await expect(visitor.getByText("Manicure · Sara")).toBeVisible();
 
   // Llega a la agenda, por confirmar y marcada "En línea"

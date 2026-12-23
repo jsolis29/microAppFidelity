@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { BookingForm } from "@/app/panel/[slug]/agenda/booking-form";
 import { Button } from "@/components/ui/button";
 import { t } from "@/i18n";
@@ -29,10 +29,20 @@ export function PublicBooking({
   const [done, setDone] = useState<BookedAppointment | null>(null);
   const [findSlots] = useState(() => findPublicSlotsAction.bind(null, token));
   const [action] = useState(() => createPublicBookingAction.bind(null, token));
+  const doneRef = useRef<HTMLDivElement>(null);
+  // El formulario es largo y la confirmación corta: sin esto, en el sitio web el aviso queda fuera de la pantalla.
+  // Se lleva a la vista y recibe el foco (lectores de pantalla y teclado siguen desde ahí).
+  useEffect(() => {
+    const el = doneRef.current;
+    if (!done || !el) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollIntoView({ block: "center", behavior: reduce ? "auto" : "smooth" });
+    el.focus({ preventScroll: true });
+  }, [done]);
   if (done) {
     const when = new Intl.DateTimeFormat("es", { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: timezone }).format(new Date(done.startsAt));
     return (
-      <div role="status" className="grid gap-3">
+      <div ref={doneRef} tabIndex={-1} role="status" className="grid scroll-mt-24 gap-3 outline-none">
         <h2 className="type-title text-xl">{p.doneTitle}</h2>
         <div>
           <p className="font-semibold first-letter:uppercase">{when}</p>

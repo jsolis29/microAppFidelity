@@ -57,9 +57,15 @@ export function AgendaFilter({
     <form method="get" action={base} className="grid gap-3">
       {vista === "dia" ? <input type="hidden" name="vista" value="dia" /> : null}
       {defaultMine ? <input type="hidden" name="barbero" value={ALL_PROFESSIONALS_TOKEN} /> : null}
-      <div className="grid gap-1.5 sm:max-w-xs">
-        <Label htmlFor="agenda-fecha">{t.barbershop.date}</Label>
-        <Input id="agenda-fecha" type="date" name="fecha" defaultValue={fecha} className="min-h-11" />
+      {/* "Ver" junto a la fecha: aplica la fecha y los barberos marcados. */}
+      <div className="flex items-end gap-2 sm:max-w-sm">
+        <div className="grid min-w-0 flex-1 gap-1.5">
+          <Label htmlFor="agenda-fecha">{t.barbershop.date}</Label>
+          <Input id="agenda-fecha" type="date" name="fecha" defaultValue={fecha} className="min-h-11 w-full min-w-0" />
+        </div>
+        <Button type="submit" variant="outline" className="min-h-11 shrink-0">
+          {a.filter}
+        </Button>
       </div>
       {options.length ? (
         <fieldset className="grid gap-2">
@@ -94,11 +100,6 @@ export function AgendaFilter({
           </div>
         </fieldset>
       ) : null}
-      <div>
-        <Button type="submit" variant="outline" className="min-h-11">
-          {a.filter}
-        </Button>
-      </div>
     </form>
   );
 }

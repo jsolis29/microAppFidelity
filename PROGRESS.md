@@ -328,6 +328,8 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 ## Área del cliente, nombre del cliente, agenda y registro en el local (2026-12-23)
 
 - Mis tarjetas sin el logo de la plataforma; "Volver al inicio" en Mis tarjetas y en el acceso (`fix/mis-tarjetas-volver`).
+- Agenda: el botón "Ver" del filtro queda junto a la fecha. Sitio web: al agendar, la confirmación se lleva a la
+  pantalla y recibe el foco (`fix/agenda-y-confirmacion`).
 
 ## Precio opcional en los servicios (2026-12-23, rama `fix/servicio-sin-precio`)
 

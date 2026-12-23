@@ -332,6 +332,12 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   pantalla y recibe el foco (`fix/agenda-y-confirmacion`).
 - Ficha del cliente: "Editar nombre" (permiso `customer:update`, OWNER y MANAGER). Solo cambia en este negocio,
   vuelve a sincronizar sus pases de Wallet y la auditoría no guarda el nombre (`feature/editar-nombre-cliente`).
+- Nueva cita y visita sin cita: "Guardar como cliente" registra al cliente sin registro en el negocio (nombre, correo,
+  teléfono opcional y la casilla "El cliente aceptó los términos y la política de privacidad"). Va en la misma
+  transacción que la cita; queda auditado como `customer.registered_in_person` con quién lo registró. Si el correo ya
+  es cliente del negocio, se usa su perfil. No da consentimientos de marketing ni envía correo; su tarjeta se emite con
+  el sello de la cita (si el negocio lo tiene configurado) y entra a Mis tarjetas pidiendo el enlace con su correo
+  (`feature/registrar-cliente-en-local`).
 
 ## Precio opcional en los servicios (2026-12-23, rama `fix/servicio-sin-precio`)
 

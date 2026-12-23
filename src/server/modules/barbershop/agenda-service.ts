@@ -6,6 +6,8 @@ import { isExclusionViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
+import { registerCustomerInPersonTx, withOptionalNewCustomer } from "@/server/modules/cards/service";
+import { getPlatformSettings } from "@/server/modules/platform/service";
 import {
   ANONYMOUS_WALK_IN_NAME,
   bookingWindowProblem,
@@ -139,10 +141,15 @@ function customerData(v: { profileId?: string; guestName?: string; guestPhone?: 
 export async function createAppointment(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
   assertPermission(actor, "appointment:manage", businessId);
   const data = parseInput(createAppointmentSchema, input);
-  return withTenant(businessId, async (tx) => {
+  const termsVersion = data.newCustomer ? (await getPlatformSettings()).security.termsVersion : "";
+  return withOptionalNewCustomer(businessId, data.newCustomer ? data.guestEmail : undefined, async (tx, newCustomerId) => {
     await assertModuleEnabled(tx, businessId);
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
+    if (newCustomerId) {
+      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, phone: data.guestPhone, termsVersion }, ctx);
+      Object.assign(data, { profileId, guestName: undefined, guestPhone: undefined });
+    }
     // Serializa reservas del barbero: COMPLETED/NO_SHOW bloquean el horario pero no están en la EXCLUDE.
     await lockProfessional(tx, businessId, professional.id);
     await assertSlotBookable(tx, { businessId, professional, service, startsAt: data.startsAt, now });
@@ -386,10 +393,15 @@ export async function markNoShow(actor: StaffActor, businessId: string, appointm
 export async function registerWalkIn(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext, now: Date = new Date()) {
   assertPermission(actor, "appointment:manage", businessId);
   const data = parseInput(walkInSchema, input);
-  return withTenant(businessId, async (tx) => {
+  const termsVersion = data.newCustomer ? (await getPlatformSettings()).security.termsVersion : "";
+  return withOptionalNewCustomer(businessId, data.newCustomer ? data.guestEmail : undefined, async (tx, newCustomerId) => {
     await assertModuleEnabled(tx, businessId);
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
+    if (newCustomerId) {
+      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, phone: data.guestPhone, termsVersion }, ctx);
+      Object.assign(data, { profileId, guestName: undefined, guestPhone: undefined });
+    }
     await lockProfessional(tx, businessId, professional.id);
     const startsAt = walkInStart(now);
     const customer = data.profileId || data.guestName ? customerData(data) : { profileId: null, guestName: ANONYMOUS_WALK_IN_NAME, guestPhone: data.guestPhone ?? null };

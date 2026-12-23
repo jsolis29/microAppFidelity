@@ -369,6 +369,13 @@ export const es = {
     registeredToggle: "Cliente registrado",
     guestName: "Nombre",
     guestPhone: "Teléfono (opcional)",
+    /** "Guardar como cliente": registro en el local (el personal confirma que el cliente aceptó los términos). */
+    saveAsCustomer: "Guardar como cliente",
+    saveAsCustomerHint: "Queda en Clientes y lo encuentras en tus próximas citas. Con su correo entra a Mis tarjetas.",
+    guestEmail: "Correo del cliente",
+    termsAcceptedInPerson: "El cliente aceptó los términos y la política de privacidad",
+    termsLink: "términos",
+    privacyLink: "privacidad",
     notes: "Notas (opcional)",
     notesHint: "Máximo 500 caracteres.",
     save: "Agendar cita",

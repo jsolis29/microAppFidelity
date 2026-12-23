@@ -149,6 +149,7 @@ export function CustomerPicker({
   linkSubmit?: { label: string; warning: string; pickFirst: string };
 }) {
   const [guest, setGuest] = React.useState(searchCustomers === null && !registeredOnly);
+  const [saveCustomer, setSaveCustomer] = React.useState(false);
   const [q, setQ] = React.useState("");
   const [found, setFound] = React.useState<{ q: string; hits: CustomerHit[] } | null>(null);
   const [picked, setPicked] = React.useState<CustomerHit | null>(null);
@@ -185,9 +186,37 @@ export function CustomerPicker({
         </div>
       ) : null}
       {guest ? (
-        <div className="grid gap-3 sm:grid-cols-2">
-          <TextField label={a.guestName} name="guestName" maxLength={80} autoComplete="off" />
-          <TextField label={a.guestPhone} name="guestPhone" type="tel" maxLength={30} autoComplete="off" />
+        <div className="grid gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <TextField label={a.guestName} name="guestName" maxLength={80} autoComplete="off" />
+            <TextField label={a.guestPhone} name="guestPhone" type="tel" maxLength={30} autoComplete="off" />
+          </div>
+          {/* Registro en el local: solo quien puede buscar clientes (después los va a encontrar). */}
+          {searchCustomers ? (
+            <>
+              <label className="flex min-h-11 items-center gap-2 text-sm font-medium">
+                <input type="checkbox" name="newCustomer" checked={saveCustomer} onChange={(e) => setSaveCustomer(e.target.checked)} className="size-4 accent-primary" />
+                {a.saveAsCustomer}
+              </label>
+              {saveCustomer ? (
+                <div className="grid gap-3 rounded-md border border-border bg-muted/40 p-3">
+                  <p className="text-sm text-muted-foreground">{a.saveAsCustomerHint}</p>
+                  <TextField label={a.guestEmail} name="guestEmail" type="email" inputMode="email" maxLength={254} autoComplete="off" required />
+                  <div>
+                    <label className="flex min-h-11 items-start gap-2 pt-2.5 text-sm">
+                      <input type="checkbox" name="termsAccepted" required className="mt-0.5 size-4 shrink-0 accent-primary" />
+                      <span>
+                        {a.termsAcceptedInPerson} (
+                        <a href="/legal/terminos" target="_blank" className="underline underline-offset-2">{a.termsLink}</a>,{" "}
+                        <a href="/legal/privacidad" target="_blank" className="underline underline-offset-2">{a.privacyLink}</a>)
+                      </span>
+                    </label>
+                    <FieldError name="termsAccepted" />
+                  </div>
+                </div>
+              ) : null}
+            </>
+          ) : null}
         </div>
       ) : picked ? (
         <div className="flex items-center justify-between gap-3 rounded-md border border-border bg-muted px-3 py-2">

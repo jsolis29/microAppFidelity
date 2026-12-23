@@ -8,9 +8,34 @@ contenido. La página se sirve en `/sitio/<slug>` (vista previa) y en el dominio
 src/landing/
   registry.ts            id de plantilla → componente
   types.ts               LandingProps (lo que recibe toda plantilla)
-  templates/clasica/     plantilla general; sections/ se puede reutilizar
+  shared/                reglas y piezas comunes (secciones con contenido, color legible, barra móvil,
+                         formulario de agendar, fila de sellos)
+  templates/clasica/     general y sencilla; sections/ se puede reutilizar
+  templates/barberia/    oscura, alto contraste, Oswald
+  templates/spa/         clara y serena, Lora + Raleway
+  templates/restaurante/ crema cálido, Playfair Display + Karla, menú tipo carta
   custom/<cliente>/      plantillas a la medida
 ```
+
+## Las plantillas
+
+| Plantilla | Estilo | Detalles |
+|---|---|---|
+| `clasica` | Neutra, con los colores del negocio | La más simple |
+| `barberia` | Carbón y marfil, titulares condensados en mayúsculas | Franjas de poste de barbería, precios destacados |
+| `spa` | Arena y marfil, bordes muy redondeados | Tratamientos en tarjetas, pasos para reservar |
+| `restaurante` | Crema cálido, serif elegante | Menú con puntos entre plato y precio, adelanto de la carta en el inicio (escritorio), tarjeta en franja oscura |
+
+Todas (salvo `clasica`) tienen menú fijo arriba, barra fija abajo en el móvil con la acción principal (reservar, o
+WhatsApp o llamar) y "Mi tarjeta", íconos SVG (no emojis), toques de 44 px mínimo y desplazamiento suave que respeta
+"reducir movimiento". Cada sección se oculta si no tiene contenido.
+
+**Colores:** cada plantilla tiene su fondo y su texto. El color de marca resalta botones, precios y sellos solo si se
+lee sobre ese fondo (`accentOn`, contraste 3:1); si ni el principal ni el secundario llegan, usa el color de reserva
+de la plantilla. Las fuentes se cargan con `next/font` (se alojan en el propio servidor, como pide la CSP).
+
+**Grupos de servicios:** en el formulario del admin, una línea `# Entradas` abre un grupo y `#` solo lo cierra.
+Las plantillas nuevas muestran cada grupo con su título.
 
 ## Contenido vs. diseño
 
@@ -20,11 +45,12 @@ src/landing/
 
 ## Crear una plantilla a la medida
 
-1. Copiar `templates/clasica` a `custom/<id>` (por ejemplo `custom/estetica-patitos`) y cambiar lo necesario.
-   Las secciones de `templates/clasica/sections` se pueden importar tal cual.
+1. Copiar la plantilla más parecida (por ejemplo `templates/spa`) a `custom/<id>` (por ejemplo
+   `custom/estetica-patitos`) y cambiar lo necesario. Las piezas de `shared/` se reutilizan tal cual.
 2. Agregar `<id>` a `TEMPLATE_IDS` en `src/server/modules/website/domain.ts` y su nombre en
    `t.website.templates` (`src/i18n/es.ts`).
-3. Registrarla en `registry.ts` (TypeScript avisa si falta).
+3. Registrarla en `registry.ts` (TypeScript avisa si falta). `tests/unit/landing-templates.test.ts` la prueba sola:
+   recorre todas las de `TEMPLATE_IDS` (si usa otra fuente de `next/font/google`, agrégala al mock de esa prueba).
 4. En el admin, elegir la plantilla en el negocio.
 
 Si el cliente necesita campos nuevos (por ejemplo una galería), se agregan a `websiteContentSchema` y al formulario

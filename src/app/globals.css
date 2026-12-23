@@ -123,3 +123,10 @@
     animation: none;
   }
 }
+
+/* Landings (src/landing): desplazamiento suave a las secciones, salvo con "reducir movimiento". Solo esas páginas. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(.lp-root) {
+    scroll-behavior: smooth;
+  }
+}

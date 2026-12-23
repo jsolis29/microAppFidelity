@@ -79,7 +79,7 @@ describe("contenido", () => {
     const t = await createTenantWithStaff();
     await expect(updateWebsiteContent(sa, t.business.id, { servicesText: `Bien\n${"x".repeat(81)}` }, ctx)).rejects.toMatchObject({
       code: "VALIDATION",
-      fieldErrors: { servicesText: [expect.stringMatching(/^Línea 2:/)] },
+      fieldErrors: { servicesText: [expect.stringMatching(/^Servicio 2:/)] },
     });
     await updateWebsiteContent(
       sa,

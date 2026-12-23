@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  groupServices,
   hostFromHeader,
   isPlatformHost,
   normalizeDomain,
@@ -95,6 +96,27 @@ describe("contenido", () => {
     ]);
   });
 
+  it("una línea con # abre un grupo; # solo lo cierra; ida y vuelta conserva los grupos", () => {
+    const text = "Café negro | ₡1 000\n# Entradas\nCeviche | ₡4 500 | Pescado fresco\nPatacones\n## Postres \nFlan | ₡2 000\n#\nAgua";
+    const services = websiteContentFormSchema.parse({ servicesText: text }).services;
+    expect(services.map((s) => [s.name, s.category])).toEqual([
+      ["Café negro", undefined],
+      ["Ceviche", "Entradas"],
+      ["Patacones", "Entradas"],
+      ["Flan", "Postres"],
+      ["Agua", undefined],
+    ]);
+    expect(groupServices(services).map((g) => [g.category, g.items.length])).toEqual([
+      [undefined, 1],
+      ["Entradas", 2],
+      ["Postres", 1],
+      [undefined, 1],
+    ]);
+    const again = websiteContentFormSchema.parse({ servicesText: servicesToText(services) }).services;
+    expect(again).toEqual(services);
+    expect(servicesToText(services)).toBe("Café negro | ₡1 000\n\n# Entradas\nCeviche | ₡4 500 | Pescado fresco\nPatacones\n\n# Postres\nFlan | ₡2 000\n\n#\nAgua");
+  });
+
   it("formulario → contenido, y servicios de ida y vuelta", () => {
     const c = websiteContentFormSchema.parse({
       heroTitle: "  Estética Patitos ",
@@ -118,7 +140,7 @@ describe("contenido", () => {
     const r = websiteContentFormSchema.safeParse({ servicesText: `Bien\n${"x".repeat(81)}`, facebook: "javascript:alert(1)", whatsapp: "123" });
     expect(r.success).toBe(false);
     const byField = Object.fromEntries(r.error!.issues.map((i) => [i.path.join("."), i.message]));
-    expect(byField.servicesText).toMatch(/^Línea 2:/);
+    expect(byField.servicesText).toMatch(/^Servicio 2:/);
     expect(byField.facebook).toMatch(/https/);
     expect(byField.whatsapp).toMatch(/código de país/);
   });
@@ -141,6 +163,9 @@ describe("ajustes", () => {
     const r = websiteSettingsSchema.safeParse({ domain: "localhost" });
     expect(r.error?.issues[0]?.path).toEqual(["domain"]);
     expect(websiteSettingsSchema.safeParse({ template: "otra" }).success).toBe(false);
+    for (const template of ["clasica", "barberia", "spa", "restaurante"]) {
+      expect(websiteSettingsSchema.parse({ template }).template).toBe(template);
+    }
   });
 
   it("una plantilla retirada cae en la clásica", () => {

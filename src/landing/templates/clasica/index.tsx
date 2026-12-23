@@ -13,7 +13,7 @@ import { Services } from "./sections/services";
  */
 export function ClasicaTemplate({ site, logoUrl }: LandingProps) {
   return (
-    <div className="min-h-dvh bg-background">
+    <div className="lp-root min-h-dvh bg-background">
       <Hero site={site} logoUrl={logoUrl} />
       <main>
         <About site={site} />

@@ -1,7 +1,7 @@
 import { t } from "@/i18n";
 import { textOn } from "@/lib/color";
 import { SECTION_IDS, type LandingProps } from "@/landing/types";
-import { hasContact } from "./contact";
+import { hasContact } from "@/landing/shared/site";
 
 const l = t.website.landing;
 

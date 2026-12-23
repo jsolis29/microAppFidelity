@@ -5,7 +5,7 @@
 import { z } from "zod";
 
 /** Plantillas disponibles. Cada una vive en src/landing/templates/<id> (o src/landing/custom/<id>) y se registra en src/landing/registry.ts. */
-export const TEMPLATE_IDS = ["clasica"] as const;
+export const TEMPLATE_IDS = ["clasica", "barberia", "spa", "restaurante"] as const;
 export type TemplateId = (typeof TEMPLATE_IDS)[number];
 
 /** Igual que el CHECK de la migración 20261228000000_website. */
@@ -129,9 +129,11 @@ export const websiteServiceSchema = z.object({
   name: z.string().trim().min(1, "Falta el nombre del servicio.").max(80, "Máximo 80 caracteres."),
   price: optText(40),
   description: optText(200),
+  /** Grupo al que pertenece (por ejemplo "Entradas" o "Faciales"). Sale de una línea "# Grupo" en el formulario. */
+  category: optText(60),
 });
 
-export const MAX_WEBSITE_SERVICES = 30;
+export const MAX_WEBSITE_SERVICES = 60;
 
 export const websiteContentSchema = z.object({
   heroTitle: optText(120),
@@ -155,20 +157,49 @@ export function readWebsiteContent(stored: unknown): WebsiteContent {
   return r.success ? r.data : websiteContentSchema.parse({});
 }
 
-/** Una línea por servicio: "Nombre | Precio | Descripción" (precio y descripción opcionales). */
+/**
+ * Una línea por servicio: "Nombre | Precio | Descripción" (precio y descripción opcionales). Una línea que empieza con
+ * "#" abre un grupo ("# Entradas"); los servicios siguientes quedan en ese grupo. "#" solo cierra el grupo.
+ */
 export function parseServicesText(text: string | undefined): unknown[] {
-  return (text ?? "")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [name, price, ...rest] = line.split("|").map((p) => p.trim());
-      return { name, price: price || undefined, description: rest.join(" | ") || undefined };
-    });
+  let category: string | undefined;
+  const out: unknown[] = [];
+  for (const raw of (text ?? "").split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith("#")) {
+      category = line.replace(/^#+/, "").trim() || undefined;
+      continue;
+    }
+    const [name, price, ...rest] = line.split("|").map((p) => p.trim());
+    out.push({ name, price: price || undefined, description: rest.join(" | ") || undefined, category });
+  }
+  return out;
 }
 
 export function servicesToText(services: WebsiteService[]): string {
-  return services.map((s) => [s.name, s.price ?? "", s.description ?? ""].join(" | ").replace(/(\s\|\s)+$/, "")).join("\n");
+  const lines: string[] = [];
+  let current: string | undefined;
+  for (const s of services) {
+    if (s.category !== current) {
+      if (lines.length) lines.push("");
+      lines.push(s.category ? `# ${s.category}` : "#");
+      current = s.category;
+    }
+    lines.push([s.name, s.price ?? "", s.description ?? ""].join(" | ").replace(/(\s\|\s)+$/, ""));
+  }
+  return lines.join("\n");
+}
+
+/** Servicios en grupos consecutivos, en el orden escrito. Los que no tienen grupo forman un grupo sin título. */
+export function groupServices(services: WebsiteService[]): { category: string | undefined; items: WebsiteService[] }[] {
+  const groups: { category: string | undefined; items: WebsiteService[] }[] = [];
+  for (const s of services) {
+    const last = groups.at(-1);
+    if (last && last.category === s.category) last.items.push(s);
+    else groups.push({ category: s.category, items: [s] });
+  }
+  return groups;
 }
 
 const checkbox = z
@@ -198,7 +229,7 @@ export const websiteContentFormSchema = z
     for (const issue of r.error.issues) {
       const [first, line] = issue.path;
       if (first === "services") {
-        const where = typeof line === "number" ? `Línea ${line + 1}: ` : "";
+        const where = typeof line === "number" ? `Servicio ${line + 1}: ` : "";
         ctx.addIssue({ code: "custom", path: ["servicesText"], message: `${where}${issue.message}` });
       } else {
         ctx.addIssue({ code: "custom", path: issue.path, message: issue.message });

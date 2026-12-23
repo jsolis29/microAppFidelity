@@ -1,13 +1,10 @@
 import { t } from "@/i18n";
 import { SECTION_IDS, type LandingProps } from "@/landing/types";
 import { whatsappUrl } from "@/server/modules/website/domain";
+import { hasContact } from "@/landing/shared/site";
 import { BrandLink, Section } from "./shared";
 
 const l = t.website.landing;
-
-export function hasContact({ business: b, content: c }: LandingProps["site"]): boolean {
-  return Boolean(b.address || b.phone || c.hours || c.whatsapp || c.instagram || c.facebook || c.mapUrl);
-}
 
 export function Contact({ site }: Pick<LandingProps, "site">) {
   const { business: b, content: c } = site;

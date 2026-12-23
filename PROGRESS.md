@@ -318,6 +318,13 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Sin verificar en Amplify con un dominio real (ver docs/DEPLOYMENT.md, sección 4c).
 - Fase 2: fotos y galería, editor para el negocio, alta del dominio y verificación de DNS automáticas.
 
+## Plantillas del sitio web (2026-12-23, rama `feature/plantillas-sitio-web`)
+
+- Tres plantillas nuevas además de `clasica`: `barberia`, `spa` y `restaurante` (ver `src/landing/README.md`). Menú fijo,
+  barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
+- Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
+- Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
 ## Bloqueos (externos)
 
 | Bloqueo | Necesita | Estado mientras tanto |

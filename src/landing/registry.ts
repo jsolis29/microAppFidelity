@@ -1,6 +1,9 @@
 import type { ComponentType } from "react";
 import type { TemplateId } from "@/server/modules/website/domain";
+import { BarberiaTemplate } from "./templates/barberia";
 import { ClasicaTemplate } from "./templates/clasica";
+import { RestauranteTemplate } from "./templates/restaurante";
+import { SpaTemplate } from "./templates/spa";
 import type { LandingProps } from "./types";
 
 /**
@@ -9,4 +12,7 @@ import type { LandingProps } from "./types";
  */
 export const TEMPLATES: Record<TemplateId, ComponentType<LandingProps>> = {
   clasica: ClasicaTemplate,
+  barberia: BarberiaTemplate,
+  spa: SpaTemplate,
+  restaurante: RestauranteTemplate,
 };

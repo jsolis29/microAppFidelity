@@ -1,6 +1,6 @@
 # SelloClub — Progreso
 
-Última actualización: 2026-12-23 · Rama: `fix/movil-y-agenda`
+Última actualización: 2026-12-23 · Rama: `feature/plantilla-sirius`
 
 ## Funcionalidades terminadas
 
@@ -324,6 +324,13 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
+## Plantilla a la medida: Sirius (2026-12-23, rama `feature/plantilla-sirius`)
+
+- Primera plantilla a la medida, `src/landing/custom/sirius`, con la identidad de sus publicaciones de Instagram (mármol, dorado,
+  rosa palo). Se elige en Admin → negocio → Sitio web. Sin migración (el CHECK de la plantilla acepta cualquier id corto).
+- Probada en local en móvil y escritorio (sin desborde horizontal ni errores en consola). Pendiente: subir su logo y cargar su
+  contenido real en preview.
 
 ## Vista en teléfono y agenda (2026-12-23, rama `fix/movil-y-agenda`)
 

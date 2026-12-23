@@ -15,6 +15,7 @@ src/landing/
   templates/spa/         clara y serena, Lora + Raleway
   templates/restaurante/ crema cálido, Playfair Display + Karla, menú tipo carta
   custom/<cliente>/      plantillas a la medida
+  custom/sirius/         Sirius Clínica & Spa: mármol, dorado y rosa palo, Bodoni Moda + Jost
 ```
 
 ## Las plantillas
@@ -25,6 +26,12 @@ src/landing/
 | `barberia` | Carbón y marfil, titulares condensados en mayúsculas | Franjas de poste de barbería, precios destacados |
 | `spa` | Arena y marfil, bordes muy redondeados | Tratamientos en tarjetas, pasos para reservar |
 | `restaurante` | Crema cálido, serif elegante | Menú con puntos entre plato y precio, adelanto de la carta en el inicio (escritorio), tarjeta en franja oscura |
+
+### A la medida
+
+| Plantilla | Cliente | Detalles |
+|---|---|---|
+| `sirius` | Sirius Clínica & Spa | Sigue sus piezas de Instagram: fondo de mármol, titulares Bodoni con degradado dorado, mayúsculas finas espaciadas, servicios con etiqueta rosa palo y precio en cápsula blanca, WhatsApp grande en rosa. Paleta fija (no usa los colores de marca). Nombres de servicio cortos ("Spa Premium") y el detalle en la descripción (el nombre admite 80 caracteres) |
 
 Todas (salvo `clasica`) tienen menú fijo arriba, barra fija abajo en el móvil con la acción principal (reservar, o
 WhatsApp o llamar) y "Mi tarjeta", íconos SVG (no emojis), toques de 44 px mínimo y desplazamiento suave que respeta

@@ -9,7 +9,7 @@ import { TEMPLATE_IDS, websiteContentSchema } from "@/server/modules/website/dom
 // next/font solo funciona dentro del build de Next; en pruebas basta con un nombre de variable.
 vi.mock("next/font/google", () => {
   const font = () => ({ variable: "font-test", className: "font-test" });
-  return { Oswald: font, Lora: font, Raleway: font, Playfair_Display: font, Karla: font };
+  return { Oswald: font, Lora: font, Raleway: font, Playfair_Display: font, Karla: font, Bodoni_Moda: font, Jost: font };
 });
 // El formulario de agendar tiene sus propias pruebas; aquí solo importa dónde aparece.
 vi.mock("@/app/(public)/agendar/[token]/public-booking", () => ({ PublicBooking: () => createElement("div", null, "FORMULARIO_AGENDAR") }));
@@ -120,5 +120,27 @@ describe("helpers compartidos", () => {
   it("sectionLinks solo enlaza secciones con contenido", () => {
     expect(sectionLinks(full, { services: "Menú" }).map((x) => x.href)).toEqual(["#servicios", "#tarjeta", "#agendar", "#contacto"]);
     expect(sectionLinks(minimal, { services: "Menú" })).toEqual([]);
+  });
+});
+
+describe("plantilla a la medida: sirius", () => {
+  it("usa su paleta fija, legible, sin depender de los colores de marca", async () => {
+    const { SIRIUS } = await import("@/landing/custom/sirius");
+    expect(contrast(SIRIUS.fg, SIRIUS.bg)).toBeGreaterThanOrEqual(7);
+    expect(contrast(SIRIUS.muted, SIRIUS.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(SIRIUS.goldText, SIRIUS.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(SIRIUS.goldText, SIRIUS.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast("#ffffff", SIRIUS.rose)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(SIRIUS.fg, SIRIUS.blushStrong)).toBeGreaterThanOrEqual(4.5);
+    // Con otros colores de marca, la página es la misma.
+    const other = { ...full, business: { ...full.business, primaryColor: "#00ff00", secondaryColor: "#0000ff" } };
+    expect(render("sirius", other)).toBe(render("sirius", full));
+  });
+
+  it("muestra el WhatsApp como lo escriben ellos y lo pone como botón grande", async () => {
+    const { siriusPhoneLabel } = await import("@/landing/custom/sirius");
+    expect(siriusPhoneLabel("50687499124")).toBe("8749-9124");
+    expect(siriusPhoneLabel("5215512345678")).toBe("+5215512345678");
+    expect(render("sirius", full)).toContain("8888-7777");
   });
 });

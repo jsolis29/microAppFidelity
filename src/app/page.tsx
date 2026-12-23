@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { BellRing, CalendarDays, Link2, Stamp } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { StampCard } from "@/components/cards/stamp-card";
 import { Button } from "@/components/ui/button";
@@ -9,6 +10,21 @@ const steps = [
   { title: "El cliente escanea y recibe su tarjeta", body: "Escribe su nombre y correo, y listo. No descarga apps ni crea contraseñas." },
   { title: "Tu equipo sella desde la caja", body: "Escanea el código del cliente y toca “Agregar sello”. Un doble toque no suma dos sellos." },
   { title: "El cliente canjea su recompensa", body: "Al completar la tarjeta, la recompensa queda lista para entregar en su próxima visita." },
+];
+
+// Lo que hace hoy la agenda (sin promesas: el recordatorio lo envía el equipo desde su WhatsApp).
+const agendaFeatures = [
+  { icon: Link2, title: "Tus clientes reservan solos", body: "Compartes un enlace: eligen servicio, profesional y hora libre, sin crear cuenta." },
+  { icon: CalendarDays, title: "Agenda por semana o por día", body: "Citas y visitas sin cita de todo el equipo, con su servicio y profesional." },
+  { icon: BellRing, title: "Recordatorios por WhatsApp", body: "Con un toque desde la agenda, el mensaje sale ya escrito con la fecha y la hora." },
+  { icon: Stamp, title: "La cita suma a la tarjeta", body: "Al completar la cita, das el sello en la tarjeta de fidelidad del cliente." },
+];
+
+// Ejemplo ilustrativo de la agenda del panel (no son datos reales).
+const sampleAppointments = [
+  { time: "9:00", service: "Corte y barba", customer: "Andrés M.", pro: "Luis", status: "Confirmada", tone: "bg-success-soft text-success" },
+  { time: "10:30", service: "Manicure", customer: "Valeria R.", pro: "Sofía", status: "Reservó en línea", tone: "bg-info-soft text-info" },
+  { time: "11:15", service: "Corte clásico", customer: "Diego S.", pro: "Luis", status: "Por confirmar", tone: "bg-warning-soft text-warning" },
 ];
 
 export default function Landing() {
@@ -27,12 +43,12 @@ export default function Landing() {
       </header>
 
       <main>
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-8 sm:px-8 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pt-16">
+        <section className="mx-auto grid max-w-6xl items-center gap-12 px-5 pb-20 pt-8 sm:px-8 lg:grid-cols-[1.15fr_1fr] lg:gap-16 lg:pb-12 lg:pt-6">
           <div>
-            <h1 className="type-display text-[2.625rem] sm:text-6xl lg:text-[4.25rem]">Tarjetas de sellos que no se pierden</h1>
+            <h1 className="type-display text-[2.625rem] sm:text-6xl lg:text-[3.75rem]">Tarjetas de sellos que no se pierden</h1>
             <p className="mt-6 max-w-[34rem] text-lg leading-relaxed text-muted-foreground">
-              “Compra 9 cafés y el décimo es gratis”, ahora en el teléfono de tus clientes. Para cafeterías, barberías,
-              panaderías y cualquier negocio de mostrador.
+              “Compra 9 cafés y el décimo es gratis”, ahora en el teléfono de tus clientes. Y si trabajas con citas, tu
+              agenda en línea también. Para cafeterías, barberías, salones, spas y cualquier negocio local.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Button asChild size="lg">
@@ -44,7 +60,7 @@ export default function Landing() {
             </div>
           </div>
 
-          <figure className="mx-auto w-full max-w-[25rem] lg:mr-0">
+          <figure className="mx-auto w-full max-w-[25rem] lg:mr-0 lg:max-w-[22rem]">
             <StampCard
               businessName="Café La Esquina"
               programName="Café gratis"
@@ -61,25 +77,74 @@ export default function Landing() {
         </section>
 
         <section aria-labelledby="como-funciona" className="border-t bg-surface">
-          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8">
+          <div className="mx-auto max-w-6xl px-5 py-16 sm:px-8 lg:py-10">
             <h2 id="como-funciona" className="type-display text-[2rem] sm:text-[2.75rem]">Así funciona</h2>
-            <ol className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
+            <ol className="mt-10 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:mt-6 lg:grid-cols-4">
               {steps.map((s, i) => (
                 <li key={s.title} className="border-t border-border pt-4">
-                  <span className="type-display block text-5xl text-brass" aria-hidden>
+                  <span className="type-display block text-5xl text-brass lg:text-4xl" aria-hidden>
                     {i + 1}
                   </span>
-                  <h3 className="type-title mt-3 text-xl">{s.title}</h3>
+                  <h3 className="type-title mt-3 text-xl lg:mt-2">{s.title}</h3>
                   <p className="mt-2 text-[0.95rem] leading-relaxed text-muted-foreground">{s.body}</p>
                 </li>
               ))}
             </ol>
           </div>
         </section>
+
+        <section aria-labelledby="agenda" className="border-t">
+          <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-16 sm:px-8 lg:grid-cols-[1fr_1.1fr] lg:gap-16 lg:py-12">
+            <div>
+              <p className="text-sm font-semibold uppercase tracking-wider text-brass">Agenda y citas</p>
+              <h2 id="agenda" className="type-display mt-2 text-[2rem] sm:text-[2.75rem]">Tu agenda, en el mismo lugar</h2>
+              <p className="mt-4 max-w-[34rem] text-lg leading-relaxed text-muted-foreground">
+                Para barberías, salones, spas y cualquier negocio que atiende con cita.
+              </p>
+              <ul className="mt-8 grid gap-6 sm:grid-cols-2">
+                {agendaFeatures.map(({ icon: Icon, title, body }) => (
+                  <li key={title} className="flex gap-3">
+                    <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-brass-soft text-brass">
+                      <Icon className="size-5" />
+                    </span>
+                    <div>
+                      <h3 className="type-title text-lg">{title}</h3>
+                      <p className="mt-1 text-[0.95rem] leading-relaxed text-muted-foreground">{body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <figure className="mx-auto w-full max-w-[28rem] lg:order-first">
+              <div className="overflow-hidden rounded-2xl border bg-surface shadow-sm">
+                <div className="flex items-center justify-between border-b px-5 py-4">
+                  <span className="type-title text-lg">Hoy</span>
+                  <span className="text-sm text-muted-foreground">3 citas</span>
+                </div>
+                <ul>
+                  {sampleAppointments.map((x) => (
+                    <li key={x.time} className="flex items-start gap-4 border-b border-divider px-5 py-4 last:border-b-0">
+                      <span className="w-12 shrink-0 pt-0.5 font-semibold tabular-nums">{x.time}</span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-medium">{x.service}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {x.customer} · con {x.pro}
+                        </p>
+                      </div>
+                      <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${x.tone}`}>{x.status}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <figcaption className="mt-3 text-sm text-muted-foreground">Así ve tu equipo el día en el panel (ejemplo).</figcaption>
+            </figure>
+          </div>
+        </section>
       </main>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-5 py-6 text-sm text-muted-foreground sm:px-8">
-        <span>© {new Date().getFullYear()} SelloClub</span>
+        <span>© {new Date().getFullYear()} ClubCR</span>
         <Link href="/legal/terminos" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Términos</Link>
         <Link href="/legal/privacidad" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Privacidad</Link>
       </footer>

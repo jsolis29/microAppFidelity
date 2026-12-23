@@ -550,7 +550,7 @@ Acciones nuevas en archivos separados para no inflar `src/app/panel/[slug]/actio
   (dedup ante doble clic). Guarda `segmentSnapshot` con conteos por motivo de exclusión. `enforceRateLimit("campaign:prepare:<user>", 10, 3600)`.
   Límite de destinatarios por campaña manual (p. ej. 200) — enviar a mano cientos de mensajes no es realista ni seguro.
 - Estados: `PREPARED` → `OPENED` (abrió wa.me; registro informativo) → `CONFIRMED_SENT` (el usuario declara que lo envió) | `SKIPPED`.
-  **No hay acuse real**: SelloClub no puede saber si se envió/entregó. Los KPIs deben decir "confirmados por el equipo".
+  **No hay acuse real**: ClubCR no puede saber si se envió/entregó. Los KPIs deben decir "confirmados por el equipo".
 - Al confirmar se vuelve a verificar el consentimiento (pudo retirarse entre preparar y enviar).
 - Riesgo operativo: envíos masivos desde la app WhatsApp/WhatsApp Business del celular pueden provocar bloqueos de la cuenta
   por reportes de spam. Mitigar con caps bajos, solo clientes con consentimiento y textos personales.
@@ -568,8 +568,8 @@ Acciones nuevas en archivos separados para no inflar `src/app/panel/[slug]/actio
 **Requisitos oficiales (a verificar)**
 - Meta Business portfolio verificado, cuenta de WhatsApp Business (WABA), número dedicado no registrado en la app,
   nombre visible aprobado, app de Meta con producto WhatsApp. On-Premises API fue retirada; solo Cloud API.
-- Para multi-tenant: SelloClub como **Tech Provider** con *Embedded Signup* (cada negocio conecta su propia WABA y paga a Meta)
-  vs. un único WABA de plataforma (todo sale con el número de SelloClub; no recomendable por marca y responsabilidad).
+- Para multi-tenant: ClubCR como **Tech Provider** con *Embedded Signup* (cada negocio conecta su propia WABA y paga a Meta)
+  vs. un único WABA de plataforma (todo sale con el número de ClubCR; no recomendable por marca y responsabilidad).
 - Opt-in previo obligatorio por política de WhatsApp Business, y respetar bajas.
 
 **Plantillas**

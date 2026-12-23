@@ -71,6 +71,6 @@ del admin, con sus pruebas.
 
 - Solo `<a>` normales (anclas o URL absolutas), nunca `next/link`: la precarga de `next/link` no pasa por la
   reescritura del dominio propio.
-- La tarjeta de fidelidad se obtiene en SelloClub (`APP_URL/n/<slug>/p/<programa>`), donde viven la sesión del
+- La tarjeta de fidelidad se obtiene en ClubCR (`APP_URL/n/<slug>/p/<programa>`), donde viven la sesión del
   cliente, los enlaces de acceso y los pases de Wallet. Agendar funciona dentro de la landing.
 - Imágenes y scripts solo del mismo origen (CSP `'self'`). Para fotos, subirlas al almacenamiento de la app.

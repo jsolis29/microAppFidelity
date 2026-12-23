@@ -47,7 +47,7 @@ export async function createInvitationTx(
 export async function sendInvitationEmail(email: string, businessName: string, role: MembershipRole, token: string): Promise<boolean> {
   return trySendEmail({
     to: email,
-    subject: `Invitación para unirte a ${businessName} en SelloClub`,
+    subject: `Invitación para unirte a ${businessName} en ClubCR`,
     ...buttonEmail({
       title: `Te invitaron a ${businessName}`,
       intro: `Fuiste invitado como ${ROLE_LABEL[role].toLowerCase()} para gestionar el programa de fidelización. La invitación vence en 7 días.`,

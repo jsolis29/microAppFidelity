@@ -56,7 +56,7 @@ export function BusinessForm<T>({
         <SelectField label="Zona horaria" name="timezone" defaultValue={defaults.timezone ?? LOCALE_DEFAULTS.timezone} options={withCurrent(TIMEZONE_OPTIONS, defaults.timezone)} required />
         <SelectField label="Moneda" name="currency" defaultValue={defaults.currency ?? LOCALE_DEFAULTS.currency} options={withCurrent(CURRENCY_OPTIONS, defaults.currency)} required />
         <div />
-        {/* Colores de marca del negocio: fuera del tema de SelloClub (ver docs/DESIGN.md). */}
+        {/* Colores de marca del negocio: fuera del tema de ClubCR (ver docs/DESIGN.md). */}
         <ColorField label="Color principal" name="primaryColor" defaultValue={defaults.primaryColor ?? "#18181B"} />
         <ColorField label="Color secundario" name="secondaryColor" defaultValue={defaults.secondaryColor ?? "#F59E0B"} />
       </div>

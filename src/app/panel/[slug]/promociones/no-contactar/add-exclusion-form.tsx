@@ -13,7 +13,6 @@ export function AddExclusionForm({ slug }: { slug: string }) {
   return (
     <ActionForm<{ changed: boolean }>
       action={addContactExclusionAction.bind(null, slug)}
-      resetOnSuccess
       onSuccess={(d) => (d.changed ? toast.success(s.added) : toast.info(s.alreadyExcluded))}
       className="sm:grid-cols-2 sm:items-start"
     >

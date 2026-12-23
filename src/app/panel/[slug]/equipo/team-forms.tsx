@@ -10,7 +10,7 @@ import { changeRoleAction, inviteStaffAction } from "../actions";
 
 export function InviteForm({ slug, roles }: { slug: string; roles: { value: string; label: string }[] }) {
   return (
-    <ActionForm action={inviteStaffAction.bind(null, slug)} successMessage="Invitación enviada" resetOnSuccess className="sm:grid-cols-[1fr_200px_auto] sm:items-end">
+    <ActionForm action={inviteStaffAction.bind(null, slug)} successMessage="Invitación enviada" className="sm:grid-cols-[1fr_200px_auto] sm:items-end">
       <TextField label="Correo electrónico" name="email" type="email" required />
       <SelectField label="Rol" name="role" defaultValue="EMPLOYEE" options={roles} />
       <SubmitButton pendingText="Enviando…">Enviar invitación</SubmitButton>

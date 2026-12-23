@@ -125,7 +125,7 @@ export default async function ProfessionalSchedulePage({
           {canManage ? (
             <details className="rounded-md border border-border px-3 open:pb-3" open={timeOff.length === 0}>
               <summary className="cursor-pointer py-3 text-sm font-medium">{s.addTimeOff}</summary>
-              <ActionForm action={addTimeOffAction.bind(null, slug, professional.id)} successMessage={s.timeOffSaved} noticeLabel={s.viewAffected} resetOnSuccess className="mt-1 sm:grid-cols-2">
+              <ActionForm action={addTimeOffAction.bind(null, slug, professional.id)} successMessage={s.timeOffSaved} noticeLabel={s.viewAffected} className="mt-1 sm:grid-cols-2">
                 <TextField label={s.startDate} name="startDate" type="date" defaultValue={today} required />
                 <TextField label={s.endDate} name="endDate" type="date" defaultValue={today} required />
                 <TextField label={s.startTime} name="startTime" type="time" step={300} />

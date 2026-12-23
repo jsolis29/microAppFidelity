@@ -99,8 +99,17 @@ test("enlace para agendar: crear → reservar sin cuenta → agenda → cambiar 
   await visitor.getByLabel("Fecha").fill(tomorrow);
   await visitor.getByRole("button", { name: "10:00", exact: true }).click();
   await visitor.getByLabel("Tu nombre").fill("Valeria");
-  await visitor.getByLabel("Teléfono").fill(localPhone);
   await visitor.getByLabel(/Acepto los/).check();
+  // Un teléfono inválido muestra el error y NO borra lo escrito (React 19 vaciaba el formulario al terminar la acción).
+  await visitor.getByLabel("Teléfono").fill("123");
+  await visitor.getByRole("button", { name: "Agendar cita" }).click();
+  await expect(visitor.getByRole("alert").first()).toBeVisible();
+  // React vaciaba el formulario un momento DESPUÉS de mostrar el error: se espera a que termine antes de mirar.
+  await visitor.waitForTimeout(1500);
+  await expect(visitor.getByLabel("Tu nombre")).toHaveValue("Valeria");
+  await expect(visitor.getByLabel("Teléfono")).toHaveValue("123");
+  await expect(visitor.getByLabel(/Acepto los/)).toBeChecked();
+  await visitor.getByLabel("Teléfono").fill(localPhone);
   await visitor.getByRole("button", { name: "Agendar cita" }).click();
   await expect(visitor.getByRole("heading", { name: "Recibimos tu cita" })).toBeVisible();
   await expect(visitor.getByText("Manicure · Sara")).toBeVisible();

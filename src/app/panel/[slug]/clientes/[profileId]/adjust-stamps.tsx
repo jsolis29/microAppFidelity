@@ -14,7 +14,6 @@ export function AdjustStamps({ slug, cardId }: { slug: string; cardId: string })
       <ActionForm
         action={adjustStampsAction.bind(null, slug, cardId)}
         successMessage="Ajuste registrado"
-        resetOnSuccess
         onSuccess={() => setKey(crypto.randomUUID().replace(/-/g, ""))}
         className="mt-3 sm:grid-cols-[120px_1fr_auto] sm:items-end"
       >

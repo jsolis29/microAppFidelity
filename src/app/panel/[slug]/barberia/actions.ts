@@ -28,7 +28,7 @@ async function scope(slug: string) {
 /** Aviso (no bloqueante) de citas próximas afectadas, con enlace a la agenda del primer día afectado. */
 function affectedNotice(slug: string, r: AffectedAppointments, professionalId?: string): ActionNotice {
   if (r.affectedAppointments === 0) return {};
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ vista: "dia" });
   if (r.firstAffectedDate) params.set("fecha", r.firstAffectedDate);
   if (professionalId) params.set("barbero", professionalId);
   return {

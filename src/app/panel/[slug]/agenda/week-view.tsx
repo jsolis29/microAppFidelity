@@ -67,7 +67,7 @@ export function WeekView({ base, week, barberos }: { base: string; week: Week; b
               className={`flex min-w-0 flex-col rounded-lg border bg-surface ${day.isToday ? "border-brass ring-1 ring-brass" : "border-border"}`}
             >
               <Link
-                href={agendaHref(base, { fecha: day.date, barberos })}
+                href={agendaHref(base, { vista: "dia", fecha: day.date, barberos })}
                 aria-label={`${a.openDay}: ${day.isToday ? `${a.todayBadge}, ` : ""}${label}, ${count}`}
                 aria-current={day.isToday ? "date" : undefined}
                 className={`flex min-h-11 items-center justify-between gap-2 rounded-t-lg border-b border-divider px-3 py-2 hover:bg-muted lg:flex-col lg:items-start lg:gap-0.5 lg:px-2 ${day.isToday ? "bg-brass-soft" : ""}`}

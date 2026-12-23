@@ -64,7 +64,6 @@ export function SegmentFields({
     <>
       <Field label={s.segmentLabel} name="segment" errors={errors.segment} hint={segmentHint(kind, defaults)}>
         <Select
-          className="h-11 text-base sm:text-sm"
           value={kind}
           onChange={(e) => {
             const next = e.target.value as Kind;
@@ -90,7 +89,6 @@ export function SegmentFields({
                 min={p.min}
                 max={p.max}
                 step={1}
-                className="h-11 text-base sm:text-sm"
                 defaultValue={kind === segment && values[p.name] !== undefined ? values[p.name] : String(p.def)}
               />
             </Field>

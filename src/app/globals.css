@@ -54,6 +54,11 @@
   html {
     -webkit-tap-highlight-color: transparent;
   }
+  /* Sin zoom por doble toque (tocar rápido dos veces un botón acercaba la página en iPhone). El zoom con dos dedos
+     sigue funcionando: manipulation solo quita el doble toque. */
+  html {
+    touch-action: manipulation;
+  }
   body {
     background: var(--color-background);
     color: var(--color-foreground);

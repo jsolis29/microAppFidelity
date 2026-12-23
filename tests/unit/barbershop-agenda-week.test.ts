@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   agendaHref,
+  parseAgendaView,
   firstName,
   groupByLocalDay,
   localWeekBounds,
@@ -117,12 +118,20 @@ describe("filtro de barberos en la URL", () => {
     expect(readProfessionalFilter(many)).toHaveLength(MAX_PROFESSIONAL_FILTER);
   });
 
-  it("agendaHref conserva vista, fecha y barberos", () => {
+  it("agendaHref conserva vista, fecha y barberos; la semana es la vista por defecto", () => {
     expect(agendaHref("/panel/x/agenda", {})).toBe("/panel/x/agenda");
-    expect(agendaHref("/panel/x/agenda", { vista: "dia", fecha: "2026-12-15" })).toBe("/panel/x/agenda?fecha=2026-12-15");
+    expect(agendaHref("/panel/x/agenda", { vista: "dia", fecha: "2026-12-15" })).toBe("/panel/x/agenda?vista=dia&fecha=2026-12-15");
     expect(agendaHref("/panel/x/agenda", { vista: "semana", fecha: "2026-12-14", barberos: [ID1, ID2] })).toBe(
-      `/panel/x/agenda?vista=semana&fecha=2026-12-14&barbero=${ID1}&barbero=${ID2}`,
+      `/panel/x/agenda?fecha=2026-12-14&barbero=${ID1}&barbero=${ID2}`,
     );
+  });
+
+  it("parseAgendaView: semana por defecto (también con el ?vista=semana de los enlaces viejos); día solo con vista=dia", () => {
+    expect(parseAgendaView(undefined)).toBe("semana");
+    expect(parseAgendaView("semana")).toBe("semana");
+    expect(parseAgendaView("otra")).toBe("semana");
+    expect(parseAgendaView(["dia"])).toBe("semana");
+    expect(parseAgendaView("dia")).toBe("dia");
   });
 
   it("firstName", () => {

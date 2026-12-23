@@ -100,7 +100,7 @@ test("enlace para agendar: crear → reservar sin cuenta → agenda → cambiar 
   await expect(visitor.getByText("Manicure · Sara")).toBeVisible();
 
   // Llega a la agenda, por confirmar y marcada "En línea"
-  await owner.goto(`/panel/${slug}/agenda?fecha=${tomorrow}`);
+  await owner.goto(`/panel/${slug}/agenda?vista=dia&fecha=${tomorrow}`);
   const row = owner.getByRole("listitem").filter({ hasText: "Valeria" }).last();
   await expect(row.getByText("En línea")).toBeVisible();
   await expect(row.getByRole("button", { name: "Confirmar", exact: true })).toBeVisible();

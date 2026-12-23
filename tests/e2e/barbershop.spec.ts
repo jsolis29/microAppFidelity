@@ -103,6 +103,12 @@ test("barbería: cita → completar → dar sello → +1 sello en la tarjeta", a
   await owner.getByRole("button", { name: "Agendar cita" }).click();
   await expect(owner).toHaveURL(new RegExp(`/panel/${slug}/agenda(\\?|$)`));
   await expect(owner.getByText(customerName)).toBeVisible();
+  // Tras agendar se ve el día de la cita; desde el menú, la agenda abre en la semana.
+  await expect(owner.getByRole("link", { name: "Día", exact: true })).toHaveAttribute("aria-current", /.+/);
+  const dayUrl = owner.url();
+  await owner.goto(`/panel/${slug}/agenda`);
+  await expect(owner.getByRole("link", { name: "Semana", exact: true })).toHaveAttribute("aria-current", /.+/);
+  await owner.goto(dayUrl);
 
   // 6. Completar (visita) y dar sello (modo por defecto: OFFER)
   await owner.getByRole("button", { name: "Completar", exact: true }).first().click();

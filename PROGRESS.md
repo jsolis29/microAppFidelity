@@ -1,6 +1,6 @@
 # SelloClub — Progreso
 
-Última actualización: 2026-12-22 · Rama: `feature/sitio-web`
+Última actualización: 2026-12-23 · Rama: `fix/movil-y-agenda`
 
 ## Funcionalidades terminadas
 
@@ -324,6 +324,18 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   barra de acciones en el móvil, color de marca solo si se lee sobre el fondo, fuentes propias con `next/font`.
 - Los servicios del sitio aceptan grupos (`# Entradas`); máximo 60 servicios. Sin migración: es parte del JSON del contenido.
 - Probadas en local en móvil y escritorio (sin desborde horizontal, toques ≥ 44 px, sin errores en consola).
+
+## Vista en teléfono y agenda (2026-12-23, rama `fix/movil-y-agenda`)
+
+- Campos a 16 px con pantalla táctil: con 14 px, Safari de iPhone acercaba la página al tocarlos y la dejaba así. No se desactiva el zoom
+  manual (accesibilidad).
+- Sin zoom por doble toque (`touch-action: manipulation` en `html`); pellizcar para acercar sigue funcionando.
+- Botones compactos (`size="sm"`) a 40 px en pantallas táctiles (32 px con ratón); casillas, "Ver como tabla" y el logo con zona táctil de 44 px.
+- Las tarjetas, tablas y subidas de imagen ya no ensanchan la página en pantallas angostas. `tests/e2e/mobile.spec.ts` lo revisa a 360 px,
+  junto con letra de campos ≥ 16 px y zona táctil ≥ 44 px de botones, enlaces-botón y casillas.
+- Agenda: abre en la vista de **semana** por defecto; la vista de día es `?vista=dia`. Los enlaces a un día concreto (día de la semana,
+  "Mis citas de hoy", después de agendar, volver desde una cita, aviso de citas afectadas) abren el día. Los enlaces viejos con
+  `?vista=semana` siguen funcionando.
 
 ## Bloqueos (externos)
 

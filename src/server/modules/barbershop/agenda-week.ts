@@ -51,10 +51,15 @@ export function readProfessionalFilter(raw: string | string[] | undefined): stri
 
 export type AgendaView = "dia" | "semana";
 
-/** Enlace a la agenda conservando vista, fecha y barberos (para compartir). */
+/** Vista pedida en `?vista=`: la semana por defecto; el día solo con `vista=dia`. */
+export function parseAgendaView(v: unknown): AgendaView {
+  return v === "dia" ? "dia" : "semana";
+}
+
+/** Enlace a la agenda conservando vista, fecha y barberos (para compartir). La semana es la vista por defecto. */
 export function agendaHref(base: string, q: { vista?: AgendaView; fecha?: string; barberos?: string[] }): string {
   const params = new URLSearchParams();
-  if (q.vista === "semana") params.set("vista", "semana");
+  if (q.vista === "dia") params.set("vista", "dia");
   if (q.fecha) params.set("fecha", q.fecha);
   for (const id of q.barberos ?? []) params.append("barbero", id);
   const s = params.toString();

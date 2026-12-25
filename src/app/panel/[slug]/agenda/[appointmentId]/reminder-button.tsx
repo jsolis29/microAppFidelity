@@ -11,7 +11,7 @@ import type { ActionResult } from "@/server/lib/errors";
 import { isQuietHours } from "@/server/modules/messaging/send-domain";
 
 const r = t.agenda.reminder;
-const NIGHT_DISMISSED_KEY = "selloclub:reminder-night-dismissed";
+const NIGHT_DISMISSED_KEY = "miclubcr:reminder-night-dismissed";
 
 /**
  * "Enviar recordatorio por WhatsApp" (INC-13). Mismo patrón que el envío de campañas (INC-11): la pestaña se abre

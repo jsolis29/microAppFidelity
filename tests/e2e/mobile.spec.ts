@@ -6,7 +6,7 @@ import { waitForLink } from "./mailbox";
  * 16 px), ningún botón queda con zona táctil menor a 44 px y ninguna página se sale del ancho. Recorre los enlaces del panel, del super admin y las páginas públicas.
  */
 const WIDTH = 360;
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@selloclub.local";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@miclubcr.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "admin-dev-password-1";
 const run = Date.now().toString(36);
 const slug = `movil-e2e-${run}`;

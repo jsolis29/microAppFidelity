@@ -17,7 +17,7 @@ const newKey = () => crypto.randomUUID().replace(/-/g, "");
 
 type Done = { kind: "stamp"; stampCount: number; required: number; unlocked: boolean; icon: string } | { kind: "redeem"; reward: string };
 
-/** Tinta del panel (latón del tema ClubCR, ver src/lib/theme.ts): el empleado ve siempre el mismo color. */
+/** Tinta del panel (latón del tema MiClubCR, ver src/lib/theme.ts): el empleado ve siempre el mismo color. */
 const PANEL_INK = THEME.brass;
 
 function StampRow({ count, required, icon, landing }: { count: number; required: number; icon: string; landing?: number }) {

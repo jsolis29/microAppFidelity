@@ -24,7 +24,7 @@ describe("opciones de país, zona horaria y moneda", () => {
   it("la configuración de plataforma sin guardar usa los valores de Costa Rica", () => {
     const { general } = platformSettingsSchema.parse({});
     expect(general).toMatchObject({ defaultCountry: "CR", defaultTimezone: "America/Costa_Rica", defaultCurrency: "CRC" });
-    expect(platformSettingsSchema.parse({ general: { platformName: "ClubCR" } }).general.defaultCountry).toBe("CR");
+    expect(platformSettingsSchema.parse({ general: { platformName: "MiClubCR" } }).general.defaultCountry).toBe("CR");
   });
 
   it("todas las opciones pasan la validación del negocio", () => {

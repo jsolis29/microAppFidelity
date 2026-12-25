@@ -59,7 +59,7 @@ export async function requestStaffPasswordReset(input: unknown, ctx: RequestCont
   const url = `${env().APP_URL}/recuperar/${token}`;
   await trySendEmail({
     to: user.email,
-    subject: "Restablece tu acceso a ClubCR",
+    subject: "Restablece tu acceso a MiClubCR",
     ...buttonEmail({
       title: "Restablecer contraseña",
       intro: "Recibimos una solicitud para restablecer tu contraseña. El enlace vence en 30 minutos.",
@@ -198,7 +198,7 @@ export async function sendCustomerLoginLink(customerId: string, email: string): 
   });
   return trySendEmail({
     to: email,
-    subject: "Accede a tus tarjetas de ClubCR",
+    subject: "Accede a tus tarjetas de MiClubCR",
     ...buttonEmail({
       title: "Tus tarjetas de fidelidad",
       intro: "Usa este enlace para ver tus tarjetas en este dispositivo. Vence en 20 minutos.",

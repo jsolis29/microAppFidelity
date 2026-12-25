@@ -37,7 +37,7 @@ configuradas en *Configuración → Integraciones*.
 
 ### Pasos
 
-1. En developer.apple.com → *Identifiers* → crear un **Pass Type ID** (p. ej. `pass.com.tuempresa.selloclub`).
+1. En developer.apple.com → *Identifiers* → crear un **Pass Type ID** (p. ej. `pass.com.tuempresa.miclubcr`).
 2. Crear el certificado del Pass Type ID (subir un CSR) y descargar el `.cer`.
 3. Convertirlo a PEM y extraer la clave:
    ```sh

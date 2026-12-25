@@ -15,7 +15,7 @@ concurrency:
 env:
   NEXT_TELEMETRY_DISABLED: 1
   # Rol de la app SIN superusuario ni BYPASSRLS (lo crea el paso "Crear rol de la app").
-  APP_DB_URL: postgresql://selloclub_app:ci_app_password@localhost:5432
+  APP_DB_URL: postgresql://miclubcr_app:ci_app_password@localhost:5432
 
 jobs:
   static:
@@ -51,12 +51,12 @@ jobs:
       - name: Crear rol de la app
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE selloclub_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci_app_password';
-          CREATE DATABASE selloclub_test OWNER selloclub_app ENCODING 'UTF8' TEMPLATE template0;
+          CREATE ROLE miclubcr_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci_app_password';
+          CREATE DATABASE miclubcr_test OWNER miclubcr_app ENCODING 'UTF8' TEMPLATE template0;
           SQL
       - run: npm test
         env:
-          TEST_DATABASE_URL: ${{ env.APP_DB_URL }}/selloclub_test
+          TEST_DATABASE_URL: ${{ env.APP_DB_URL }}/miclubcr_test
 
   e2e:
     name: E2E (Playwright)
@@ -70,7 +70,7 @@ jobs:
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 3s --health-retries 20
     env:
-      DATABASE_URL: postgresql://selloclub_app:ci_app_password@localhost:5432/selloclub
+      DATABASE_URL: postgresql://miclubcr_app:ci_app_password@localhost:5432/miclubcr
       SEED_SUPER_ADMIN_PASSWORD: admin-dev-password-1
       CI: "true"
     steps:
@@ -81,8 +81,8 @@ jobs:
       - name: Crear rol de la app
         run: |
           psql "postgresql://postgres:postgres@localhost:5432/postgres" -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE selloclub_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci_app_password';
-          CREATE DATABASE selloclub OWNER selloclub_app ENCODING 'UTF8' TEMPLATE template0;
+          CREATE ROLE miclubcr_app LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci_app_password';
+          CREATE DATABASE miclubcr OWNER miclubcr_app ENCODING 'UTF8' TEMPLATE template0;
           SQL
       - run: npx prisma migrate deploy
       - run: npm run db:seed

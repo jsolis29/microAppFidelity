@@ -17,7 +17,7 @@ import {
   websiteSettingsSchema,
 } from "@/server/modules/website/domain";
 
-const APP = "https://app.clubcr.net";
+const APP = "https://app.miclubcr.com";
 
 describe("normalizeDomain", () => {
   it.each([
@@ -50,20 +50,20 @@ describe("hosts de la plataforma", () => {
   });
 
   it("APP_URL, localhost, Amplify y PLATFORM_HOSTS son de la plataforma", () => {
-    for (const h of ["app.clubcr.net", "www.app.clubcr.net", "localhost:3000", "127.0.0.1:3000", "[::1]:3000", "main.d1abc.amplifyapp.com", ""]) {
+    for (const h of ["app.miclubcr.com", "www.app.miclubcr.com", "localhost:3000", "127.0.0.1:3000", "[::1]:3000", "main.d1abc.amplifyapp.com", ""]) {
       expect(isPlatformHost(h, APP)).toBe(true);
     }
-    expect(isPlatformHost("clubcr.net", APP, "clubcr.net, otro.com")).toBe(true);
-    expect(isPlatformHost("esteticapatitos.com", APP, "clubcr.net")).toBe(false);
+    expect(isPlatformHost("miclubcr.com", APP, "miclubcr.com, otro.com")).toBe(true);
+    expect(isPlatformHost("esteticapatitos.com", APP, "miclubcr.com")).toBe(false);
   });
 
-  it("con la app en el dominio raíz, un subdominio de cliente (sirius.clubcr.net) es el sitio de ese negocio", () => {
-    const ROOT = "https://clubcr.net";
-    for (const h of ["clubcr.net", "www.clubcr.net"]) expect(isPlatformHost(h, ROOT)).toBe(true);
-    expect(isPlatformHost("sirius.clubcr.net", ROOT)).toBe(false);
-    expect(siteRewritePath("clubcr.net", "/panel/sirius", ROOT)).toBeNull();
-    expect(siteRewritePath("sirius.clubcr.net", "/", ROOT)).toBe("/sitio/sirius.clubcr.net");
-    expect(siteRewritePath("Sirius.ClubCR.net", "/agendar", ROOT)).toBe("/sitio/sirius.clubcr.net/agendar");
+  it("con la app en el dominio raíz, un subdominio de cliente (sirius.miclubcr.com) es el sitio de ese negocio", () => {
+    const ROOT = "https://miclubcr.com";
+    for (const h of ["miclubcr.com", "www.miclubcr.com"]) expect(isPlatformHost(h, ROOT)).toBe(true);
+    expect(isPlatformHost("sirius.miclubcr.com", ROOT)).toBe(false);
+    expect(siteRewritePath("miclubcr.com", "/panel/sirius", ROOT)).toBeNull();
+    expect(siteRewritePath("sirius.miclubcr.com", "/", ROOT)).toBe("/sitio/sirius.miclubcr.com");
+    expect(siteRewritePath("Sirius.MiClubCR.com", "/agendar", ROOT)).toBe("/sitio/sirius.miclubcr.com/agendar");
   });
 });
 
@@ -81,7 +81,7 @@ describe("siteRewritePath", () => {
   });
 
   it("los hosts de la plataforma y los que no son dominios no se reescriben", () => {
-    expect(siteRewritePath("app.clubcr.net", "/admin", APP)).toBeNull();
+    expect(siteRewritePath("app.miclubcr.com", "/admin", APP)).toBeNull();
     expect(siteRewritePath("localhost:3000", "/", APP)).toBeNull();
     expect(siteRewritePath("10.0.0.5", "/", APP)).toBeNull();
   });
@@ -216,6 +216,6 @@ describe("ícono del sitio", () => {
 describe("siteRewritePath: favicon", () => {
   it("/favicon.ico de un dominio propio va al ícono del negocio; el de la plataforma no se toca", () => {
     expect(siteRewritePath("esteticapatitos.com", "/favicon.ico", APP)).toBe("/api/sites/esteticapatitos.com/icon");
-    expect(siteRewritePath("app.clubcr.net", "/favicon.ico", APP)).toBeNull();
+    expect(siteRewritePath("app.miclubcr.com", "/favicon.ico", APP)).toBeNull();
   });
 });

@@ -6,7 +6,7 @@ import { waitForLink } from "./mailbox";
  * Mismo entorno que full-flow.spec.ts (dev server + BD sembrada + buzón de .data/dev-mail).
  * wa.me no se carga de verdad: la pestaña nueva se intercepta y solo se comprueba la URL del enlace.
  */
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@selloclub.local";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@miclubcr.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "admin-dev-password-1";
 const run = Date.now().toString(36);
 const slug = `promos-e2e-${run}`;

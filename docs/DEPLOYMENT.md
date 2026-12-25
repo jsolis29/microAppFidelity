@@ -1,6 +1,6 @@
 # Despliegue
 
-ClubCR es un monolito modular con dos procesos del mismo código:
+MiClubCR es un monolito modular con dos procesos del mismo código:
 
 | Proceso | Comando | Imagen (`Dockerfile`) |
 |---|---|---|
@@ -22,7 +22,7 @@ Para mostrar la app o probar el QR desde celulares sin desplegar nada. Expone tu
    - `npm run tunnel:dev`: modo desarrollo. No requiere SMTP; los correos (invitaciones, enlaces de acceso)
      se muestran en la terminal.
    - `npm run tunnel`: modo producción, más rápido. Requiere `npm run build` y `SMTP_URL` en `.env`.
-4. Espera el recuadro "ClubCR en internet" (alrededor de un minuto) y comparte esa URL.
+4. Espera el recuadro "MiClubCR en internet" (alrededor de un minuto) y comparte esa URL.
 
 El script ([scripts/tunnel.ts](../scripts/tunnel.ts)) abre el túnel, toma la URL y arranca Next con
 `APP_URL` igual a esa URL, para que los QR, las invitaciones y los enlaces apunten a la dirección pública.
@@ -42,8 +42,8 @@ Con cualquiera de los dos, PostgreSQL ignora Row Level Security y desaparece el 
 Un test (`db-security.test.ts`) lo verifica.
 
 ```sql
-CREATE ROLE selloclub_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB PASSWORD '<secreto>';
-CREATE DATABASE selloclub OWNER selloclub_app ENCODING 'UTF8' TEMPLATE template0;
+CREATE ROLE miclubcr_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB PASSWORD '<secreto>';
+CREATE DATABASE miclubcr OWNER miclubcr_app ENCODING 'UTF8' TEMPLATE template0;
 ```
 
 - La base debe ser **UTF8** (hay textos con emojis y acentos).
@@ -109,7 +109,8 @@ y pon un proxy HTTPS delante del puerto 3000.
 
 ## 4b. AWS Amplify (Gen 3) + RDS
 
-`amplify.jsonc` define el build; la base es PostgreSQL en RDS.
+`amplify.jsonc` define el build y la app (`miclubcr`); la base es PostgreSQL en RDS. El `preview` anterior sigue en la app
+`selloclub`: para desplegar ahí, agrega `--app selloclub` a los comandos.
 
 - **No uses la base administrada de Amplify:** su único rol utilizable (`amplify_admin`) tiene `BYPASSRLS` y no puede
   crear roles (comprobado el 2026-12-15). En producción la app se niega a conectar con un rol así (`/api/health` → 503).
@@ -147,21 +148,24 @@ Pasos para publicar un dominio (por ejemplo `esteticapatitos.com`):
    o delega el dominio en Route 53. Si su proveedor no admite `ALIAS`, redirige el raíz a `www`.
 4. Cuando Amplify marque el dominio como disponible, abre `https://esteticapatitos.com` y prueba agendar.
 
-### Dominio de la plataforma y subdominios de clientes (`clubcr.net`)
+### Dominio de la plataforma y subdominios de clientes (`miclubcr.com`)
 
-La app vive en `clubcr.net` y cada negocio sin dominio propio puede tener uno nuestro, por ejemplo
-`sirius.clubcr.net`. El código ya lo distingue: `clubcr.net` y `www.clubcr.net` son la plataforma y cualquier otro
+La app vive en `miclubcr.com` y cada negocio sin dominio propio puede tener uno nuestro, por ejemplo
+`sirius.miclubcr.com`. El código ya lo distingue: `miclubcr.com` y `www.miclubcr.com` son la plataforma y cualquier otro
 subdominio es el sitio de un negocio (probado en `tests/unit/website-domain.test.ts`).
 
-1. Compra `clubcr.net` en Route 53 (o delega sus servidores DNS a una zona de Route 53): así Amplify crea los registros
-   y los certificados solo.
-2. **Antes del primer despliegue de producción**: `aws amplifygen3 var set APP_URL https://clubcr.net -e production` y
-   `EMAIL_FROM` con un remitente del dominio (por ejemplo `ClubCR <no-reply@clubcr.net>`, verificado en el proveedor
-   de correo). Sin `APP_URL` correcto, `clubcr.net` se trataría como el sitio de un negocio.
+1. Compra `miclubcr.com` en Cloudflare Registrar, con renovación automática y verificación en dos pasos. Route 53 no
+   vende dominios a cuentas de AWS en el plan gratuito (comprobado el 2026-12-25). Mientras el dominio esté registrado
+   en Cloudflare, su DNS también se administra ahí.
+2. **Antes del primer despliegue de producción**: `aws amplifygen3 var set APP_URL https://miclubcr.com -e production` y
+   `EMAIL_FROM` con un remitente del dominio (por ejemplo `MiClubCR <no-reply@miclubcr.com>`, verificado en el proveedor
+   de correo). Sin `APP_URL` correcto, `miclubcr.com` se trataría como el sitio de un negocio.
 3. Despliega producción (`domain add` exige que el entorno ya tenga un despliegue). Luego
-   `aws amplifygen3 domain add clubcr.net -e production` y `aws amplifygen3 domain add www.clubcr.net -e production`.
-4. Por cada cliente: `aws amplifygen3 domain add sirius.clubcr.net -e production` y, en el admin, escribe
-   `sirius.clubcr.net` como dominio del sitio. Amplify Gen 3 no admite comodines (`*.clubcr.net`): cada subdominio se
+   `aws amplifygen3 domain add miclubcr.com -e production` y `aws amplifygen3 domain add www.miclubcr.com -e production`.
+   Crea en Cloudflare los registros DNS que indique Amplify, los del certificado y los del dominio, todos como
+   **DNS only** (nube gris). Para el dominio raíz, Cloudflare admite un `CNAME` en `@`.
+4. Por cada cliente: `aws amplifygen3 domain add sirius.miclubcr.com -e production` y, en el admin, escribe
+   `sirius.miclubcr.com` como dominio del sitio. Crea también sus registros en Cloudflare (DNS only). Amplify Gen 3 no admite comodines (`*.miclubcr.com`): cada subdominio se
    agrega aparte y cuenta para el límite de dominios de la app.
 5. No uses como subdominio de cliente un nombre que la plataforma necesite (`www`, `app`, `api`, `mail`). Si la app
    se sirve también desde otro host, agrégalo a `PLATFORM_HOSTS`.

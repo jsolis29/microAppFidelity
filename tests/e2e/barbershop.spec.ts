@@ -8,7 +8,7 @@ import { waitForLink } from "./mailbox";
  * "ahora" que ya se puede completar (desde 30 min antes del inicio). Entre 23:40 y 24:00 (hora del negocio)
  * no queda horario ese día y la prueba no aplica.
  */
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@selloclub.local";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@miclubcr.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "admin-dev-password-1";
 const run = Date.now().toString(36);
 const slug = `barberia-e2e-${run}`;

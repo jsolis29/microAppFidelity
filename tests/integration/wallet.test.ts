@@ -45,7 +45,7 @@ function makeCerts() {
   signer.serialNumber = "02";
   signer.validity.notBefore = ca.validity.notBefore;
   signer.validity.notAfter = ca.validity.notAfter;
-  signer.setSubject([{ name: "commonName", value: "Pass Type ID: pass.test.selloclub" }]);
+  signer.setSubject([{ name: "commonName", value: "Pass Type ID: pass.test.miclubcr" }]);
   signer.setIssuer(ca.subject.attributes);
   signer.sign(keys.privateKey, forge.md.sha256.create());
 
@@ -66,7 +66,7 @@ beforeAll(async () => {
   const certs = makeCerts();
   Object.assign(process.env, {
     WALLET_AUTH_SECRET: SECRET,
-    APPLE_PASS_TYPE_ID: "pass.test.selloclub",
+    APPLE_PASS_TYPE_ID: "pass.test.miclubcr",
     APPLE_TEAM_ID: "TEAMID1234",
     APPLE_PASS_CERT_PEM_BASE64: certs.cert,
     APPLE_PASS_KEY_PEM_BASE64: certs.key,
@@ -136,27 +136,27 @@ describe("Apple Wallet", () => {
   it("servicio web: registro solo con authenticationToken válido; seriales actualizados; 304", async () => {
     const pass = await applePass();
     const auth = `ApplePass ${appleAuthToken(SECRET, pass.externalId)}`;
-    expect(await appleRegisterDevice("pass.test.selloclub", pass.externalId, "device1", "abc123pushtoken", "ApplePass malo")).toBe(401);
+    expect(await appleRegisterDevice("pass.test.miclubcr", pass.externalId, "device1", "abc123pushtoken", "ApplePass malo")).toBe(401);
     expect(await appleRegisterDevice("pass.otro", pass.externalId, "device1", "abc123pushtoken", auth)).toBe(401);
-    expect(await appleRegisterDevice("pass.test.selloclub", pass.externalId, "device1", "abc123pushtoken", auth)).toBe(201);
-    expect(await appleRegisterDevice("pass.test.selloclub", pass.externalId, "device1", "abc123pushtoken", auth)).toBe(200);
+    expect(await appleRegisterDevice("pass.test.miclubcr", pass.externalId, "device1", "abc123pushtoken", auth)).toBe(201);
+    expect(await appleRegisterDevice("pass.test.miclubcr", pass.externalId, "device1", "abc123pushtoken", auth)).toBe(200);
 
-    const serials = await appleUpdatedSerials("pass.test.selloclub", "device1", null);
+    const serials = await appleUpdatedSerials("pass.test.miclubcr", "device1", null);
     expect(serials?.serialNumbers).toEqual([pass.externalId]);
-    expect(await appleUpdatedSerials("pass.test.selloclub", "device1", serials!.lastUpdated)).toBeNull();
+    expect(await appleUpdatedSerials("pass.test.miclubcr", "device1", serials!.lastUpdated)).toBeNull();
 
-    const latest = await appleLatestPass("pass.test.selloclub", pass.externalId, auth, null);
+    const latest = await appleLatestPass("pass.test.miclubcr", pass.externalId, auth, null);
     expect(latest.status).toBe(200);
-    const notModified = await appleLatestPass("pass.test.selloclub", pass.externalId, auth, new Date(Date.now() + 60_000).toUTCString());
+    const notModified = await appleLatestPass("pass.test.miclubcr", pass.externalId, auth, new Date(Date.now() + 60_000).toUTCString());
     expect(notModified.status).toBe(304);
-    expect((await appleLatestPass("pass.test.selloclub", pass.externalId, null, null)).status).toBe(401);
+    expect((await appleLatestPass("pass.test.miclubcr", pass.externalId, null, null)).status).toBe(401);
   });
 
   it("al baja de registro deja de recibir actualizaciones", async () => {
     const pass = await applePass();
     const auth = `ApplePass ${appleAuthToken(SECRET, pass.externalId)}`;
-    await appleRegisterDevice("pass.test.selloclub", pass.externalId, "device2", "tokentwo123", auth);
-    expect(await appleUnregisterDevice("pass.test.selloclub", pass.externalId, "device2", auth)).toBe(200);
+    await appleRegisterDevice("pass.test.miclubcr", pass.externalId, "device2", "tokentwo123", auth);
+    expect(await appleUnregisterDevice("pass.test.miclubcr", pass.externalId, "device2", auth)).toBe(200);
     const left = await withTenant(t.business.id, (tx) => tx.appleDeviceRegistration.count({ where: { passId: pass.id, deviceLibraryId: "device2" } }));
     expect(left).toBe(0);
   });
@@ -165,7 +165,7 @@ describe("Apple Wallet", () => {
 describe("Sincronización (transactional outbox)", () => {
   function adapters(overrides: { push?: WalletAdapters["apple"]["push"]; googleSync?: WalletAdapters["google"]["sync"] } = {}): WalletAdapters {
     return {
-      apple: { config: () => ({ passTypeId: "pass.test.selloclub", teamId: "T", signerCert: "", signerKey: "", wwdr: "", authSecret: SECRET, webServiceURL: "" }), push: overrides.push ?? vi.fn(async () => ({ invalid: [], failed: 0 })) },
+      apple: { config: () => ({ passTypeId: "pass.test.miclubcr", teamId: "T", signerCert: "", signerKey: "", wwdr: "", authSecret: SECRET, webServiceURL: "" }), push: overrides.push ?? vi.fn(async () => ({ invalid: [], failed: 0 })) },
       google: { config: () => null, sync: overrides.googleSync ?? vi.fn() },
     };
   }

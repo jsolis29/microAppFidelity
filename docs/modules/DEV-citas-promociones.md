@@ -105,11 +105,11 @@ Diferencias de INC-03 respecto del diseño de abajo:
 - **Patrón RLS**: política única `"tenant_isolation"` `USING/WITH CHECK (app_rls_bypass() OR "business_id" = app_current_business_id())`
   aplicada en un bloque `DO $$ … FOREACH t IN ARRAY … $$`. Se reutiliza tal cual en una migración nueva.
 - **btree_gist (verificado el 2026-12-14)**: los binarios de `@embedded-postgres/windows-x64` incluyen `btree_gist` 1.8 y su
-  `.control` declara `trusted = true`. Probé en un PostgreSQL embebido efímero, con el rol `selloclub_app` (rolsuper=false,
+  `.control` declara `trusted = true`. Probé en un PostgreSQL embebido efímero, con el rol `miclubcr_app` (rolsuper=false,
   rolbypassrls=false, dueño de la BD): `CREATE EXTENSION btree_gist` **funciona**, y la restricción
   `EXCLUDE USING gist (business_id WITH =, barber_id WITH =, tstzrange(starts_at, ends_at, '[)') WITH &&) WHERE (status IN (...))`
   acepta citas contiguas (10:00–10:30 y 10:30–11:00), ignora las canceladas y rechaza el solape con **SQLSTATE 23P01**.
-  CI usa `postgres:18` (imagen oficial con contrib) y el rol es dueño de `selloclub_test` ⇒ debería funcionar igual
+  CI usa `postgres:18` (imagen oficial con contrib) y el rol es dueño de `miclubcr_test` ⇒ debería funcionar igual
   (se confirmará en el primer PR). En producción gestionada hay que verificarlo (ver §7).
 - **`Customer.email` es obligatorio y único** y `customers` solo admite escritura con bypass (`WITH CHECK (app_rls_bypass())`).
   Un negocio no puede crear clientes globales desde `withTenant`; un "walk-in" sin correo no puede tener perfil hoy.
@@ -550,7 +550,7 @@ Acciones nuevas en archivos separados para no inflar `src/app/panel/[slug]/actio
   (dedup ante doble clic). Guarda `segmentSnapshot` con conteos por motivo de exclusión. `enforceRateLimit("campaign:prepare:<user>", 10, 3600)`.
   Límite de destinatarios por campaña manual (p. ej. 200) — enviar a mano cientos de mensajes no es realista ni seguro.
 - Estados: `PREPARED` → `OPENED` (abrió wa.me; registro informativo) → `CONFIRMED_SENT` (el usuario declara que lo envió) | `SKIPPED`.
-  **No hay acuse real**: ClubCR no puede saber si se envió/entregó. Los KPIs deben decir "confirmados por el equipo".
+  **No hay acuse real**: MiClubCR no puede saber si se envió/entregó. Los KPIs deben decir "confirmados por el equipo".
 - Al confirmar se vuelve a verificar el consentimiento (pudo retirarse entre preparar y enviar).
 - Riesgo operativo: envíos masivos desde la app WhatsApp/WhatsApp Business del celular pueden provocar bloqueos de la cuenta
   por reportes de spam. Mitigar con caps bajos, solo clientes con consentimiento y textos personales.
@@ -568,8 +568,8 @@ Acciones nuevas en archivos separados para no inflar `src/app/panel/[slug]/actio
 **Requisitos oficiales (a verificar)**
 - Meta Business portfolio verificado, cuenta de WhatsApp Business (WABA), número dedicado no registrado en la app,
   nombre visible aprobado, app de Meta con producto WhatsApp. On-Premises API fue retirada; solo Cloud API.
-- Para multi-tenant: ClubCR como **Tech Provider** con *Embedded Signup* (cada negocio conecta su propia WABA y paga a Meta)
-  vs. un único WABA de plataforma (todo sale con el número de ClubCR; no recomendable por marca y responsabilidad).
+- Para multi-tenant: MiClubCR como **Tech Provider** con *Embedded Signup* (cada negocio conecta su propia WABA y paga a Meta)
+  vs. un único WABA de plataforma (todo sale con el número de MiClubCR; no recomendable por marca y responsabilidad).
 - Opt-in previo obligatorio por política de WhatsApp Business, y respetar bajas.
 
 **Plantillas**
@@ -1078,7 +1078,7 @@ Ninguna de las decisiones implica cambios destructivos salvo las marcadas ⚠️
   5. *Permiso*: `appointment:manage` (OWNER, MANAGER y EMPLOYEE: la recepción). Super admin: FORBIDDEN (no opera).
      Cita de otro negocio → NOT_FOUND.
   6. *Horario*: entre 20:00 y 8:00 del negocio, diálogo "Es tarde para escribir" que se puede ignorar (y no volver a
-     mostrar en la sesión, clave propia `selloclub:reminder-night-dismissed`). No bloquea.
+     mostrar en la sesión, clave propia `miclubcr:reminder-night-dismissed`). No bloquea.
 - **UI**: la tarjeta aparece en citas activas (o si ya hubo un recordatorio): destino formateado y de dónde sale, vista
   previa del texto exacto y botón de 44 px+ a lo ancho en móvil. No se agregó la acción en la lista del día (opcional en
   el pedido): la ficha de la cita queda a un toque y así la vista previa siempre se ve antes de abrir.

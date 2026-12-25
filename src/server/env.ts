@@ -23,7 +23,7 @@ const schema = z.object({
   TRUSTED_PROXY_HOPS: optional.transform((v) => Number(v ?? 1)).pipe(z.number().int().min(1).max(5)),
 
   // Correo
-  EMAIL_FROM: z.string().default("ClubCR <no-reply@localhost>"),
+  EMAIL_FROM: z.string().default("MiClubCR <no-reply@localhost>"),
   /** smtp(s)://usuario:clave@host:puerto. Sin valor: en desarrollo los correos se registran en el log. */
   SMTP_URL: optional,
 

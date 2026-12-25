@@ -11,7 +11,7 @@ const fraunces = Fraunces({ subsets: ["latin", "latin-ext"], axes: ["opsz"], var
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter", display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "ClubCR", template: "%s · ClubCR" },
+  title: { default: "MiClubCR", template: "%s · MiClubCR" },
   description: "Tarjetas de sellos digitales y agenda de citas en línea para negocios locales, compatibles con Apple Wallet y Google Wallet.",
 };
 

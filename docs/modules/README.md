@@ -63,7 +63,7 @@ Detalle de las alternativas: PO §5 y DEV §9.
    más adelante.
 6. **WhatsApp Cloud API:** si se hace, cada negocio conecta su propia cuenta y paga a Meta, con tokens
    cifrados con una clave de entorno. Es P2: no se implementa hasta haber demanda, verificar los costos
-   vigentes para Costa Rica y registrar ClubCR como Tech Provider ante Meta.
+   vigentes para Costa Rica y registrar MiClubCR como Tech Provider ante Meta.
 7. **Otros:** OWNER y MANAGER envían campañas; EMPLOYEE ve toda la agenda; "No asistió" se puede marcar desde
    15 minutos después del inicio, sin penalización; citas en otras categorías solo si el SUPER_ADMIN lo activa.
 

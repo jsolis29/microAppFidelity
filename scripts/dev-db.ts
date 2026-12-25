@@ -7,9 +7,9 @@ const db = await startEmbeddedPostgres({
   dataDir: path.resolve(".data/pg"),
   port: 54329,
   persistent: true,
-  database: "selloclub",
-  appUser: "selloclub_app",
-  appPassword: "selloclub_dev_only",
+  database: "miclubcr",
+  appUser: "miclubcr_app",
+  appPassword: "miclubcr_dev_only",
 });
 console.log(`PostgreSQL de desarrollo listo: ${db.url.replace(/:[^:@]+@/, ":***@")}`);
 console.log("Ctrl+C para detener.");

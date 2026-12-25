@@ -18,7 +18,7 @@ afterEach(() => {
 
 describe("archivos en disco (sin BUCKET_NAME)", () => {
   it("guarda, lee y borra", async () => {
-    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "selloclub-storage-"));
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "miclubcr-storage-"));
     vi.stubEnv("STORAGE_DIR", dir);
     vi.stubEnv("BUCKET_NAME", "");
     resetEnvCache();

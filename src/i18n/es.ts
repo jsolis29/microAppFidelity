@@ -3,7 +3,7 @@
  * tipo `Dictionary` y registrarlo en ./index.ts. Las páginas obtienen textos con t().
  */
 export const es = {
-  app: { name: "ClubCR", tagline: "Fidelización, citas y sitio web para tu negocio" },
+  app: { name: "MiClubCR", tagline: "Fidelización, citas y sitio web para tu negocio" },
   nav: {
     dashboard: "Inicio",
     programs: "Programas",
@@ -57,7 +57,7 @@ export const es = {
     enabled: "Sitio web activado",
     enabledHint: "El negocio verá «Sitio web» en su menú y el sitio quedará publicado.",
     domain: "Dominio propio",
-    domainHint: "Su dominio propio (esteticapatitos.com) o un subdominio nuestro (sirius.clubcr.net), sin https:// ni www. Déjalo vacío mientras no tenga ninguno.",
+    domainHint: "Su dominio propio (esteticapatitos.com) o un subdominio nuestro (sirius.miclubcr.com), sin https:// ni www. Déjalo vacío mientras no tenga ninguno.",
     template: "Plantilla",
     templates: { clasica: "Clásica", barberia: "Barbería", spa: "Spa", restaurante: "Restaurante", sirius: "Sirius Clínica & Spa (a la medida)" },
     saveSettings: "Guardar sitio",
@@ -117,7 +117,7 @@ export const es = {
       whatsapp: "WhatsApp",
       call: "Llamar",
       map: "Cómo llegar",
-      poweredBy: "Tarjeta de fidelidad y citas con ClubCR",
+      poweredBy: "Tarjeta de fidelidad y citas con MiClubCR",
       myCardCta: "Mi tarjeta",
       callCta: "Llamar",
       openMenu: "Ir a la sección",
@@ -177,12 +177,12 @@ export const es = {
     description: "Profesionales y servicios que se usarán en la agenda de citas.",
     professionals: "Profesionales",
     professional: "Profesional",
-    professionalsHint: "Las personas que atienden. No necesitan cuenta en ClubCR.",
+    professionalsHint: "Las personas que atienden. No necesitan cuenta en MiClubCR.",
     newProfessional: "Nuevo profesional",
     noProfessionals: "Aún no hay profesionales",
     noProfessionalsHint: "Agrega a las personas que atienden en tu negocio.",
     services: "Servicios",
-    servicesHint: "Lo que ofreces, con su duración y precio. El precio es informativo: ClubCR no cobra.",
+    servicesHint: "Lo que ofreces, con su duración y precio. El precio es informativo: MiClubCR no cobra.",
     newService: "Nuevo servicio",
     noServices: "Aún no hay servicios",
     noServicesHint: "Por ejemplo: Corte (30 min), Barba (20 min).",
@@ -954,7 +954,7 @@ export const es = {
     recipientsTitle: "Destinatarios",
     recipientsEmpty: "Esta campaña no tiene destinatarios.",
     noPermission: "Solo el propietario o el administrador pueden ver los destinatarios y enviar.",
-    /** PO §2.6: la baja por WhatsApp no llega sola a ClubCR. */
+    /** PO §2.6: la baja por WhatsApp no llega sola a MiClubCR. */
     bajaReminder: "Si alguien responde BAJA, regístralo aquí:",
     bajaProfileOnly: "Toca su nombre en la lista y registra la baja en su ficha.",
     bajaProfile: "o registra la baja en la ficha del cliente (toca su nombre en la lista).",

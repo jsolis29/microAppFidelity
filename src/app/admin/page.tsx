@@ -15,7 +15,7 @@ export default async function AdminDashboard() {
   const s = await getPlatformStats(actor);
   return (
     <>
-      <PageHeader title="Plataforma" description="Estado global de ClubCR." />
+      <PageHeader title="Plataforma" description="Estado global de MiClubCR." />
       <StatGrid tone="dark" className="lg:grid-cols-4">
         <StatCard tone="dark" label="Negocios registrados" value={formatNumber(s.businesses.total)} icon={<Store />} hint={`${s.businesses.active} activos · ${s.businesses.suspended} suspendidos · ${s.businesses.archived} archivados`} />
         <StatCard tone="dark" label="Clientes" value={formatNumber(s.customers)} icon={<Users />} />

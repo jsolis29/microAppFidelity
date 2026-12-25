@@ -36,7 +36,7 @@ describe("conexión en producción", () => {
   });
 
   it("en Amplify exige el bucket: su disco es de solo lectura", () => {
-    vi.stubEnv("AMPLIFY_APP_NAME", "selloclub");
+    vi.stubEnv("AMPLIFY_APP_NAME", "miclubcr");
     vi.stubEnv("BUCKET_NAME", "");
     resetEnvCache();
     expect(() => env()).toThrow("BUCKET_NAME");

@@ -1,4 +1,4 @@
-// Área del cliente sin la marca de la plataforma: el cliente conoce al negocio, no a ClubCR. Cada pantalla trae su
+// Área del cliente sin la marca de la plataforma: el cliente conoce al negocio, no a MiClubCR. Cada pantalla trae su
 // propio enlace para volver.
 export default function CustomerLayout({ children }: { children: React.ReactNode }) {
   return (

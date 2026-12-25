@@ -4,7 +4,7 @@ import { BrandLink, Section } from "./shared";
 
 const l = t.website.landing;
 
-/** Tarjeta de fidelidad: el registro se hace en ClubCR (APP_URL), donde viven la sesión del cliente y los pases. */
+/** Tarjeta de fidelidad: el registro se hace en MiClubCR (APP_URL), donde viven la sesión del cliente y los pases. */
 export function Loyalty({ site }: Pick<LandingProps, "site">) {
   if (site.programs.length === 0) return null;
   const color = site.business.primaryColor;

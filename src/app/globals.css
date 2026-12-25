@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 /*
- * ClubCR · dirección visual "Barbería clásica" (ver docs/DESIGN.md).
+ * MiClubCR · dirección visual "Barbería clásica" (ver docs/DESIGN.md).
  *   papel cálido · superficie marfil · carbón (primario: barra de navegación, bloque de cifras, botones)
  *   · latón (acento: etiquetas, botón de escanear, cifra destacada). Fraunces para titulares y cifras,
  *   Inter para leer. Cada par texto/fondo está medido (WCAG AA) en docs/DESIGN.md: si cambias un color,

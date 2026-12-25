@@ -144,7 +144,7 @@ export default function Landing() {
       </main>
 
       <footer className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 px-5 py-6 text-sm text-muted-foreground sm:px-8">
-        <span>© {new Date().getFullYear()} ClubCR</span>
+        <span>© {new Date().getFullYear()} MiClubCR</span>
         <Link href="/legal/terminos" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Términos</Link>
         <Link href="/legal/privacidad" className="inline-flex min-h-11 items-center hover:text-foreground hover:underline">Privacidad</Link>
       </footer>

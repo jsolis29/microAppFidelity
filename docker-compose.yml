@@ -2,12 +2,12 @@
 #   cp .env.example .env.docker   # y completar secretos
 #   docker compose up --build
 # La web queda en http://localhost:3000 y los correos en http://localhost:8025 (Mailpit).
-name: selloclub
+name: miclubcr
 
 x-app-env: &app-env
-  DATABASE_URL: postgresql://selloclub_app:${APP_DB_PASSWORD:?define APP_DB_PASSWORD}@postgres:5432/selloclub
+  DATABASE_URL: postgresql://miclubcr_app:${APP_DB_PASSWORD:?define APP_DB_PASSWORD}@postgres:5432/miclubcr
   APP_URL: ${APP_URL:-http://localhost:3000}
-  EMAIL_FROM: ${EMAIL_FROM:-ClubCR <no-reply@clubcr.local>}
+  EMAIL_FROM: ${EMAIL_FROM:-MiClubCR <no-reply@miclubcr.local>}
   SMTP_URL: ${SMTP_URL:-smtp://mailpit:1025}
   CRON_SECRET: ${CRON_SECRET:-}
   LOG_LEVEL: ${LOG_LEVEL:-info}
@@ -33,7 +33,7 @@ services:
       - pgdata:/var/lib/postgresql
       - ./docker/postgres-init.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d selloclub"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d miclubcr"]
       interval: 5s
       timeout: 3s
       retries: 20

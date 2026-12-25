@@ -7,7 +7,7 @@ export function Logo({ href = "/" }: { href?: string }) {
       <span aria-hidden className="grid size-8 -rotate-6 place-items-center rounded-full border-[2.5px] border-brass text-brass">
         <span className="grid size-[22px] place-items-center rounded-full border border-brass font-sans text-[9px] font-bold tracking-tight">CR</span>
       </span>
-      ClubCR
+      MiClubCR
     </Link>
   );
 }

@@ -33,13 +33,13 @@ export default async function setup(project: TestProject) {
   let dir: string | undefined;
 
   if (!url) {
-    dir = fs.mkdtempSync(path.join(os.tmpdir(), "selloclub-test-"));
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "miclubcr-test-"));
     const db = await startEmbeddedPostgres({
       dataDir: path.join(dir, "pg"),
       port: await freePort(),
       persistent: false,
-      database: "selloclub_test",
-      appUser: "selloclub_app",
+      database: "miclubcr_test",
+      appUser: "miclubcr_app",
       appPassword: "test_only_password",
     });
     url = db.url;

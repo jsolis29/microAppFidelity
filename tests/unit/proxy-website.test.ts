@@ -8,7 +8,7 @@ const request = (url: string, headers: Record<string, string> = {}) =>
 describe("proxy: dominio propio del sitio web", () => {
   const original = process.env.APP_URL;
   beforeEach(() => {
-    process.env.APP_URL = "https://app.clubcr.net";
+    process.env.APP_URL = "https://app.miclubcr.com";
   });
   afterEach(() => {
     process.env.APP_URL = original;
@@ -31,16 +31,16 @@ describe("proxy: dominio propio del sitio web", () => {
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/sitio/esteticapatitos.com/admin");
   });
 
-  it("en un dominio propio /favicon.ico es el ícono del negocio; en la plataforma, el de ClubCR", () => {
+  it("en un dominio propio /favicon.ico es el ícono del negocio; en la plataforma, el de MiClubCR", () => {
     const res = proxy(request("https://www.esteticapatitos.com/favicon.ico"));
     expect(new URL(res.headers.get("x-middleware-rewrite")!).pathname).toBe("/api/sites/esteticapatitos.com/icon");
-    expect(proxy(request("https://app.clubcr.net/favicon.ico")).headers.get("x-middleware-rewrite")).toBeNull();
+    expect(proxy(request("https://app.miclubcr.com/favicon.ico")).headers.get("x-middleware-rewrite")).toBeNull();
   });
 
   it("el host de la plataforma sigue igual", () => {
-    const res = proxy(request("https://app.clubcr.net/admin"));
+    const res = proxy(request("https://app.miclubcr.com/admin"));
     expect(res.headers.get("x-middleware-rewrite")).toBeNull();
     expect(res.headers.get("location")).toContain("/entrar");
-    expect(proxy(request("https://app.clubcr.net/n/patitos")).headers.get("x-middleware-rewrite")).toBeNull();
+    expect(proxy(request("https://app.miclubcr.com/n/patitos")).headers.get("x-middleware-rewrite")).toBeNull();
   });
 });

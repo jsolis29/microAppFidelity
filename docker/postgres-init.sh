@@ -5,6 +5,6 @@
 set -eu
 psql -v ON_ERROR_STOP=1 --username "$POSTGRES_USER" --dbname postgres \
   -v app_password="$APP_DB_PASSWORD" <<'SQL'
-CREATE ROLE selloclub_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB PASSWORD :'app_password';
-CREATE DATABASE selloclub OWNER selloclub_app ENCODING 'UTF8' TEMPLATE template0;
+CREATE ROLE miclubcr_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEROLE NOCREATEDB PASSWORD :'app_password';
+CREATE DATABASE miclubcr OWNER miclubcr_app ENCODING 'UTF8' TEMPLATE template0;
 SQL

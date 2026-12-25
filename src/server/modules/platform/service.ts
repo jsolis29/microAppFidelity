@@ -16,13 +16,13 @@ import { requestStaffPasswordReset } from "@/server/modules/auth/service";
 export const platformSettingsSchema = z.object({
   general: z
     .object({
-      platformName: z.string().trim().min(2).max(60).default("ClubCR"),
+      platformName: z.string().trim().min(2).max(60).default("MiClubCR"),
       supportEmail: z.string().trim().email().or(z.literal("")).default(""),
       defaultCountry: z.string().regex(/^[A-Z]{2}$/).default(LOCALE_DEFAULTS.country),
       defaultTimezone: z.string().default(LOCALE_DEFAULTS.timezone),
       defaultCurrency: z.string().regex(/^[A-Z]{3}$/).default(LOCALE_DEFAULTS.currency),
     })
-    .default({ platformName: "ClubCR", supportEmail: "", defaultCountry: LOCALE_DEFAULTS.country, defaultTimezone: LOCALE_DEFAULTS.timezone, defaultCurrency: LOCALE_DEFAULTS.currency }),
+    .default({ platformName: "MiClubCR", supportEmail: "", defaultCountry: LOCALE_DEFAULTS.country, defaultTimezone: LOCALE_DEFAULTS.timezone, defaultCurrency: LOCALE_DEFAULTS.currency }),
   branding: z
     .object({ primaryColor: hexColor.default("#111827"), accentColor: hexColor.default("#F59E0B") })
     .default({ primaryColor: "#111827", accentColor: "#F59E0B" }),

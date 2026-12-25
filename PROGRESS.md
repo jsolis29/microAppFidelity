@@ -1,6 +1,6 @@
-# ClubCR — Progreso
+# MiClubCR — Progreso
 
-Última actualización: 2026-12-23 · Rama: `fix/formularios-conservan-datos`
+Última actualización: 2026-12-25 · Rama: `feature/miclubcr`
 
 ## Funcionalidades terminadas
 
@@ -353,7 +353,7 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   `favicon.ico`), asuntos de correo, términos, nombre del archivo `.pkpass` y valores por defecto (`platformName`,
   `EMAIL_FROM`). Los nombres internos se quedan: rol y base `selloclub*`, app y perfil de AWS `selloclub`, nombre del
   paquete, claves de `localStorage` y el admin del seed.
-- Dominio previsto `clubcr.net`, con un subdominio por cliente (`sirius.clubcr.net`): ya funciona con el proxy actual;
+- Dominio previsto `miclubcr.com` (reemplaza a `clubcr.net` desde el 2026-12-25; se compra en Cloudflare), con un subdominio por cliente (`sirius.miclubcr.com`): ya funciona con el proxy actual;
   pasos en `docs/DEPLOYMENT.md` §4c y prueba en `tests/unit/website-domain.test.ts`.
 - En el panel, el servicio de una cita o una visita sin cita se elige en una lista desplegable, como en la reserva pública.
 - La página principal muestra también la agenda (sección "Agenda y citas" con un ejemplo del día) y su descripción la menciona.
@@ -401,6 +401,21 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Agenda: abre en la vista de **semana** por defecto; la vista de día es `?vista=dia`. Los enlaces a un día concreto (día de la semana,
   "Mis citas de hoy", después de agendar, volver desde una cita, aviso de citas afectadas) abren el día. Los enlaces viejos con
   `?vista=semana` siguen funcionando.
+
+## Nombre MiClubCR (2026-12-25, rama `feature/miclubcr`)
+
+- La marca visible pasa de ClubCR a **MiClubCR** (textos, logo, correos, términos, `.pkpass`) y el dominio es `miclubcr.com`.
+- También cambian los nombres internos: base `miclubcr`, rol `miclubcr_app`, paquete, logs, CI, Docker, claves de `localStorage`
+  y admin del seed (`admin@miclubcr.local`). Quien tenga una base local o de Docker con el nombre anterior debe renombrarla
+  o crearla de nuevo, y cambiar `DATABASE_URL` en su `.env`.
+- Amplify no permite renombrar una app: se creó una nueva, `miclubcr` (la de `amplify.jsonc`), para producción, con un bucket S3
+  propio conectado. Todavía no tiene despliegues. La base RDS `miclubcr-production` se estaba creando al escribir esto.
+- Siguen como `selloclub`: el perfil local de AWS y la app anterior con su `preview` (RDS, bucket, rol). Para desplegar ahí:
+  `aws amplifygen3 deploy --app selloclub`.
+- Antes del primer cliente real: red privada con grupo de seguridad propio (hoy comparte el de `preview`) y respaldos de más
+  de 1 día (el plan gratuito de AWS no lo permite).
+- SES verificó `miclubcr.com` (us-east-2); sigue en modo de prueba hasta pedir acceso a producción.
+- Pendiente fuera del código: el nombre guardado en Ajustes de la plataforma en `preview` y su `EMAIL_FROM`.
 
 ## Bloqueos (externos)
 

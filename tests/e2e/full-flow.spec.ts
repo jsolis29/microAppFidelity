@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { waitForLink } from "./mailbox";
 
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@selloclub.local";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@miclubcr.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "admin-dev-password-1";
 const run = Date.now().toString(36);
 const slug = `heladeria-e2e-${run}`;
@@ -82,10 +82,10 @@ test("flujo completo: negocio → programa → cliente → sellos → canje", as
 
   // El área del cliente no lleva el logo de la plataforma; vuelve a Mis tarjetas y de ahí al inicio.
   const cardUrl = customer.url();
-  await expect(customer.getByRole("link", { name: /ClubCR/ })).toHaveCount(0);
+  await expect(customer.getByRole("link", { name: /MiClubCR/ })).toHaveCount(0);
   await customer.getByRole("link", { name: "Mis tarjetas", exact: true }).click();
   await expect(customer).toHaveURL(/\/mis-tarjetas$/);
-  await expect(customer.getByRole("link", { name: /ClubCR/ })).toHaveCount(0);
+  await expect(customer.getByRole("link", { name: /MiClubCR/ })).toHaveCount(0);
   await customer.getByRole("link", { name: "Volver al inicio" }).click();
   await expect(customer).toHaveURL(/\/$/);
   await customer.goto(cardUrl);

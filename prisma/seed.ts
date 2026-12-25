@@ -16,7 +16,7 @@ if (process.env.NODE_ENV === "production") {
   process.exit(1);
 }
 
-const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || "selloclub-demo-123";
+const DEMO_PASSWORD = process.env.SEED_DEMO_PASSWORD || "miclubcr-demo-123";
 
 async function upsertUser(email: string, name: string, password: string, platformRole: "USER" | "SUPER_ADMIN" = "USER") {
   const db = prismaBase();
@@ -26,7 +26,7 @@ async function upsertUser(email: string, name: string, password: string, platfor
 }
 
 async function main() {
-  const adminEmail = (process.env.SEED_SUPER_ADMIN_EMAIL || "admin@selloclub.local").toLowerCase();
+  const adminEmail = (process.env.SEED_SUPER_ADMIN_EMAIL || "admin@miclubcr.local").toLowerCase();
   const adminPassword = process.env.SEED_SUPER_ADMIN_PASSWORD || randomBytes(12).toString("base64url");
   const adminExists = await prismaBase().user.findUnique({ where: { email: adminEmail } });
   await upsertUser(adminEmail, "Administrador", adminPassword, "SUPER_ADMIN");

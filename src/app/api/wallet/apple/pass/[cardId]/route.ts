@@ -13,7 +13,7 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/wallet/apple/pa
     return new Response(new Uint8Array(body), {
       headers: {
         "Content-Type": "application/vnd.apple.pkpass",
-        "Content-Disposition": 'attachment; filename="clubcr.pkpass"',
+        "Content-Disposition": 'attachment; filename="miclubcr.pkpass"',
         "Cache-Control": "no-store",
       },
     });

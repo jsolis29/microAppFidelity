@@ -106,7 +106,7 @@ export async function lookupCard(actor: StaffActor, businessId: string, rawCode:
   assertPermission(actor, "card:read", businessId);
   await enforceRateLimit(`lookup:${actor.userId}`, 120, 60);
   const code = normalizeCardCode(rawCode ?? "");
-  if (!code) throw new AppError("VALIDATION", "El código escaneado no es una tarjeta de ClubCR.");
+  if (!code) throw new AppError("VALIDATION", "El código escaneado no es una tarjeta de MiClubCR.");
   const card = await withTenant(businessId, (tx) => tx.loyaltyCard.findFirst({ where: { publicCode: code, businessId }, select: { id: true } }));
   // Tarjeta de otro negocio o inexistente: misma respuesta.
   if (!card) throw errors.notFound("La tarjeta");

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1.7
-# ClubCR: imagen multi-etapa.
+# MiClubCR: imagen multi-etapa.
 #   target "runner" (por defecto): servidor web Next.js standalone, sin devDependencies.
 #   target "tools": migraciones, worker de wallets, CLI de administración (usa tsx/prisma).
 

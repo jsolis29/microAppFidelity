@@ -6,7 +6,7 @@ import { waitForLink } from "./mailbox";
  * al cambiar el enlace, el anterior deja de existir. El enlace de un salón solo muestra ese salón.
  * Mismo entorno que barbershop.spec.ts (dev server + BD sembrada + buzón de .data/dev-mail).
  */
-const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@selloclub.local";
+const ADMIN_EMAIL = process.env.E2E_ADMIN_EMAIL ?? "admin@miclubcr.local";
 const ADMIN_PASSWORD = process.env.E2E_ADMIN_PASSWORD ?? "admin-dev-password-1";
 const run = Date.now().toString(36);
 const slug = `salon-e2e-${run}`;

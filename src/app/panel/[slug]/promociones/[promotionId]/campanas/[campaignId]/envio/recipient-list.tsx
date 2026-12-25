@@ -15,7 +15,7 @@ import type { OpenResult } from "@/server/modules/messaging/campaign-send";
 import { isQuietHours, type RecipientStatus } from "@/server/modules/messaging/send-domain";
 
 const s = t.send;
-const NIGHT_DISMISSED_KEY = "selloclub:send-night-dismissed";
+const NIGHT_DISMISSED_KEY = "miclubcr:send-night-dismissed";
 
 export interface RecipientRow {
   id: string;

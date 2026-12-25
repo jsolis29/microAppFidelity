@@ -4,7 +4,7 @@ This file guides Claude Code when working in this repository.
 
 ## What this is
 
-**ClubCR** (formerly SelloClub; internal names such as the DB role, the Amplify app and the AWS profile keep `selloclub`): a multi-tenant SaaS for digital stamp loyalty cards (businesses, programs, customers,
+**MiClubCR** (formerly SelloClub, then ClubCR; the local AWS profile and the old Amplify app, with its preview resources, keep `selloclub`): a multi-tenant SaaS for digital stamp loyalty cards (businesses, programs, customers,
 stamps, rewards, Apple/Google Wallet). The UI is in Spanish and mobile-first. It is a modular
 monolith. Next.js 16 (App Router, Server Actions) serves web and API, and a separate worker
 process uses the same code.

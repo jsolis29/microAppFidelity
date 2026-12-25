@@ -66,6 +66,7 @@
   },
   "overrides": {
     "joi": "18.3.2",
+    "mysql2": "^3.27.0",
     "effect": "^3.22.1"
   },
   "scripts": {

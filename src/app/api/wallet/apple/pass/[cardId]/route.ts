@@ -1,10 +1,13 @@
 import { AppError } from "@/server/lib/errors";
 import { logger } from "@/server/lib/logger";
+import { ipRateLimited } from "@/server/lib/rate-limit";
 import { issueApplePassForCustomer } from "@/server/wallet/service";
 import { getCustomerActor } from "@/server/web/session";
 
 /** Descarga del .pkpass para el cliente autenticado (solo sus propias tarjetas). */
-export async function GET(_req: Request, ctx: RouteContext<"/api/wallet/apple/pass/[cardId]">) {
+export async function GET(req: Request, ctx: RouteContext<"/api/wallet/apple/pass/[cardId]">) {
+  // Firmar un pase es costoso (cripto): se topa por IP antes de la sesión y la firma.
+  if (await ipRateLimited(req, "apple-pass", 60, 60)) return new Response(null, { status: 429 });
   const customer = await getCustomerActor();
   if (!customer) return Response.json({ error: "Debes abrir tus tarjetas primero." }, { status: 401 });
   const { cardId } = await ctx.params;

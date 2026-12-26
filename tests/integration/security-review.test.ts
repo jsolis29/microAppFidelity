@@ -5,7 +5,12 @@ const web = vi.hoisted(() => ({ headers: new Headers() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ headers: async () => web.headers, cookies: async () => ({ get: () => undefined }) }));
 
+import { GET as filesGet } from "@/app/api/files/[...key]/route";
+import { GET as siteIconGet } from "@/app/api/sites/[site]/icon/route";
+import { GET as applePassGet } from "@/app/api/wallet/apple/pass/[cardId]/route";
 import { GET as appleGet } from "@/app/api/wallet/apple/v1/[...path]/route";
+import { GET as googleSaveGet } from "@/app/api/wallet/google/save/[cardId]/route";
+import { POST as waHookPost } from "@/app/api/webhooks/whatsapp/[businessId]/route";
 import { resolveCustomerActor } from "@/server/auth/session-store";
 import { disconnectPrisma, prismaBase } from "@/server/db/client";
 import { withTenant } from "@/server/db/tenant";
@@ -37,6 +42,44 @@ describe("IP del visitante", () => {
     });
     const keys = await prismaBase().rateLimitBucket.findMany({ where: { key: { in: ["apple-ws:203.0.113.200", "apple-ws:198.51.100.72"] } } });
     expect(keys.map((k) => k.key)).toEqual(["apple-ws:198.51.100.72"]);
+  });
+});
+
+describe("rutas públicas pesadas: tope por IP (anti-DoS)", () => {
+  // Deja un cubo por IP ya en el tope para la ventana actual; la siguiente petición debe cortarse con 429.
+  const atLimit = (key: string, count: number) => prismaBase().rateLimitBucket.create({ data: { key, windowStart: new Date(), count } });
+  const xff = (ip: string) => ({ "x-forwarded-for": `198.51.100.1, ${ip}` });
+
+  it("el ícono del sitio (render con sharp) se topa por IP", async () => {
+    await atLimit("site-icon:203.0.113.11", 120);
+    const res = await siteIconGet(new Request("http://localhost/api/sites/x/icon", { headers: xff("203.0.113.11") }), { params: Promise.resolve({ site: "x" }) });
+    expect(res.status).toBe(429);
+  });
+
+  it("las imágenes públicas se topan por IP", async () => {
+    await atLimit("files:203.0.113.12", 300);
+    const res = await filesGet(new Request("http://localhost/api/files/x.png", { headers: xff("203.0.113.12") }), { params: Promise.resolve({ key: ["x.png"] }) });
+    expect(res.status).toBe(429);
+  });
+
+  it("el webhook de WhatsApp se topa por IP antes de consultar y descifrar", async () => {
+    await atLimit("wa-hook:203.0.113.13", 600);
+    const res = await waHookPost(new Request("http://localhost/api/webhooks/whatsapp/x", { method: "POST", body: "{}", headers: xff("203.0.113.13") }), {
+      params: Promise.resolve({ businessId: "x" }),
+    });
+    expect(res.status).toBe(429);
+  });
+
+  it("la emisión de pases Apple se topa por IP antes de la sesión y la firma", async () => {
+    await atLimit("apple-pass:203.0.113.14", 60);
+    const res = await applePassGet(new Request("http://localhost/api/wallet/apple/pass/x", { headers: xff("203.0.113.14") }), { params: Promise.resolve({ cardId: "x" }) });
+    expect(res.status).toBe(429);
+  });
+
+  it("el enlace de Google Wallet se topa por IP antes de la sesión y la firma", async () => {
+    await atLimit("google-save:203.0.113.15", 60);
+    const res = await googleSaveGet(new Request("http://localhost/api/wallet/google/save/x", { headers: xff("203.0.113.15") }), { params: Promise.resolve({ cardId: "x" }) });
+    expect(res.status).toBe(429);
   });
 });
 

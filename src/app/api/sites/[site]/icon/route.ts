@@ -1,4 +1,5 @@
 import { logger } from "@/server/lib/logger";
+import { ipRateLimited } from "@/server/lib/rate-limit";
 import { monogramSvg } from "@/server/modules/website/domain";
 import { renderSiteIcon } from "@/server/modules/website/icon";
 import { getSiteIconSource } from "@/server/modules/website/service";
@@ -18,6 +19,9 @@ const HEADERS = {
 } as const;
 
 export async function GET(req: Request, ctx: RouteContext<"/api/sites/[site]/icon">) {
+  // El favicon se sirve por CDN, pero variando la query (?v=, ?apple=1) se puede saltar la caché y forzar el render
+  // con sharp en el origen. Un tope por IP evita agotar CPU desde una sola conexión.
+  if (await ipRateLimited(req, "site-icon", 120, 60)) return new Response(null, { status: 429 });
   const { site } = await ctx.params;
   const apple = new URL(req.url).searchParams.get("apple") === "1";
   const source = await getSiteIconSource(site);

@@ -1,4 +1,6 @@
 import { prismaBase } from "@/server/db/client";
+import { env } from "@/server/env";
+import { clientIp, ipKey } from "./client-ip";
 import { errors } from "./errors";
 
 /**
@@ -19,6 +21,16 @@ export async function hitRateLimit(key: string, limit: number, windowSeconds: nu
 
 export async function enforceRateLimit(key: string, limit: number, windowSeconds: number): Promise<void> {
   if (!(await hitRateLimit(key, limit, windowSeconds))) throw errors.rateLimited();
+}
+
+/**
+ * Límite por IP para route handlers públicos. Devuelve true si se superó (hay que responder 429).
+ * Se corta ANTES del trabajo caro (consultas, descifrado, render con sharp, firma de pases) para que una ráfaga
+ * desde una sola conexión no agote CPU ni la base. La IP se toma de X-Forwarded-For de forma no falsificable.
+ */
+export async function ipRateLimited(req: Request, prefix: string, limit: number, windowSeconds: number): Promise<boolean> {
+  const ip = ipKey(clientIp(req.headers.get("x-forwarded-for"), env().TRUSTED_PROXY_HOPS));
+  return !(await hitRateLimit(`${prefix}:${ip}`, limit, windowSeconds));
 }
 
 /** Limpieza periódica (llamada por el worker). */

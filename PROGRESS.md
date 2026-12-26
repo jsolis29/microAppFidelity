@@ -305,6 +305,39 @@ Desplegado en `preview` con `TRUSTED_PROXY_HOPS=4`: las IP inventadas ya no cuen
 
 Pendiente: base de datos en red privada; segundo factor para el super admin.
 
+## Endurecimiento anti-DoS de rutas públicas (2026-12-26, rama `security/rate-limit-dos`)
+
+Revisión de seguridad enfocada (no auditoría completa). La app ya estaba bien: RLS forzado, autorización en la
+capa de servicio, Zod en toda entrada, cabeceras de seguridad completas (HSTS, X-Frame-Options DENY, CSP con nonce
+por petición en `src/proxy.ts`), y rate limiting por IP/correo ya aplicado a login, recuperación, invitaciones,
+agendado público, alta de tarjeta, canje y el servicio web de Apple. No se encontraron fugas entre negocios ni
+endpoints sin autorizar. **No se ejecutó el agente Decepticon** (código de terceros que lanzaría ataques activos y
+requiere sus propias llaves/infra): correrlo de forma autónoma no es seguro; hacerlo acompañado si se desea.
+
+Agregado (todo con tope por IP no falsificable, cortando ANTES del trabajo caro; detalle en `docs/REVISION-SEGURIDAD-2026-12.md`):
+
+- Helper común `ipRateLimited(req, prefijo, límite, ventana)` en `src/server/lib/rate-limit.ts`; el servicio web de
+  Apple se refactorizó para usarlo (misma clave `apple-ws`).
+- `/api/sites/[site]/icon` (render con sharp + consulta): 120/min por IP. Era el vector más fuerte (CPU) porque
+  variando la query se puede saltar la caché del CDN.
+- `/api/files/[...key]` (lectura de almacenamiento): 300/min por IP.
+- `/api/webhooks/whatsapp/[businessId]` GET y POST: 600/min por IP (alto a propósito para no afectar a Meta),
+  antes de la consulta y el descifrado del App Secret.
+- `/api/wallet/apple/pass/[cardId]` y `/api/wallet/google/save/[cardId]` (firma de pases, cripto): 60/min por IP.
+
+Tests nuevos en `tests/integration/security-review.test.ts` (5): cada ruta responde 429 al superar el tope.
+`npm test` 797/797, lint, typecheck y build en verde.
+
+Limpieza: quitadas 4 dependencias sin uso (`@radix-ui/react-{dropdown-menu,label,select,tabs}`; -17 paquetes). NO se
+tocó `@aws-amplifygen3/adapter-nextjs` (lo usa el build de Amplify aunque no se importe) ni `tests/support/server-only-stub.ts`
+(falso positivo de knip: es el alias de `server-only` en `vitest.config.ts`). Lista de exports/types sin usar para
+podar a mano en el reporte.
+
+Pendiente: definir `TRUSTED_PROXY_HOPS` en `production` (sin ella, cuenta la IP del borde, no la del visitante);
+base de datos en red privada; segundo factor para el super admin; tarea programada que llame `/api/cron/whatsapp`
+(con Amplify Pro). La verificación visual real de móvil/escritorio quedó pendiente de hacer en vivo (el código de
+navegación y responsive se revisó y está correcto).
+
 ## Sitio web del negocio, fase 1 (2026-12-22, rama `feature/sitio-web`)
 
 - El super admin activa el sitio web de un negocio, le pone dominio propio y plantilla, y edita su contenido

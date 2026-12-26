@@ -8,6 +8,7 @@ import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
 import { registerCustomerInPersonTx, withOptionalNewCustomer } from "@/server/modules/cards/service";
 import { getPlatformSettings } from "@/server/modules/platform/service";
+import { enqueueConfirmation } from "@/server/modules/whatsapp/enqueue";
 import {
   ANONYMOUS_WALK_IN_NAME,
   bookingWindowProblem,
@@ -170,7 +171,10 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
     if (data.repeatWeeks && data.repeatMonths) {
       const plan = await planSeriesTx(tx, { businessId, professionalId: professional.id, durationMinutes: service.durationMinutes, startsAt: data.startsAt, everyWeeks: data.repeatWeeks, months: data.repeatMonths, now });
       assertSkippedAcknowledged(plan, data.seriesSkipped);
-      return createSeriesTx(tx, actor, { businessId, everyWeeks: data.repeatWeeks, plan, appointment: base, professionalName: await professionalName(tx, businessId, professional.id) }, ctx);
+      const first = await createSeriesTx(tx, actor, { businessId, everyWeeks: data.repeatWeeks, plan, appointment: base, professionalName: await professionalName(tx, businessId, professional.id) }, ctx);
+      // Una sola confirmación por serie; cada cita tendrá su recordatorio.
+      if (first.status === "CONFIRMED") await enqueueConfirmation(tx, businessId, first, now);
+      return first;
     }
     const appointment = await tx.appointment.create({
       data: { businessId, ...base, startsAt: data.startsAt, endsAt: new Date(data.startsAt.getTime() + service.durationMinutes * 60_000), createdById: actor.userId },
@@ -190,6 +194,7 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
       metadata: { professionalId: professional.id, serviceId: service.id, startsAt: appointment.startsAt.toISOString(), guest: !data.profileId, confirmed: data.confirmed },
       ip: ctx.ip,
     });
+    if (appointment.status === "CONFIRMED") await enqueueConfirmation(tx, businessId, appointment, now);
     return appointment;
   }).catch(rethrowSlotTaken);
 }
@@ -361,6 +366,7 @@ async function transition(
       metadata: { from: before.status, to, ...(to === "CANCELLED" ? { withReason: Boolean(extra.cancelReason) } : {}) },
       ip: ctx.ip,
     });
+    if (to === "CONFIRMED") await enqueueConfirmation(tx, businessId, updated, now);
     if (to === "COMPLETED") return afterAttendanceRecorded(tx, actor, updated, ctx, now);
     return updated;
   });

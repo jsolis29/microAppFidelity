@@ -122,7 +122,13 @@ test("barbería: cita → completar → dar sello → +1 sello en la tarjeta", a
   await customer.reload();
   await expect(customer.getByRole("img", { name: /1 de 5 sellos/ })).toBeVisible();
 
-  // 8. Cita que se repite cada 15 días durante 1 año: se ven las fechas antes de guardar y se cancela completa
+  // 8. El super admin activa WhatsApp en modo simulado (no envía nada)
+  const businessUrl = admin.url();
+  await admin.getByLabel("Modo", { exact: true }).selectOption("SIMULATED");
+  await admin.getByRole("button", { name: "Guardar WhatsApp" }).click();
+  await expect(admin.getByText("WhatsApp guardado")).toBeVisible();
+
+  // 9. Cita que se repite cada 15 días durante 1 año: se ven las fechas antes de guardar y se cancela completa
   await owner.goto(`/panel/${slug}/agenda/nueva`);
   await service.selectOption((await service.getByRole("option", { name: /Corte rápido/ }).getAttribute("value"))!);
   const tomorrow = new Date(Date.parse(`${await owner.getByLabel("Fecha", { exact: true }).inputValue()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
@@ -132,12 +138,20 @@ test("barbería: cita → completar → dar sello → +1 sello en la tarjeta", a
   await expect(owner.getByText(/Se agendan 2[67] citas a la misma hora/)).toBeVisible();
   await owner.getByRole("button", { name: "Cliente sin registro" }).click();
   await owner.getByLabel("Nombre", { exact: true }).fill(`Fijo ${run}`);
+  await owner.getByLabel("Teléfono (opcional)").fill("+506 8888 1234");
   if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/recurrente-nueva.png`, fullPage: true });
   await owner.getByRole("button", { name: /^Agendar 2[67] citas$/ }).click();
   await expect(owner.getByText(`Fijo ${run}`)).toBeVisible();
   await expect(owner.getByText("Se repite")).toBeVisible();
   await owner.getByRole("link", { name: "Gestionar" }).first().click();
   await expect(owner.getByText(/Cada 15 días · hasta el/)).toBeVisible();
+  await admin.goto(businessUrl);
+  await admin.getByRole("button", { name: "Procesar pendientes ahora" }).click();
+  await expect(admin.getByText("Pendientes procesados")).toBeVisible();
+  if (process.env.E2E_SHOTS) await admin.screenshot({ path: `${process.env.E2E_SHOTS}/whatsapp-admin.png`, fullPage: true });
+  await owner.reload();
+  await expect(owner.getByText("Modo simulado: estos mensajes no le llegan al cliente.")).toBeVisible();
+  await expect(owner.getByText("Enviado", { exact: true })).toBeVisible();
   if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/recurrente-ficha.png` });
   await owner.getByRole("button", { name: /Cancelar esta y las siguientes/ }).click();
   await owner.getByRole("alertdialog").getByRole("button", { name: "Cancelar las citas" }).click();

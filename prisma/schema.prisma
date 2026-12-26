@@ -415,6 +415,8 @@ model Business {
   appointments       Appointment[]
   appointmentEvents  AppointmentEvent[]
   appointmentSeries  AppointmentSeries[]
+  whatsappAccount    WhatsappAccount?
+  whatsappMessages   WhatsappMessage[]
   consentRecords     ConsentRecord[]
   promotions         Promotion[]
   contactExclusions  ContactExclusion[]
@@ -867,12 +869,13 @@ model Appointment {
   createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  series       AppointmentSeries?       @relation(fields: [seriesId, businessId], references: [id, businessId], onDelete: NoAction)
-  business     Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
-  professional Professional             @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: NoAction)
-  service      CatalogService           @relation(fields: [serviceId, businessId], references: [id, businessId], onDelete: NoAction)
-  profile      CustomerBusinessProfile? @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: NoAction)
-  events       AppointmentEvent[]
+  series           AppointmentSeries?       @relation(fields: [seriesId, businessId], references: [id, businessId], onDelete: NoAction)
+  business         Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  professional     Professional             @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: NoAction)
+  service          CatalogService           @relation(fields: [serviceId, businessId], references: [id, businessId], onDelete: NoAction)
+  profile          CustomerBusinessProfile? @relation(fields: [profileId, businessId], references: [id, businessId], onDelete: NoAction)
+  events           AppointmentEvent[]
+  whatsappMessages WhatsappMessage[]
 
   @@unique([id, businessId])
   @@index([businessId, startsAt])
@@ -881,6 +884,92 @@ model Appointment {
   @@index([profileId])
   @@index([seriesId, startsAt])
   @@map("appointments")
+}
+
+enum WhatsappMode {
+  OFF
+  /// Todo el proceso sin enviar nada.
+  SIMULATED
+  /// WhatsApp Cloud API de Meta, con el número y las credenciales del propio negocio.
+  META
+}
+
+enum WhatsappMessageKind {
+  CONFIRMATION
+  REMINDER
+  TEST
+}
+
+enum WhatsappMessageStatus {
+  QUEUED
+  SENDING
+  SENT
+  DELIVERED
+  READ
+  FAILED
+  SKIPPED
+}
+
+/// WhatsApp de UN negocio (mensajes automáticos de citas). Lo configura el super admin.
+model WhatsappAccount {
+  businessId                 String       @id @map("business_id") @db.Uuid
+  mode                       WhatsappMode @default(OFF)
+  confirmationEnabled        Boolean      @default(true) @map("confirmation_enabled")
+  reminderEnabled            Boolean      @default(true) @map("reminder_enabled")
+  reminderHours              Int          @default(24) @map("reminder_hours")
+  wabaId                     String?      @map("waba_id")
+  phoneNumberId              String?      @unique @map("phone_number_id")
+  /// Número y nombre que informa Meta al probar la conexión.
+  displayPhone               String?      @map("display_phone")
+  verifiedName               String?      @map("verified_name")
+  /// Cifrados con MESSAGING_ENCRYPTION_KEY (src/server/lib/secret-box.ts). Nunca se muestran ni se registran.
+  accessTokenEnc             String?      @map("access_token_enc")
+  appSecretEnc               String?      @map("app_secret_enc")
+  /// Se copia en la configuración del webhook de Meta.
+  verifyToken                String       @map("verify_token")
+  confirmationTemplateStatus String?      @map("confirmation_template_status")
+  reminderTemplateStatus     String?      @map("reminder_template_status")
+  lastCheckedAt              DateTime?    @map("last_checked_at") @db.Timestamptz(3)
+  /// Código del último problema de la cuenta (p. ej. AUTH). null = sin problemas.
+  lastError                  String?      @map("last_error")
+  createdAt                  DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                  DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business Business @relation(fields: [businessId], references: [id], onDelete: Cascade)
+
+  @@map("whatsapp_accounts")
+}
+
+/// Cola e historial de mensajes automáticos. Sin teléfono, nombre ni texto: se leen de la cita al enviar.
+model WhatsappMessage {
+  id                  String                @id @default(uuid(7)) @db.Uuid
+  businessId          String                @map("business_id") @db.Uuid
+  appointmentId       String?               @map("appointment_id") @db.Uuid
+  kind                WhatsappMessageKind
+  status              WhatsappMessageStatus @default(QUEUED)
+  simulated           Boolean               @default(false)
+  /// Hora de la cita para la que se creó: si la cita se mueve, el mensaje deja de valer.
+  appointmentStartsAt DateTime?             @map("appointment_starts_at") @db.Timestamptz(3)
+  attempts            Int                   @default(0)
+  nextAttemptAt       DateTime              @default(now()) @map("next_attempt_at") @db.Timestamptz(3)
+  lockedUntil         DateTime?             @map("locked_until") @db.Timestamptz(3)
+  providerMessageId   String?               @unique @map("provider_message_id")
+  /// Código del motivo cuando no se envió o falló.
+  reason              String?
+  providerErrorCode   Int?                  @map("provider_error_code")
+  sentAt              DateTime?             @map("sent_at") @db.Timestamptz(3)
+  deliveredAt         DateTime?             @map("delivered_at") @db.Timestamptz(3)
+  readAt              DateTime?             @map("read_at") @db.Timestamptz(3)
+  createdAt           DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  business    Business     @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointment Appointment? @relation(fields: [appointmentId, businessId], references: [id, businessId], onDelete: NoAction)
+
+  @@index([status, nextAttemptAt])
+  @@index([businessId, createdAt])
+  @@index([appointmentId])
+  @@map("whatsapp_messages")
 }
 
 /// Serie de citas recurrentes (misma hora local cada N semanas). Las citas se crean todas al guardar.

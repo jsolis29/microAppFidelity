@@ -39,6 +39,9 @@ const schema = z.object({
   /** Secreto (≥32 caracteres) para derivar los authenticationToken de los pases de Apple. */
   WALLET_AUTH_SECRET: optional,
 
+  /** Clave de 32 bytes en base64 (`openssl rand -base64 32`) que cifra las credenciales de WhatsApp de los negocios. */
+  MESSAGING_ENCRYPTION_KEY: optional,
+
   // Apple Wallet (todas necesarias para habilitar la integración)
   APPLE_PASS_TYPE_ID: optional,
   APPLE_TEAM_ID: optional,

@@ -103,6 +103,8 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
         businessId: b.id,
         status: { in: [...ACTIVE_APPOINTMENT_STATUSES] },
         startsAt: { gte: now },
+        // Las citas fijas que agendó el negocio no gastan el cupo en línea del cliente.
+        seriesId: null,
         OR: [{ guestPhone: e164 }, { profile: { phoneE164: e164 } }],
       },
     });

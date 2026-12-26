@@ -102,6 +102,15 @@ export function statusAfterReschedule(): AppointmentStatus {
   return "PENDING";
 }
 
+/**
+ * Ventana al reprogramar: la normal, salvo que la cita ya esté más lejos (una recurrente del mes 8). En ese caso se
+ * puede mover hasta la misma cantidad de días después de su fecha actual.
+ */
+export function rescheduleWindowDays(currentStartsAt: Date, now: Date): number {
+  const ahead = Math.ceil((currentStartsAt.getTime() - now.getTime()) / 86_400_000);
+  return ahead > BOOKING_WINDOW_DAYS ? ahead + BOOKING_WINDOW_DAYS : BOOKING_WINDOW_DAYS;
+}
+
 export type BookingWindowProblem = "PAST" | "TOO_FAR";
 
 /** ¿El inicio cae dentro de la ventana de reserva? */

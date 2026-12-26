@@ -9,7 +9,7 @@ import { AppError } from "@/server/lib/errors";
 import { getBookingSetup } from "@/server/modules/barbershop/agenda-service";
 import { parseLocalDate } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
-import { createAppointmentAction, findSlotsAction, searchAgendaCustomersAction } from "../actions";
+import { createAppointmentAction, findSlotsAction, previewSeriesAction, searchAgendaCustomersAction } from "../actions";
 import { BookingForm } from "../booking-form";
 
 export const metadata = { title: "Nueva cita" };
@@ -46,6 +46,7 @@ export default async function NewAppointmentPage({ params, searchParams }: PageP
               mode="create"
               action={createAppointmentAction.bind(null, slug)}
               findSlots={findSlotsAction.bind(null, slug)}
+              previewSeries={previewSeriesAction.bind(null, slug)}
               searchCustomers={can(b.actor, "customer:read", b.businessId) ? searchAgendaCustomersAction.bind(null, slug) : null}
               services={setup.services.map((s) => ({ id: s.id, label: serviceOptionLabel(s, setup.currency) }))}
               professionals={setup.professionals}

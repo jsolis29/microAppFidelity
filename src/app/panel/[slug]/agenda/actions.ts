@@ -22,6 +22,7 @@ import {
 } from "@/server/modules/barbershop/agenda-service";
 import { stampAppointment, stampOutcomeMessage } from "@/server/modules/barbershop/appointment-stamp-service";
 import { appointmentStampProblemMessage } from "@/server/modules/barbershop/appointment-stamps";
+import { cancelAppointmentSeries, previewAppointmentSeries } from "@/server/modules/barbershop/series-service";
 import { openAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { runAction } from "@/server/web/action";
 import { requestContext, requireBusiness } from "@/server/web/session";
@@ -49,6 +50,22 @@ export async function findSlotsAction(slug: string, input: { serviceId: string; 
     const { actor, businessId } = await scope(slug);
     const r = await findSlots(actor, businessId, input);
     return { ...r, options: r.options.map((o) => ({ ...o, slots: o.slots.map((s) => s.toISOString()) })) };
+  });
+}
+
+/** Citas recurrentes: cuántas se crearán y qué fechas se omiten, antes de guardar. */
+export async function previewSeriesAction(slug: string, input: { serviceId: string; professionalId: string; startsAt: string; repeatWeeks: string; repeatMonths: string }) {
+  return runAction("preview_appointment_series", async () => {
+    const { actor, businessId } = await scope(slug);
+    return previewAppointmentSeries(actor, businessId, input);
+  });
+}
+
+/** Cancela esta cita y las siguientes de su serie. */
+export async function cancelSeriesAction(slug: string, appointmentId: string, expected: ExpectedAppointment, form: FormData) {
+  return runAction("cancel_appointment_series", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    await cancelAppointmentSeries(actor, businessId, appointmentId, { ...formToObject(form), ...expected }, ctx);
   });
 }
 

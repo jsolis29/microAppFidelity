@@ -414,6 +414,7 @@ model Business {
   profTimeOff        ProfessionalTimeOff[]
   appointments       Appointment[]
   appointmentEvents  AppointmentEvent[]
+  appointmentSeries  AppointmentSeries[]
   consentRecords     ConsentRecord[]
   promotions         Promotion[]
   contactExclusions  ContactExclusion[]
@@ -861,9 +862,12 @@ model Appointment {
   stampTransactionId   String?                @map("stamp_transaction_id") @db.Uuid
   stampAttemptedAt     DateTime?              @map("stamp_attempted_at") @db.Timestamptz(3)
   createdById          String?                @map("created_by_id") @db.Uuid
+  /// Cita recurrente: la serie a la que pertenece. Cada cita se gestiona por separado.
+  seriesId             String?                @map("series_id") @db.Uuid
   createdAt            DateTime               @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt            DateTime               @updatedAt @map("updated_at") @db.Timestamptz(3)
 
+  series       AppointmentSeries?       @relation(fields: [seriesId, businessId], references: [id, businessId], onDelete: NoAction)
   business     Business                 @relation(fields: [businessId], references: [id], onDelete: Cascade)
   professional Professional             @relation(fields: [professionalId, businessId], references: [id, businessId], onDelete: NoAction)
   service      CatalogService           @relation(fields: [serviceId, businessId], references: [id, businessId], onDelete: NoAction)
@@ -875,7 +879,26 @@ model Appointment {
   @@index([professionalId, startsAt])
   @@index([serviceId, startsAt])
   @@index([profileId])
+  @@index([seriesId, startsAt])
   @@map("appointments")
+}
+
+/// Serie de citas recurrentes (misma hora local cada N semanas). Las citas se crean todas al guardar.
+model AppointmentSeries {
+  id          String   @id @default(uuid(7)) @db.Uuid
+  businessId  String   @map("business_id") @db.Uuid
+  everyWeeks  Int      @map("every_weeks")
+  startsOn    DateTime @map("starts_on") @db.Date
+  endsOn      DateTime @map("ends_on") @db.Date
+  createdById String?  @map("created_by_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  business     Business      @relation(fields: [businessId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([id, businessId])
+  @@index([businessId])
+  @@map("appointment_series")
 }
 
 // ─────────────────────────── Auditoría ───────────────────────────

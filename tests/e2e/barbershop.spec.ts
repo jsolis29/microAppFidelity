@@ -121,4 +121,25 @@ test("barbería: cita → completar → dar sello → +1 sello en la tarjeta", a
   // 7. La tarjeta del cliente suma el sello
   await customer.reload();
   await expect(customer.getByRole("img", { name: /1 de 5 sellos/ })).toBeVisible();
+
+  // 8. Cita que se repite cada 15 días durante 1 año: se ven las fechas antes de guardar y se cancela completa
+  await owner.goto(`/panel/${slug}/agenda/nueva`);
+  await service.selectOption((await service.getByRole("option", { name: /Corte rápido/ }).getAttribute("value"))!);
+  const tomorrow = new Date(Date.parse(`${await owner.getByLabel("Fecha", { exact: true }).inputValue()}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+  await owner.getByLabel("Fecha", { exact: true }).fill(tomorrow);
+  await owner.getByRole("button", { name: "10:00", exact: true }).click();
+  await owner.getByLabel("Cada cuánto").selectOption({ label: "Cada 15 días" });
+  await expect(owner.getByText(/Se agendan 2[67] citas a la misma hora/)).toBeVisible();
+  await owner.getByRole("button", { name: "Cliente sin registro" }).click();
+  await owner.getByLabel("Nombre", { exact: true }).fill(`Fijo ${run}`);
+  if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/recurrente-nueva.png`, fullPage: true });
+  await owner.getByRole("button", { name: /^Agendar 2[67] citas$/ }).click();
+  await expect(owner.getByText(`Fijo ${run}`)).toBeVisible();
+  await expect(owner.getByText("Se repite")).toBeVisible();
+  await owner.getByRole("link", { name: "Gestionar" }).first().click();
+  await expect(owner.getByText(/Cada 15 días · hasta el/)).toBeVisible();
+  if (process.env.E2E_SHOTS) await owner.screenshot({ path: `${process.env.E2E_SHOTS}/recurrente-ficha.png` });
+  await owner.getByRole("button", { name: /Cancelar esta y las siguientes/ }).click();
+  await owner.getByRole("alertdialog").getByRole("button", { name: "Cancelar las citas" }).click();
+  await expect(owner.getByText("Citas canceladas")).toBeVisible();
 });

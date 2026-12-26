@@ -1,7 +1,5 @@
-import { env } from "@/server/env";
-import { clientIp, ipKey } from "@/server/lib/client-ip";
 import { logger } from "@/server/lib/logger";
-import { hitRateLimit } from "@/server/lib/rate-limit";
+import { ipRateLimited } from "@/server/lib/rate-limit";
 import { appleLatestPass, appleRegisterDevice, appleUnregisterDevice, appleUpdatedSerials } from "@/server/wallet/service";
 
 /**
@@ -16,10 +14,7 @@ import { appleLatestPass, appleRegisterDevice, appleUnregisterDevice, appleUpdat
 type Ctx = RouteContext<"/api/wallet/apple/v1/[...path]">;
 const empty = (status: number) => new Response(null, { status });
 
-async function limited(req: Request) {
-  const ip = ipKey(clientIp(req.headers.get("x-forwarded-for"), env().TRUSTED_PROXY_HOPS));
-  return !(await hitRateLimit(`apple-ws:${ip}`, 300, 60));
-}
+const limited = (req: Request) => ipRateLimited(req, "apple-ws", 300, 60);
 
 export async function GET(req: Request, ctx: Ctx) {
   if (await limited(req)) return empty(429);

@@ -15,6 +15,7 @@ import {
   canVoidAttendance,
   completableFrom,
   noShowFrom,
+  rescheduleWindowDays,
   statusAfterReschedule,
   transitionProblem,
   walkInStart,
@@ -41,6 +42,7 @@ import {
   walkInSchema,
 } from "./schemas";
 import { addDaysToDate, localDayBounds, todayIn, utcToZoned, weekdayOf } from "./scheduling";
+import { assertSkippedAcknowledged, createSeriesTx, planSeriesTx, seriesInfoTx } from "./series-service";
 import { assertModuleEnabled, myProfessionalTx } from "./service";
 import { businessTimezone, computeAvailabilityTx, lockAppointment, lockProfessional } from "./tx-helpers";
 
@@ -109,11 +111,13 @@ export async function assertSlotBookable(
     startsAt: Date;
     now: Date;
     excludeAppointmentId?: string;
+    windowDays?: number;
   },
 ) {
-  const window = bookingWindowProblem(args.startsAt, args.now);
+  const windowDays = args.windowDays ?? BOOKING_WINDOW_DAYS;
+  const window = bookingWindowProblem(args.startsAt, args.now, windowDays);
   if (window === "PAST") throw slotError("No se pueden agendar citas en el pasado.");
-  if (window === "TOO_FAR") throw slotError(`Solo se puede agendar hasta ${BOOKING_WINDOW_DAYS} días adelante.`);
+  if (window === "TOO_FAR") throw slotError(`Solo se puede agendar hasta ${windowDays} días adelante.`);
   const timezone = await businessTimezone(tx, args.businessId);
   const date = utcToZoned(args.startsAt, timezone).date;
   const common = { businessId: args.businessId, timezone, professional: args.professional, service: args.service, date, now: args.now, excludeAppointmentId: args.excludeAppointmentId };
@@ -153,21 +157,23 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
     // Serializa reservas del barbero: COMPLETED/NO_SHOW bloquean el horario pero no están en la EXCLUDE.
     await lockProfessional(tx, businessId, professional.id);
     await assertSlotBookable(tx, { businessId, professional, service, startsAt: data.startsAt, now });
+    const base = {
+      professionalId: professional.id,
+      serviceId: service.id,
+      ...customerData(data),
+      serviceName: service.name,
+      durationMinutes: service.durationMinutes,
+      priceCents: service.priceCents,
+      notes: data.notes ?? null,
+      status: data.confirmed ? ("CONFIRMED" as const) : ("PENDING" as const),
+    };
+    if (data.repeatWeeks && data.repeatMonths) {
+      const plan = await planSeriesTx(tx, { businessId, professionalId: professional.id, durationMinutes: service.durationMinutes, startsAt: data.startsAt, everyWeeks: data.repeatWeeks, months: data.repeatMonths, now });
+      assertSkippedAcknowledged(plan, data.seriesSkipped);
+      return createSeriesTx(tx, actor, { businessId, everyWeeks: data.repeatWeeks, plan, appointment: base, professionalName: await professionalName(tx, businessId, professional.id) }, ctx);
+    }
     const appointment = await tx.appointment.create({
-      data: {
-        businessId,
-        professionalId: professional.id,
-        serviceId: service.id,
-        ...customerData(data),
-        startsAt: data.startsAt,
-        endsAt: new Date(data.startsAt.getTime() + service.durationMinutes * 60_000),
-        serviceName: service.name,
-        durationMinutes: service.durationMinutes,
-        priceCents: service.priceCents,
-        notes: data.notes ?? null,
-        status: data.confirmed ? "CONFIRMED" : "PENDING",
-        createdById: actor.userId,
-      },
+      data: { businessId, ...base, startsAt: data.startsAt, endsAt: new Date(data.startsAt.getTime() + service.durationMinutes * 60_000), createdById: actor.userId },
     });
     await recordEvent(tx, actor, {
       businessId,
@@ -206,7 +212,7 @@ export async function rescheduleAppointment(
     if (!canReschedule(before.status)) throw errors.precondition("Solo se reprograman citas pendientes o confirmadas.");
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     await lockProfessional(tx, businessId, professional.id);
-    await assertSlotBookable(tx, { businessId, professional, service, startsAt: data.startsAt, now, excludeAppointmentId: id });
+    await assertSlotBookable(tx, { businessId, professional, service, startsAt: data.startsAt, now, excludeAppointmentId: id, windowDays: rescheduleWindowDays(before.startsAt, now) });
     const updated = await tx.appointment.update({
       where: { id },
       data: {
@@ -626,6 +632,7 @@ export async function getAgendaDay(actor: StaffActor, businessId: string, input:
         guestPhone: a.guestPhone,
         isWalkIn: a.isWalkIn,
         bookedOnline: a.bookedOnline,
+        recurring: a.seriesId !== null,
         attendanceVoided: Boolean(a.attendanceVoidedAt),
         updatedAt: a.updatedAt,
         // Sello por la cita (INC-05): "Dar sello" si corresponde; el motivo si se negó.
@@ -807,6 +814,9 @@ export async function getAppointment(actor: StaffActor, businessId: string, appo
       stampWindowClosed: stampWindowClosed(stampMode, a, isAppointmentStampDay(a.startsAt, now, timezone)),
       stampProblem: a.stampStatus === "DENIED" || a.stampStatus === "NOT_APPLICABLE" ? appointmentStampProblemMessage(a.stampDenialReason) : null,
       appointmentStamp: stamp,
+      series: await seriesInfoTx(tx, businessId, a),
+      /** Hasta cuándo se puede mover (una recurrente lejana pasa de la ventana normal). */
+      rescheduleWindowDays: rescheduleWindowDays(a.startsAt, now),
       events: events.map((e) => ({ id: e.id, type: e.type, fromStatus: e.fromStatus, toStatus: e.toStatus, actorName: e.actorName, data: e.data, createdAt: e.createdAt })),
     };
   });
@@ -841,10 +851,12 @@ export async function findSlotsTx(
   });
   if (q.professionalId && professionals.length === 0) throw errors.notFound("El profesional");
   const timezone = await businessTimezone(tx, businessId);
+  const current = q.excludeAppointmentId ? await tx.appointment.findFirst({ where: { id: q.excludeAppointmentId, businessId }, select: { startsAt: true } }) : null;
+  const windowDays = current ? rescheduleWindowDays(current.startsAt, now) : BOOKING_WINDOW_DAYS;
   const options = [];
   for (const p of professionals) {
     const a = await computeAvailabilityTx(tx, { businessId, timezone, professional: p, service, date: q.date, now, excludeAppointmentId: q.excludeAppointmentId });
-    const slots = a.slots.filter((s) => bookingWindowProblem(s, now) === null);
+    const slots = a.slots.filter((s) => bookingWindowProblem(s, now, windowDays) === null);
     options.push({ professionalId: p.id, professionalName: p.name, slots, unavailableReason: a.unavailableReason });
   }
   return { date: q.date, timezone, durationMinutes: service.durationMinutes, options };

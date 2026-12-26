@@ -2,6 +2,7 @@ import { z } from "zod";
 import { t } from "@/i18n";
 import { optionalText, uuidSchema } from "@/server/lib/validation";
 import { emailSchema } from "@/server/modules/auth/schemas";
+import { RECURRENCE_MONTHS, RECURRENCE_WEEKS } from "./recurrence";
 import { isValidServiceDuration, parsePriceToCents } from "./domain";
 import { MAX_PROFESSIONAL_FILTER } from "./agenda-week";
 import { addDaysToDate, parseLocalDate, parseTimeOfDay, validateWeeklySchedule } from "./scheduling";
@@ -203,6 +204,13 @@ const checkbox = z
   .optional()
   .transform((v) => v === true || v === "on" || v === "true");
 
+const oneOf = (allowed: readonly number[], message: string) => z.coerce.number({ error: message }).refine((v) => allowed.includes(v), message);
+const repeatWeeks = oneOf(RECURRENCE_WEEKS, "Elige cada cuánto se repite.");
+const repeatMonths = oneOf(RECURRENCE_MONTHS, "Elige durante cuánto tiempo (máximo 1 año).");
+const emptyAsUndefined = (v: unknown) => (v === "" ? undefined : v);
+
+export const seriesPreviewSchema = z.object({ professionalId: uuidSchema, serviceId: uuidSchema, startsAt: instantSchema, repeatWeeks, repeatMonths });
+
 export const createAppointmentSchema = z
   .object({
     professionalId: uuidSchema,
@@ -211,10 +219,20 @@ export const createAppointmentSchema = z
     notes: optionalText(500, "Máximo 500 caracteres."),
     /** "Ya confirmó": la cita nace CONFIRMED. */
     confirmed: checkbox,
+    /** Cita recurrente: cada N semanas durante M meses. Vacío = una sola cita. */
+    repeatWeeks: z.preprocess(emptyAsUndefined, repeatWeeks.optional()),
+    repeatMonths: z.preprocess(emptyAsUndefined, repeatMonths.optional()),
+    /** Fechas que la vista previa mostró como omitidas ("2027-01-07,2027-01-21"). */
+    seriesSkipped: z
+      .string()
+      .max(700)
+      .optional()
+      .transform((v) => (v ? v.split(",") : [])),
     ...customerFields,
     ...newCustomerFields,
   })
   .superRefine((v, ctx) => {
+    if (v.repeatWeeks && !v.repeatMonths) ctx.addIssue({ code: "custom", path: ["repeatMonths"], message: "Elige durante cuánto tiempo (máximo 1 año)." });
     refineCustomer(v, ctx, true);
     refineNewCustomer(v, ctx);
   });

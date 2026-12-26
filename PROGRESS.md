@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-25 · Rama: `feature/miclubcr`
+Última actualización: 2026-12-25 · Rama: `feature/citas-recurrentes`
 
 ## Funcionalidades terminadas
 
@@ -409,13 +409,25 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
   y admin del seed (`admin@miclubcr.local`). Quien tenga una base local o de Docker con el nombre anterior debe renombrarla
   o crearla de nuevo, y cambiar `DATABASE_URL` en su `.env`.
 - Amplify no permite renombrar una app: se creó una nueva, `miclubcr` (la de `amplify.jsonc`), para producción, con un bucket S3
-  propio conectado. Todavía no tiene despliegues. La base RDS `miclubcr-production` se estaba creando al escribir esto.
+  propio conectado. Producción está desplegada desde `main` en `miclubcr.com`, con la base RDS
+  `miclubcr-production`.
 - Siguen como `selloclub`: el perfil local de AWS y la app anterior con su `preview` (RDS, bucket, rol). Para desplegar ahí:
   `aws amplifygen3 deploy --app selloclub`.
 - Antes del primer cliente real: red privada con grupo de seguridad propio (hoy comparte el de `preview`) y respaldos de más
   de 1 día (el plan gratuito de AWS no lo permite).
 - SES verificó `miclubcr.com` (us-east-2); sigue en modo de prueba hasta pedir acceso a producción.
 - Pendiente fuera del código: el nombre guardado en Ajustes de la plataforma en `preview` y su `EMAIL_FROM`.
+
+## Citas recurrentes (2026-12-25, rama `feature/citas-recurrentes`)
+
+- Al agendar desde el panel, "Repetir la cita": cada 1, 2, 3 o 4 semanas, durante 1, 2, 3, 6 o 12 meses (máximo 1 año).
+  La primera fecha sigue limitada a 60 días. Se crean citas normales unidas por `appointment_series`.
+- Antes de guardar se muestra cuántas citas se crean y qué fechas se omiten (ocupadas o sin atención). Si la
+  disponibilidad cambia mientras tanto, no se guarda nada y se pide revisar de nuevo.
+- Reprogramar o editar aplica a una sola cita. Se puede cancelar "esta y las siguientes".
+- Las citas de una serie no cuentan para el límite de reservas en línea del cliente.
+- Migración `20261230000000_appointment_series`: **falta aplicarla en producción antes de desplegar**.
+- Pruebas: 763 unitarias y de integración, lint, tipos, build y el E2E de barbería (incluye crear y cancelar una serie).
 
 ## Bloqueos (externos)
 

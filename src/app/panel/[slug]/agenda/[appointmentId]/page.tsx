@@ -15,10 +15,11 @@ import { canReschedule } from "@/server/modules/barbershop/appointments";
 import { LINK_CUSTOMER_WINDOW_DAYS } from "@/server/modules/barbershop/links";
 import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/agenda-service";
 import { getAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
-import { formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
+import { addDaysToDate, formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import { STATUS_TONE } from "../status-tone";
 import {
+  cancelSeriesAction,
   findSlotsAction,
   linkAppointmentCustomerAction,
   openReminderAction,
@@ -100,6 +101,40 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
           {appt.notes ? <p className="whitespace-pre-line text-muted-foreground">{appt.notes}</p> : null}
         </CardContent>
       </Card>
+
+      {appt.series ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{a.series.cardTitle}</CardTitle>
+            <CardDescription>
+              {a.series.every[appt.series.everyWeeks as keyof typeof a.series.every]} · {a.series.until.replace("{fecha}", formatDate(`${appt.series.endsOn}T12:00:00Z`, { day: "numeric", month: "long", year: "numeric" }, "UTC"))}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-3 text-sm">
+            <p className="text-muted-foreground">{a.series.cardHint}</p>
+            {editable && appt.series.activeFromHere > 1 ? (
+              <div>
+                <ConfirmAction
+                  action={cancelSeriesAction.bind(null, slug, appt.id, { expectedStatus: appt.status, expectedStartsAt: appt.startsAt.toISOString() })}
+                  title={a.series.cancelTitle.replace("{n}", String(appt.series.activeFromHere))}
+                  description={a.series.cancelDescription}
+                  confirmLabel={a.series.cancelConfirm}
+                  successMessage={a.series.cancelled}
+                  danger
+                  extra={
+                    <div className="grid gap-1.5">
+                      <Label htmlFor="series-reason">{a.cancelReason}</Label>
+                      <Input id="series-reason" name="reason" maxLength={200} />
+                    </div>
+                  }
+                >
+                  {a.series.cancelButton.replace("{n}", String(appt.series.activeFromHere))}
+                </ConfirmAction>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
 
       {editable || reminder.lastOpenedAt ? (
         <Card>
@@ -229,7 +264,8 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
                 professionals={setup.professionals}
                 timezone={setup.timezone}
                 minDate={setup.today}
-                maxDate={setup.maxDate}
+                maxDate={addDaysToDate(setup.today, appt.rescheduleWindowDays)}
+                windowDays={appt.rescheduleWindowDays}
                 agendaHref={agendaHref}
                 excludeAppointmentId={appt.id}
                 initial={{

@@ -9,9 +9,10 @@ import { TextAreaField, TextField } from "@/components/ui/form-fields";
 import { Input, Label, Select } from "@/components/ui/input";
 import { CheckboxField } from "@/components/ui/form-fields";
 import { Alert, chipClassName, GroupedList } from "@/components/ui/misc";
-import { t } from "@/i18n";
+import { formatDate, t } from "@/i18n";
 import type { ActionResult } from "@/server/lib/errors";
 import { BOOKING_WINDOW_DAYS } from "@/server/modules/barbershop/appointments";
+import { RECURRENCE_MONTHS, RECURRENCE_WEEKS } from "@/server/modules/barbershop/recurrence";
 
 const a = t.agenda;
 
@@ -26,6 +27,8 @@ type Target = { date: string; professionalId: string };
 const pub = t.publicBooking;
 
 export type FindSlots = (input: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string }) => Promise<ActionResult<SlotsResult>>;
+type SeriesPreview = { count: number; skipped: { date: string; reason: "BUSY" | "OFF" }[]; lastDate: string };
+export type PreviewSeries = (input: { serviceId: string; professionalId: string; startsAt: string; repeatWeeks: string; repeatMonths: string }) => Promise<ActionResult<SeriesPreview>>;
 export type SearchCustomers = (q: string) => Promise<ActionResult<CustomerHit[]>>;
 
 function FieldError({ name }: { name: string }) {
@@ -274,6 +277,93 @@ export function CustomerPicker({
   );
 }
 
+const dayLabel = (date: string) => formatDate(`${date}T12:00:00Z`, { weekday: "short", day: "numeric", month: "short", year: "numeric" }, "UTC");
+
+/**
+ * "Repetir la cita": cada cuánto y durante cuánto. Con la hora elegida pide al servidor cuántas se crean y qué fechas
+ * se omiten; esas fechas viajan en el formulario para que el guardado falle si la disponibilidad cambió.
+ */
+function RepeatFields({ slot, serviceId, preview, onReady }: { slot: { startsAt: string; professionalId: string } | null; serviceId: string; preview: PreviewSeries; onReady: (v: { ready: boolean; count: number | null }) => void }) {
+  const s = a.series;
+  const [weeks, setWeeks] = React.useState("");
+  const [months, setMonths] = React.useState("12");
+  const key = weeks && slot ? JSON.stringify([serviceId, slot.professionalId, slot.startsAt, weeks, months]) : null;
+  const [fetched, setFetched] = React.useState<{ key: string; data: SeriesPreview | null; error: string | null } | null>(null);
+  const startsAt = slot?.startsAt;
+  const professionalId = slot?.professionalId;
+
+  React.useEffect(() => {
+    if (!key || !startsAt || !professionalId) return;
+    let stale = false;
+    preview({ serviceId, professionalId, startsAt, repeatWeeks: weeks, repeatMonths: months }).then((r) => {
+      if (!stale) setFetched({ key, data: r.ok ? r.data : null, error: r.ok ? null : r.error.message });
+    });
+    return () => {
+      stale = true;
+    };
+  }, [key, serviceId, professionalId, startsAt, weeks, months, preview]);
+
+  const current = key && fetched?.key === key ? fetched : null;
+  const data = current?.data ?? null;
+  const count = data?.count ?? null;
+  const ready = !weeks || (data !== null && data.count > 0);
+  React.useEffect(() => onReady({ ready, count: weeks ? count : null }), [ready, count, weeks, onReady]);
+
+  return (
+    <fieldset className="grid gap-3">
+      <legend className="mb-2 text-sm font-medium">{s.legend}</legend>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-1.5">
+          <Label htmlFor="b-repeat">{s.frequency}</Label>
+          <Select id="b-repeat" name="repeatWeeks" value={weeks} onChange={(e) => setWeeks(e.target.value)} className="w-full min-w-0">
+            <option value="">{s.never}</option>
+            {RECURRENCE_WEEKS.map((n) => (
+              <option key={n} value={n}>{s.every[n]}</option>
+            ))}
+          </Select>
+        </div>
+        {weeks ? (
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor="b-months">{s.during}</Label>
+            <Select id="b-months" name="repeatMonths" value={months} onChange={(e) => setMonths(e.target.value)} className="w-full min-w-0">
+              {RECURRENCE_MONTHS.map((n) => (
+                <option key={n} value={n}>{s.months[n]}</option>
+              ))}
+            </Select>
+            <FieldError name="repeatMonths" />
+          </div>
+        ) : null}
+      </div>
+      {weeks ? (
+        <div aria-live="polite" className="grid gap-2 text-sm">
+          {!slot ? (
+            <p className="text-muted-foreground">{s.pickSlotFirst}</p>
+          ) : !current ? (
+            <p className="text-muted-foreground">{s.loading}</p>
+          ) : current.error ? (
+            <p className="text-danger">{current.error}</p>
+          ) : data ? (
+            <>
+              <input type="hidden" name="seriesSkipped" value={data.skipped.map((x) => x.date).join(",")} />
+              <p className="font-medium">{s.summary.replace("{n}", String(data.count)).replace("{fecha}", dayLabel(data.lastDate))}</p>
+              {data.skipped.length ? (
+                <Alert tone="warning">
+                  <p>{s.skipped.replace("{n}", String(data.skipped.length))}</p>
+                  <ul className="mt-1 list-disc pl-5">
+                    {data.skipped.map((x) => (
+                      <li key={x.date}>{dayLabel(x.date)}: {s.reason[x.reason]}</li>
+                    ))}
+                  </ul>
+                </Alert>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </fieldset>
+  );
+}
+
 /**
  * Nueva cita o reprogramación: servicio → barbero (o "cualquiera") → fecha → hora → (cliente → notas).
  * Los horarios vienen del servidor (findSlots) con la misma regla que valida el guardado.
@@ -294,6 +384,8 @@ export function BookingForm<T = Target>({
   excludeAppointmentId,
   onSaved,
   submitStyle,
+  previewSeries,
+  windowDays = BOOKING_WINDOW_DAYS,
 }: {
   mode: "create" | "reschedule" | "public";
   action: FormAction<T>;
@@ -310,7 +402,11 @@ export function BookingForm<T = Target>({
   excludeAppointmentId?: string;
   onSaved?: (data: T) => void;
   submitStyle?: React.CSSProperties;
+  /** Citas recurrentes (solo el personal, al crear). */
+  previewSeries?: PreviewSeries;
+  windowDays?: number;
 }) {
+  const [repeat, setRepeat] = React.useState<{ ready: boolean; count: number | null }>({ ready: true, count: null });
   const [serviceId, setServiceId] = React.useState(initial.serviceId ?? "");
   const [professionalId, setProfessionalId] = React.useState(initial.professionalId ?? "");
   const [date, setDate] = React.useState(initial.date);
@@ -354,7 +450,7 @@ export function BookingForm<T = Target>({
   return (
     <ActionForm
       action={action}
-      successMessage={mode === "create" ? a.created : mode === "reschedule" ? a.rescheduled : undefined}
+      successMessage={mode === "create" ? (repeat.count !== null ? a.series.created : a.created) : mode === "reschedule" ? a.rescheduled : undefined}
       redirectTo={agendaHref ? (d: T) => `${agendaHref}?vista=dia&fecha=${(d as Target).date}` : undefined}
       onSuccess={onSaved}
     >
@@ -410,13 +506,14 @@ export function BookingForm<T = Target>({
             {a.step.professional}: <span className="font-medium text-foreground">{pickedName}</span>
           </p>
         ) : null}
-        <p className="text-xs text-muted-foreground">{a.windowHint.replace("{n}", String(BOOKING_WINDOW_DAYS))}</p>
+        <p className="text-xs text-muted-foreground">{a.windowHint.replace("{n}", String(windowDays))}</p>
         <FieldError name="startsAt" />
         <ReloadOnSlotError onError={() => setReloadKey((k) => k + 1)} />
       </fieldset>
 
       {mode === "create" ? (
         <>
+          {previewSeries ? <RepeatFields slot={slot} serviceId={serviceId} preview={previewSeries} onReady={setRepeat} /> : null}
           <CustomerPicker searchCustomers={searchCustomers ?? null} />
           <TextAreaField label={a.notes} name="notes" maxLength={500} rows={2} hint={a.notesHint} />
           <label className="flex min-h-11 items-center gap-2 text-sm">
@@ -448,7 +545,7 @@ export function BookingForm<T = Target>({
           {pub.submit}
         </SubmitButton>
       ) : (
-        <StickySubmit disabled={!slot}>{mode === "create" ? a.save : a.saveReschedule}</StickySubmit>
+        <StickySubmit disabled={!slot || !repeat.ready}>{mode === "reschedule" ? a.saveReschedule : repeat.count !== null ? a.series.save.replace("{n}", String(repeat.count)) : a.save}</StickySubmit>
       )}
     </ActionForm>
   );

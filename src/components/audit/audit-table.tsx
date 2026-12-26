@@ -57,6 +57,8 @@ export const ACTION_LABELS: Record<string, string> = {
   "service.activated": "Servicio activado",
   "service.deactivated": "Servicio desactivado",
   "appointment.created": "Cita creada",
+  "appointment.series_created": "Citas recurrentes creadas",
+  "appointment.series_cancelled": "Citas recurrentes canceladas",
   "appointment.updated": "Cita editada",
   "appointment.customer_linked": "Visita vinculada a un cliente",
   "appointment.rescheduled": "Cita reprogramada",

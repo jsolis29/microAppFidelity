@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-25 · Rama: `feature/citas-recurrentes`
+Última actualización: 2026-12-25 · Rama: `feature/whatsapp-por-negocio`
 
 ## Funcionalidades terminadas
 
@@ -428,6 +428,16 @@ Pendiente: base de datos en red privada; segundo factor para el super admin.
 - Las citas de una serie no cuentan para el límite de reservas en línea del cliente.
 - Migración `20261230000000_appointment_series`: **falta aplicarla en producción antes de desplegar**.
 - Pruebas: 763 unitarias y de integración, lint, tipos, build y el E2E de barbería (incluye crear y cancelar una serie).
+
+## WhatsApp por negocio (2026-12-25, rama `feature/whatsapp-por-negocio`)
+
+- Confirmaciones y recordatorios automáticos de citas desde la cuenta de WhatsApp de cada negocio. Todo se configura en el admin:
+  modo (apagado, simulado, Meta), datos de Meta cifrados, webhook, plantillas, prueba e historial. Guía: [docs/WHATSAPP.md](docs/WHATSAPP.md).
+- El personal ve en la ficha de la cita cada mensaje y su estado; los simulados llevan etiqueta.
+- **El modo Meta no se ha verificado contra una cuenta real de Meta**: solo con un doble de prueba.
+- Falta para producción: aplicar la migración `20261231000000_whatsapp_accounts`, definir `MESSAGING_ENCRYPTION_KEY` y crear la tarea
+  programada que llame a `POST /api/cron/whatsapp`.
+- No incluido: número que ya se usa en la app (coexistencia / Tech Provider), respuestas de clientes, aviso de cancelación.
 
 ## Bloqueos (externos)
 

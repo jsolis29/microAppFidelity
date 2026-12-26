@@ -12,6 +12,7 @@ import { AppError } from "@/server/lib/errors";
 import { getBusinessForAdmin } from "@/server/modules/businesses/service";
 import { getAppointmentsOverride } from "@/server/modules/barbershop/service";
 import { WebsiteCard } from "./website-card";
+import { WhatsappCard } from "./whatsapp-card";
 import { ActionForm, SubmitButton } from "@/components/ui/action-form";
 import { SelectField } from "@/components/ui/form-fields";
 import { getPlatformSettings } from "@/server/modules/platform/service";
@@ -157,6 +158,8 @@ export default async function AdminBusinessPage({ params }: PageProps<"/admin/ne
       </Card>
 
       <WebsiteCard businessId={b.id} />
+
+      {appointments.enabled ? <WhatsappCard businessId={b.id} timezone={b.timezone} /> : null}
 
       <Card>
         <CardHeader>

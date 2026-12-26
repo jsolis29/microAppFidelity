@@ -12,6 +12,7 @@ process uses the same code.
 - Design and decisions: `docs/ARCHITECTURE.md`
 - Deployment: `docs/DEPLOYMENT.md`
 - Wallets: `docs/WALLETS.md`
+- WhatsApp por negocio: `docs/WHATSAPP.md`
 - Status, blockers and next steps: `PROGRESS.md`. Keep it current.
 
 ## Stack
@@ -28,7 +29,7 @@ shadcn-style Radix components, Vitest, Playwright. npm.
 | Dev database (embedded Postgres, port 54329) | `npm run db:start` (keep running) |
 | Migrate / seed dev data | `npm run db:migrate` · `npm run db:seed` |
 | Dev server | `npm run dev` |
-| Wallet sync worker | `npm run worker` |
+| Wallet sync and WhatsApp worker | `npm run worker` |
 | Build | `npm run build` |
 | All unit + integration tests | `npm test` (spins up its own throwaway Postgres; or set `TEST_DATABASE_URL`) |
 | Single test file / test | `npx vitest run tests/integration/loyalty.test.ts -t "canje atómico"` |

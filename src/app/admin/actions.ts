@@ -14,6 +14,14 @@ import {
 } from "@/server/modules/businesses/service";
 import { setAppointmentsOverride } from "@/server/modules/barbershop/service";
 import { setWebsiteSettings, updateWebsiteContent } from "@/server/modules/website/service";
+import {
+  checkWhatsappConnection,
+  processWhatsappNow,
+  saveWhatsappCredentials,
+  saveWhatsappSettings,
+  sendWhatsappTest,
+  syncWhatsappTemplates,
+} from "@/server/modules/whatsapp/service";
 import { resetUserAccess, setPlatformRole, setUserStatus, updatePlatformSettings, type PlatformSettingsSection } from "@/server/modules/platform/service";
 import type { ActionNotice } from "@/components/ui/action-form";
 import { t } from "@/i18n";
@@ -74,6 +82,49 @@ export async function updateWebsiteContentAction(id: string, _: ActionResult<unk
   return runAction("admin_website_content", async () => {
     const { actor, ctx } = await admin();
     await updateWebsiteContent(actor, id, formToObject(form), ctx);
+  });
+}
+
+export async function saveWhatsappSettingsAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_whatsapp_settings", async () => {
+    const { actor, ctx } = await admin();
+    await saveWhatsappSettings(actor, id, formToObject(form), ctx);
+  });
+}
+
+export async function saveWhatsappCredentialsAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_whatsapp_credentials", async () => {
+    const { actor, ctx } = await admin();
+    await saveWhatsappCredentials(actor, id, formToObject(form), ctx);
+  });
+}
+
+export async function checkWhatsappAction(id: string) {
+  return runAction("admin_whatsapp_check", async () => {
+    const { actor, ctx } = await admin();
+    await checkWhatsappConnection(actor, id, ctx);
+  });
+}
+
+export async function syncWhatsappTemplatesAction(id: string) {
+  return runAction("admin_whatsapp_templates", async () => {
+    const { actor, ctx } = await admin();
+    await syncWhatsappTemplates(actor, id, ctx);
+  });
+}
+
+export async function sendWhatsappTestAction(id: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("admin_whatsapp_test", async () => {
+    const { actor, ctx } = await admin();
+    const { simulated } = await sendWhatsappTest(actor, id, formToObject(form), ctx);
+    return simulated ? { notice: t.whatsapp.testSimulated, noticeOnly: true } : {};
+  });
+}
+
+export async function processWhatsappAction(id: string) {
+  return runAction("admin_whatsapp_process", async () => {
+    const { actor } = await admin();
+    await processWhatsappNow(actor, id);
   });
 }
 

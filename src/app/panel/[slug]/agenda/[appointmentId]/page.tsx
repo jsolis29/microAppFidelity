@@ -14,6 +14,8 @@ import { AppError } from "@/server/lib/errors";
 import { canReschedule } from "@/server/modules/barbershop/appointments";
 import { LINK_CUSTOMER_WINDOW_DAYS } from "@/server/modules/barbershop/links";
 import { getAppointment, getBookingSetup } from "@/server/modules/barbershop/agenda-service";
+import { getAppointmentWhatsapp } from "@/server/modules/whatsapp/service";
+import { WhatsappMessages } from "@/components/whatsapp/messages";
 import { getAppointmentReminder } from "@/server/modules/barbershop/reminder-service";
 import { addDaysToDate, formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
@@ -49,6 +51,7 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
   const appt = await getAppointment(b.actor, b.businessId, appointmentId).catch(asNotFound);
   const setup = await getBookingSetup(b.actor, b.businessId);
   const reminder = await getAppointmentReminder(b.actor, b.businessId, appt.id);
+  const whatsapp = await getAppointmentWhatsapp(b.actor, b.businessId, appt.id);
   const rm = a.reminder;
   const start = utcToZoned(appt.startsAt, appt.timezone);
   const end = utcToZoned(appt.endsAt, appt.timezone);
@@ -132,6 +135,18 @@ export default async function AppointmentPage({ params }: PageProps<"/panel/[slu
                 </ConfirmAction>
               </div>
             ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {whatsapp ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t.whatsapp.panelTitle}</CardTitle>
+            {whatsapp.simulatedMode ? <CardDescription>{t.whatsapp.panelSimulated}</CardDescription> : null}
+          </CardHeader>
+          <CardContent>
+            <WhatsappMessages messages={whatsapp.messages} timezone={appt.timezone} empty={t.whatsapp.panelEmpty} />
           </CardContent>
         </Card>
       ) : null}

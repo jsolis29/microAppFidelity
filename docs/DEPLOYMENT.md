@@ -9,7 +9,7 @@ MiClubCR es un monolito modular con dos procesos del mismo código:
 | Migraciones (una vez por despliegue) | `npx prisma migrate deploy` | target `tools` |
 
 Alternativa sin worker permanente: un cron externo cada minuto con
-`POST /api/cron/wallet-sync` y `Authorization: Bearer $CRON_SECRET`.
+`POST /api/cron/wallet-sync` y otro con `POST /api/cron/whatsapp`, ambos con `Authorization: Bearer $CRON_SECRET`.
 
 ## 0. Pruebas rápidas: app local + túnel de Cloudflare
 
@@ -124,9 +124,9 @@ y pon un proxy HTTPS delante del puerto 3000.
 - **Archivos:** el disco es de solo lectura. Hace falta un bucket S3 conectado con
   `aws amplifygen3 integration connect s3`, que define `BUCKET_NAME` y `BUCKET_REGION`.
 - **Variables:** `aws amplifygen3 var set` para `APP_URL`, `EMAIL_FROM` y `TRUSTED_PROXY_HOPS=4` (sección 5); con `--secret` para `DATABASE_URL`,
-  `SMTP_URL` y `CRON_SECRET`. Se aplican en el siguiente despliegue.
-- **Worker:** no hay procesos permanentes ni cron. Para wallets, un programador externo debe llamar a
-  `POST /api/cron/wallet-sync`.
+  `SMTP_URL`, `CRON_SECRET` y `MESSAGING_ENCRYPTION_KEY` (docs/WHATSAPP.md). Se aplican en el siguiente despliegue.
+- **Worker:** no hay procesos permanentes ni cron. Un programador externo debe llamar cada minuto a
+  `POST /api/cron/wallet-sync` y a `POST /api/cron/whatsapp`.
 
 ## 4c. Sitio web de un negocio en su dominio propio
 

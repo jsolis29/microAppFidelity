@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-27 · Rama: `feature/cedula-agenda-publica`
+Última actualización: 2026-12-27 · Rama: `feature/cedula-sellar-en-caja`
 
 ## Funcionalidades terminadas
 
@@ -496,7 +496,20 @@ Segundo PR de tres. La reserva desde el enlace del negocio y el alta en persona 
   cita. Un correo cuyo dueño pidió la eliminación responde "cita recibida" sin crear nada. Límite de tasa por correo.
 - **Alta en persona** (agenda del personal, "Guardar como cliente", y visita sin cita): ahora exige cédula.
   `registerCustomerInPersonTx` la guarda y, en un perfil existente sin cédula, se la fija sin tocar el resto.
-- **Pendiente (PR 2c):** sellar por cédula con alta de perfil y tarjeta al vuelo en caja.
+
+### Sellar por cédula en caja (PR 2c, 2026-12-27, rama `feature/cedula-sellar-en-caja`)
+
+Tercer y último PR. La pantalla **Escanear** (`/panel/[slug]/escanear`) ahora ofrece dos vías: QR o **cédula**.
+
+- **Por cédula**: el personal elige programa (automático si hay uno solo) y escribe la cédula. Si el cliente existe,
+  se resuelve su tarjeta ACTIVA del programa (se le emite si no la tenía) y queda lista para sellar con el flujo de siempre.
+- **Alta al vuelo**: si ninguna cédula coincide, se registra al cliente en caja (cédula + correo + nombre, teléfono
+  opcional, términos aceptados en persona), se emite su tarjeta y se abre para el primer sello. Reutiliza
+  `registerCustomerInPersonTx` e `issueCardTx`. Gated por `stamp:create` (lo puede hacer un EMPLOYEE en caja).
+- Servicio: `findCardByCedula` y `registerAndIssueByCedula` en `loyalty/service.ts`; respetan RLS por negocio
+  (cédula/programa de otro negocio → no se encuentra / `NOT_FOUND`), disponibilidad del programa y `maxCards`.
+
+**Con esto queda completa la identificación del cliente por cédula** (QR, agenda pública, alta en persona y caja).
 
 ## Bloqueos (externos)
 

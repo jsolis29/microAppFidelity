@@ -16,7 +16,7 @@ import { createCatalogService, createProfessional, getBarbershopCatalog } from "
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { withPlatform } from "@/server/db/tenant";
-import { actorFor, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
+import { actorFor, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 /**
  * pg avisa (y en pg@9 dejará de aceptar) consultas lanzadas mientras el mismo cliente ya tiene
@@ -51,7 +51,7 @@ describe("Consultas en serie dentro de transacciones (pg)", () => {
     t = await createTenantWithStaff({ name: "Café Serie" });
     admin = await actorFor((await createTestUser({ platformRole: "SUPER_ADMIN" })).id);
     const program = await createActiveProgram(t.owner, t.business.id, { stampsRequired: 2 });
-    const joined = await joinProgram(t.business.slug, program.id, { name: "Cliente Serie", email: `serie-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
+    const joined = await joinProgram(t.business.slug, program.id, { cedula: cedula(), name: "Cliente Serie", email: `serie-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
     if (joined.status !== "SESSION_CREATED") throw new Error("se esperaba una sesión nueva");
     cardId = joined.cardId;
     customer = (await resolveCustomerActor(joined.session.token))!;

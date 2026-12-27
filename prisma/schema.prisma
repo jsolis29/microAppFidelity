@@ -562,6 +562,9 @@ model CustomerBusinessProfile {
   phone           String?
   /// Teléfono normalizado E.164 (INC-07). `phone` se conserva tal como lo escribió el cliente.
   phoneE164       String?   @map("phone_e164")
+  /// Cédula (solo dígitos): identificador primario de cara al negocio. Única por negocio mientras no sea nula
+  /// (índice único parcial en SQL). Nula en perfiles antiguos y al anonimizar (libera el valor).
+  cedula          String?
   termsAcceptedAt DateTime  @map("terms_accepted_at") @db.Timestamptz(3)
   termsVersion    String    @map("terms_version")
   marketingOptIn  Boolean   @default(false) @map("marketing_opt_in")
@@ -581,6 +584,7 @@ model CustomerBusinessProfile {
   @@unique([id, businessId])
   @@index([businessId, createdAt])
   @@index([businessId, phoneE164])
+  @@index([businessId, cedula])
   @@map("customer_business_profiles")
 }
 

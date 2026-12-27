@@ -6,7 +6,7 @@ import { addStamp, getCardForStaff, lookupCard, redeemReward } from "@/server/mo
 import { createProgram, getProgram, updateProgram } from "@/server/modules/programs/service";
 import { listStaff } from "@/server/modules/staff/service";
 import { updateBusiness } from "@/server/modules/businesses/service";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -27,7 +27,7 @@ describe("Aislamiento entre negocios", () => {
     a = await createTenantWithStaff({ name: "Cafetería Central" });
     b = await createTenantWithStaff({ name: "Barbería Premium" });
     aProgramId = (await createActiveProgram(a.owner, a.business.id, { stampsRequired: 1 })).id;
-    const joined = await joinProgram(a.business.slug, aProgramId, { name: "Cliente A", email: `a-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
+    const joined = await joinProgram(a.business.slug, aProgramId, { cedula: cedula(), name: "Cliente A", email: `a-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
     if (joined.status !== "SESSION_CREATED") throw new Error();
     aCardId = joined.cardId;
     await addStamp(a.employee, a.business.id, { cardId: aCardId, idempotencyKey: key() }, ctx);
@@ -103,7 +103,7 @@ describe("Roles y permisos (RBAC)", () => {
   it("un negocio suspendido no puede registrar sellos", async () => {
     const t2 = await createTenantWithStaff();
     const p = await createActiveProgram(t2.owner, t2.business.id);
-    const j = await joinProgram(t2.business.slug, p.id, { name: "Cliente S", email: `s-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
+    const j = await joinProgram(t2.business.slug, p.id, { cedula: cedula(), name: "Cliente S", email: `s-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
     if (j.status !== "SESSION_CREATED") throw new Error();
     await withPlatform((tx) => tx.business.update({ where: { id: t2.business.id }, data: { status: "SUSPENDED" } }));
     const { actorFor } = await import("../support/factories");

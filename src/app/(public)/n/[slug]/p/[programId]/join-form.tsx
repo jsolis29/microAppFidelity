@@ -35,6 +35,7 @@ export function JoinForm({ slug, programId, businessName, terms, accent }: { slu
       }}
     >
       <TextField label="Tu nombre" name="name" autoComplete="given-name" required autoFocus />
+      <TextField label="Cédula" name="cedula" inputMode="numeric" autoComplete="off" hint="Con tu cédula el negocio te identifica. Cédula física o DIMEX." required />
       <TextField label="Correo electrónico" name="email" type="email" inputMode="email" autoComplete="email" hint="Para recuperar tu tarjeta si cambias de teléfono." required />
       <TextField label="Teléfono (opcional)" name="phone" type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} />
       {terms ? (

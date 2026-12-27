@@ -8,7 +8,7 @@ import { createCatalogService, createProfessional, updateCatalogService } from "
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { getAgendaTodaySummary, getAppointmentStats } from "@/server/modules/barbershop/stats-service";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -22,7 +22,7 @@ type Svc = { id: string; name: string; durationMinutes: number };
 
 async function joinCustomer(slug: string, programId: string, name: string) {
   const tag = key().slice(2, 12);
-  const joined = await joinProgram(slug, programId, { name, email: `kpi-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `kpi-${tag}` }, null);
+  const joined = await joinProgram(slug, programId, { cedula: cedula(), name, email: `kpi-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `kpi-${tag}` }, null);
   if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
   return joined.cardId;
 }

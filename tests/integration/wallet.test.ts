@@ -25,7 +25,7 @@ import {
   processWalletSyncBatch,
   type WalletAdapters,
 } from "@/server/wallet/service";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 function makeCerts() {
   const keys = forge.pki.rsa.generateKeyPair(2048);
@@ -76,7 +76,7 @@ beforeAll(async () => {
 
   t = await createTenantWithStaff({ name: "Barbería Premium" });
   const p = await createActiveProgram(t.owner, t.business.id, { stampsRequired: 5, stampIcon: "✂️" });
-  const j = await joinProgram(t.business.slug, p.id, { name: "Diego", email: `w-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
+  const j = await joinProgram(t.business.slug, p.id, { cedula: cedula(), name: "Diego", email: `w-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
   if (j.status !== "SESSION_CREATED") throw new Error();
   cardId = j.cardId;
   const card = await withTenant(t.business.id, (tx) => tx.loyaltyCard.findUniqueOrThrow({ where: { id: cardId }, include: { profile: true } }));

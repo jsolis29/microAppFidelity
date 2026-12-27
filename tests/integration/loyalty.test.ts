@@ -3,13 +3,13 @@ import { disconnectPrisma } from "@/server/db/client";
 import { withPlatform, withTenant } from "@/server/db/tenant";
 import { joinProgram } from "@/server/modules/cards/service";
 import { addStamp, adjustStamps, getCardForStaff, lookupCard, redeemReward } from "@/server/modules/loyalty/service";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
 async function newCustomerCard(businessSlug: string, programId: string) {
   const email = `cliente-${key().slice(2, 12)}@test.local`;
-  const r = await joinProgram(businessSlug, programId, { name: "Ana Cliente", email, acceptTerms: "on" }, ctx, null);
+  const r = await joinProgram(businessSlug, programId, { cedula: cedula(), name: "Ana Cliente", email, acceptTerms: "on" }, ctx, null);
   if (r.status !== "SESSION_CREATED") throw new Error(`alta inesperada: ${r.status}`);
   return { cardId: r.cardId, email, session: r.session };
 }

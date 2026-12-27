@@ -27,7 +27,7 @@ import {
 import { addTimeOff, getAvailability, replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, utcToZoned, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { weekStartOf } from "@/server/modules/barbershop/agenda-week";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -50,7 +50,7 @@ async function setup() {
   const email = `cita-${key().slice(2, 12)}@test.local`;
   // IP propia por alta: el límite de altas por IP (15/10 min) es compartido con los demás archivos de prueba.
   const joinCtx = { ...ctx, ip: `agenda-${key().slice(2, 12)}` };
-  const joined = await joinProgram(t.business.slug, program.id, { name: "Luis Cliente", email, phone: "8888-1234", acceptTerms: true }, joinCtx, null);
+  const joined = await joinProgram(t.business.slug, program.id, { cedula: cedula(), name: "Luis Cliente", email, phone: "8888-1234", acceptTerms: true }, joinCtx, null);
   if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
   const card = await withTenant(t.business.id, (tx) => tx.loyaltyCard.findUniqueOrThrow({ where: { id: joined.cardId } }));
   return { ...t, carlos, ana, corte, barba, profileId: card.profileId, email };

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { emailSchema, personNameSchema } from "@/server/modules/auth/schemas";
 import { es } from "@/i18n/es";
+import { cedulaSchema } from "@/server/lib/cedula";
 import { paginationSchema } from "@/server/lib/validation";
 import { phoneInputSchema } from "@/server/modules/messaging/schemas";
 
@@ -12,6 +13,7 @@ const checkbox = z
 export const joinProgramSchema = z
   .object({
     name: personNameSchema,
+    cedula: cedulaSchema,
     email: emailSchema,
     phone: phoneInputSchema,
     acceptTerms: checkbox.refine((v) => v, "Debes aceptar los términos y la política de privacidad."),

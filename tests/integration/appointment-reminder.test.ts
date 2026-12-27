@@ -9,7 +9,7 @@ import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-se
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { addContactExclusion } from "@/server/modules/messaging/exclusions";
 import { campaignSendHistory, segmentReachTx } from "@/server/modules/messaging/segments";
-import { actorFor, addMember, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
+import { actorFor, addMember, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -29,7 +29,7 @@ async function setup() {
   const program = await createActiveProgram(t.owner, t.business.id);
   const joinCtx = { ...ctx, ip: `reminder-${key().slice(2, 12)}` };
   const email = `rec-${key().slice(2, 12)}@test.local`;
-  const joined = await joinProgram(t.business.slug, program.id, { name: "Luis Andrés Mora", email, phone: "8888-1234", acceptTerms: true }, joinCtx, null);
+  const joined = await joinProgram(t.business.slug, program.id, { cedula: cedula(), name: "Luis Andrés Mora", email, phone: "8888-1234", acceptTerms: true }, joinCtx, null);
   if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
   const card = await withTenant(t.business.id, (tx) => tx.loyaltyCard.findUniqueOrThrow({ where: { id: joined.cardId } }));
   return { ...t, carlos, corte, profileId: card.profileId };

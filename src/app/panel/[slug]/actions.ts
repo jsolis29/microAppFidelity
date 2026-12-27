@@ -10,7 +10,7 @@ import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointmen
 import { anonymizeCustomer, renameCustomer } from "@/server/modules/cards/service";
 import { staffWithdrawConsent } from "@/server/modules/messaging/consent";
 import { addProfileContactExclusion } from "@/server/modules/messaging/exclusions";
-import { addStamp, adjustStamps, lookupCard, redeemReward } from "@/server/modules/loyalty/service";
+import { addStamp, adjustStamps, findCardByCedula, lookupCard, redeemReward, registerAndIssueByCedula } from "@/server/modules/loyalty/service";
 import { archiveProgram, createProgram, updateProgram, uploadProgramImage } from "@/server/modules/programs/service";
 import { changeMemberRole, inviteStaff, revokeInvitation, revokeMember } from "@/server/modules/staff/service";
 import { runAction } from "@/server/web/action";
@@ -70,6 +70,27 @@ export async function addStampAction(slug: string, cardId: string, idempotencyKe
   return runAction("add_stamp", async () => {
     const { actor, businessId, ctx } = await scope(slug);
     return addStamp(actor, businessId, { cardId, idempotencyKey }, ctx);
+  });
+}
+
+/** Caja por cédula: devuelve la tarjeta lista para sellar, o avisa que hay que registrar al cliente. */
+export async function lookupByCedulaAction(slug: string, programId: string, cedula: string) {
+  return runAction("lookup_cedula", async () => {
+    const { actor, businessId } = await scope(slug);
+    const r = await findCardByCedula(actor, businessId, { programId, cedula });
+    if (r.status === "needs_registration") return { status: "needs_registration" as const };
+    return { status: "found" as const, card: serializeCard(r.card, await hasAppointmentStampToday(actor, businessId, r.card.profile.id)) };
+  });
+}
+
+export async function registerByCedulaAction(
+  slug: string,
+  input: { programId: string; cedula: string; name: string; email: string; phone?: string; acceptTerms: boolean },
+) {
+  return runAction("register_cedula", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const card = await registerAndIssueByCedula(actor, businessId, input, ctx);
+    return serializeCard(card, await hasAppointmentStampToday(actor, businessId, card.profile.id));
   });
 }
 

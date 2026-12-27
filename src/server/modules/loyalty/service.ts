@@ -9,7 +9,10 @@ import { logger } from "@/server/lib/logger";
 import { enforceRateLimit } from "@/server/lib/rate-limit";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
-import { issueCardTx } from "@/server/modules/cards/service";
+import { cedulaSchema } from "@/server/lib/cedula";
+import { issueCardTx, registerCustomerInPersonTx, withOptionalNewCustomer } from "@/server/modules/cards/service";
+import { emailSchema, personNameSchema } from "@/server/modules/auth/schemas";
+import { getPlatformSettings } from "@/server/modules/platform/service";
 import { enqueueWalletSync } from "@/server/wallet/outbox";
 import { addDays, applyStamp, evaluateStamp, isCardExpired, programAvailability, STAMP_DENIAL_MESSAGE, validateAdjustment, type StampDenial } from "./domain";
 
@@ -137,6 +140,91 @@ export async function getCardForStaff(actor: StaffActor, businessId: string, car
     });
     return full;
   });
+}
+
+// ───────────────────────── Caja por cédula ─────────────────────────
+
+const cedulaLookupSchema = z.object({ programId: uuidSchema, cedula: cedulaSchema });
+const cedulaRegisterSchema = z.object({
+  programId: uuidSchema,
+  cedula: cedulaSchema,
+  name: personNameSchema,
+  email: emailSchema,
+  phone: z.string().trim().max(30, "Máximo 30 caracteres.").optional().transform((v) => v || undefined),
+  acceptTerms: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true")
+    .refine((v) => v, "Confirma que el cliente aceptó los términos y la política de privacidad."),
+});
+
+export type CedulaLookupResult = { status: "found"; card: Awaited<ReturnType<typeof getCardForStaff>> } | { status: "needs_registration" };
+
+/** El programa debe ser de ESTE negocio (uno de otro responde NOT_FOUND, sin revelar su existencia). */
+async function assertProgramOfBusiness(tx: Tx, businessId: string, programId: string) {
+  const p = await tx.loyaltyProgram.findFirst({ where: { id: programId, businessId }, select: { id: true } });
+  if (!p) throw errors.notFound("El programa");
+}
+
+/**
+ * Tarjeta ACTIVA del perfil en el programa, creándola si no existe. Bloquea el programa (FOR UPDATE) para serializar el
+ * control de cupo (maxCards) y verifica disponibilidad, igual que el alta por QR (`joinProgram`).
+ */
+async function resolveProgramCardTx(tx: Tx, businessId: string, programId: string, profileId: string): Promise<LoyaltyCard> {
+  const locked = await tx.$queryRaw<{ id: string; status: string; starts_at: Date; ends_at: Date | null; max_cards: number | null; card_expiry_days: number | null }[]>`
+    SELECT id, status, starts_at, ends_at, max_cards, card_expiry_days FROM loyalty_programs WHERE id = ${programId}::uuid FOR UPDATE`;
+  const p = locked[0];
+  if (!p) throw errors.notFound("El programa");
+  if (programAvailability({ status: p.status as never, startsAt: p.starts_at, endsAt: p.ends_at }, new Date())) {
+    throw errors.precondition("El programa no está disponible.");
+  }
+  const existing = await tx.loyaltyCard.findFirst({ where: { programId, profileId, status: "ACTIVE" } });
+  if (existing) return existing;
+  if (p.max_cards !== null) {
+    const issued = await tx.loyaltyCard.count({ where: { programId } });
+    if (issued >= p.max_cards) throw errors.precondition("El programa alcanzó el límite de tarjetas.");
+  }
+  return issueCardTx(tx, { businessId, programId, profileId, cardExpiryDays: p.card_expiry_days });
+}
+
+/**
+ * Caja: encuentra al cliente por cédula y resuelve su tarjeta ACTIVA del programa (la crea si no la tenía). Si no hay
+ * ningún cliente con esa cédula en el negocio, pide registrarlo (`needs_registration`): no se revela nada de él.
+ */
+export async function findCardByCedula(actor: StaffActor, businessId: string, input: unknown): Promise<CedulaLookupResult> {
+  assertPermission(actor, "stamp:create", businessId);
+  const { programId, cedula } = parseInput(cedulaLookupSchema, input);
+  await enforceRateLimit(`lookup:${actor.userId}`, 120, 60);
+  const resolved = await withTenant(businessId, async (tx) => {
+    await assertProgramOfBusiness(tx, businessId, programId);
+    const profile = await tx.customerBusinessProfile.findFirst({ where: { businessId, cedula, anonymizedAt: null }, select: { id: true } });
+    if (!profile) return null;
+    return (await resolveProgramCardTx(tx, businessId, programId, profile.id)).id;
+  });
+  if (!resolved) return { status: "needs_registration" };
+  return { status: "found", card: await getCardForStaff(actor, businessId, resolved) };
+}
+
+/**
+ * Caja: alta del cliente al vuelo (cédula + correo + nombre, con los términos aceptados en persona) y emisión de su
+ * tarjeta en el programa, lista para sellar. Reutiliza el registro en el local (`registerCustomerInPersonTx`).
+ */
+export async function registerAndIssueByCedula(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext) {
+  assertPermission(actor, "stamp:create", businessId);
+  const data = parseInput(cedulaRegisterSchema, input);
+  await enforceRateLimit(`register-cedula:${actor.userId}`, 40, 60);
+  const { security } = await getPlatformSettings();
+  const cardId = await withOptionalNewCustomer(businessId, data.email, async (tx, customerId) => {
+    await assertProgramOfBusiness(tx, businessId, data.programId);
+    const { profileId } = await registerCustomerInPersonTx(
+      tx,
+      actor,
+      { businessId, customerId: customerId!, name: data.name, cedula: data.cedula, phone: data.phone, termsVersion: security.termsVersion },
+      ctx,
+    );
+    return (await resolveProgramCardTx(tx, businessId, data.programId, profileId)).id;
+  });
+  return getCardForStaff(actor, businessId, cardId);
 }
 
 // ───────────────────────── Sellos ─────────────────────────

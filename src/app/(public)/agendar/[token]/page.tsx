@@ -10,31 +10,38 @@ import { PublicBooking } from "./public-booking";
 /** El enlace es secreto: fuera de buscadores y sin enviar la dirección a otros sitios. */
 export const metadata: Metadata = { title: "Agendar cita", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-/** Solo muestra el negocio del código. No enlaza a otros negocios ni a un directorio. */
+/**
+ * Solo muestra el negocio del código. No enlaza a otros negocios ni a un directorio.
+ * Misma marca que el sitio web del negocio: color principal en el hero, color secundario de acento,
+ * logo en caja clara y tipografía de rótulo (type-display / type-title); sin las secciones de la plantilla.
+ */
 export default async function PublicBookingPage({ params }: PageProps<"/agendar/[token]">) {
   const { token } = await params;
   const data = await getPublicBooking(token);
   if (!data) notFound();
   const { business: b } = data;
   const logo = publicFileUrl(b.logoKey);
+  const fg = textOn(b.primaryColor);
 
   return (
-    <div className="min-h-dvh">
-      <header style={{ background: b.primaryColor, color: textOn(b.primaryColor) }}>
-        <div className="mx-auto flex max-w-md items-center gap-4 px-5 pb-8 pt-10">
+    <div className="min-h-dvh bg-background">
+      <header className="px-5" style={{ background: b.primaryColor, color: fg }}>
+        <div className="mx-auto grid max-w-xl gap-5 pt-10 pb-12 sm:pt-12 sm:pb-16">
           {logo ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={logo} alt={`Logo de ${b.name}`} className="size-16 shrink-0 rounded-lg bg-surface object-contain p-1.5" />
+            <img src={logo} alt={`Logo de ${b.name}`} className="size-20 rounded-xl bg-surface object-contain p-2" />
           ) : null}
           <div className="min-w-0">
-            <h1 className="type-display break-words text-[2.125rem]">{b.name}</h1>
-            <p className="mt-1 text-sm opacity-85">{t.enums.category[b.category]}</p>
+            <h1 className="type-display max-w-2xl break-words text-[2.5rem] leading-tight sm:text-[3rem]">{b.name}</h1>
+            <p className="mt-2 text-lg opacity-90">{t.enums.category[b.category]}</p>
           </div>
         </div>
       </header>
-      <main className="mx-auto max-w-md px-5 pb-12 pt-6">
-        <h2 className="type-title mb-4 text-[1.3125rem]">{t.publicBooking.title}</h2>
-        <div className="rounded-lg border border-border bg-surface p-5">
+      {/* Franja con el color secundario de marca: liga el hero con el contenido, igual que el sitio web. */}
+      <div aria-hidden className="h-1.5" style={{ background: b.secondaryColor }} />
+      <main className="mx-auto max-w-xl px-5 pt-10 pb-14">
+        <h2 className="type-title mb-6 text-[1.75rem] sm:text-[2rem]">{t.publicBooking.title}</h2>
+        <div className="rounded-2xl border border-border bg-surface p-5 shadow-sm sm:p-6">
           {data.services.length === 0 || data.professionals.length === 0 ? (
             <Alert tone="warning">{t.publicBooking.notReady}</Alert>
           ) : (
@@ -50,7 +57,7 @@ export default async function PublicBookingPage({ params }: PageProps<"/agendar/
           )}
         </div>
         {b.address || b.phone ? (
-          <div className="mt-6 grid gap-1 text-sm text-muted-foreground">
+          <div className="mt-8 grid gap-1 text-sm text-muted-foreground">
             {b.address ? <p>{b.address}</p> : null}
             {b.phone ? <p>{b.phone}</p> : null}
           </div>

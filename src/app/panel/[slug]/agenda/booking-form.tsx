@@ -204,6 +204,7 @@ export function CustomerPicker({
               {saveCustomer ? (
                 <div className="grid gap-3 rounded-md border border-border bg-muted/40 p-3">
                   <p className="text-sm text-muted-foreground">{a.saveAsCustomerHint}</p>
+                  <TextField label={a.guestCedula} name="guestCedula" inputMode="numeric" maxLength={20} autoComplete="off" hint={a.guestCedulaHint} required />
                   <TextField label={a.guestEmail} name="guestEmail" type="email" inputMode="email" maxLength={254} autoComplete="off" required />
                   <div>
                     <label className="flex min-h-11 items-start gap-2 pt-2.5 text-sm">
@@ -525,6 +526,8 @@ export function BookingForm<T = Target>({
         <fieldset className="grid gap-3">
           <legend className="mb-2 text-sm font-medium">{pub.yourData}</legend>
           <TextField label={pub.name} name="name" maxLength={80} autoComplete="name" required />
+          <TextField label={pub.cedula} name="cedula" inputMode="numeric" maxLength={20} autoComplete="off" hint={pub.cedulaHint} required />
+          <TextField label={pub.email} name="email" type="email" inputMode="email" maxLength={254} autoComplete="email" hint={pub.emailHint} required />
           <TextField label={pub.phone} name="phone" type="tel" inputMode="tel" maxLength={30} autoComplete="tel" hint={pub.phoneHint} required />
           <CheckboxField
             name="acceptTerms"

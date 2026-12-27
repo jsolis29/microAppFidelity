@@ -35,8 +35,9 @@ async function setup(category: BusinessCategory, name: string) {
   return { ...t, pro, service, token };
 }
 type Setup = Awaited<ReturnType<typeof setup>>;
+const email = () => `book-${key().slice(2, 14)}@test.local`;
 const form = (t: Setup, startsAt: string, extra: Record<string, unknown> = {}) => ({
-  professionalId: t.pro.id, serviceId: t.service.id, startsAt, name: "Pedro", phone: phone(), acceptTerms: "on", ...extra,
+  professionalId: t.pro.id, serviceId: t.service.id, startsAt, name: "Pedro", cedula: cedula(), email: email(), phone: phone(), acceptTerms: "on", ...extra,
 });
 const appointments = (t: Setup) => withTenant(t.business.id, (tx) => tx.appointment.findMany({ where: { businessId: t.business.id } }));
 
@@ -76,10 +77,12 @@ describe("aislamiento: el enlace de un negocio nunca muestra ni toca otro", () =
     expect(await appointments(uno)).toHaveLength(1);
   });
 
-  it("un cliente con sesión del negocio 1 no encuentra el enlace del 2 ni queda vinculado allí", async () => {
+  it("un cliente con sesión del negocio 1 no encuentra el enlace del 2; su identidad es global, su perfil por negocio", async () => {
     const program = await createActiveProgram(uno.owner, uno.business.id);
     const tel = phone();
-    const joined = await joinProgram(uno.business.slug, program.id, { cedula: cedula(), name: "Ana", email: `a-${key().slice(2, 12)}@test.local`, phone: tel, acceptTerms: true }, web(), null);
+    const anaEmail = `a-${key().slice(2, 12)}@test.local`;
+    const anaCedula = cedula();
+    const joined = await joinProgram(uno.business.slug, program.id, { cedula: anaCedula, name: "Ana", email: anaEmail, phone: tel, acceptTerms: true }, web(), null);
     if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
     const ana = (await resolveCustomerActor(joined.session.token)) as CustomerActor;
 
@@ -87,13 +90,19 @@ describe("aislamiento: el enlace de un negocio nunca muestra ni toca otro", () =
     const visible = JSON.stringify([await listMyCards(ana), await getPublicBusinessBySlug(uno.business.slug), await getPublicBusinessBySlug(dos.business.slug)]);
     for (const s of [uno.token, dos.token, "bookingToken", "agendar"]) expect(visible).not.toContain(s);
 
-    // En su negocio, con su teléfono, la cita queda en su perfil.
-    await createPublicBooking(uno.token, form(uno, at(day(4), 10), { name: "Ana", phone: tel }), web(), ana);
-    expect((await appointments(uno)).filter((a) => a.profileId)).toHaveLength(1);
-    // Si recibe el enlace del 2 es una persona sin registro: no se copia nada del negocio 1.
-    await createPublicBooking(dos.token, form(dos, at(day(4), 10), { name: "Ana", phone: tel }), web(), ana);
-    expect(await appointments(dos)).toMatchObject([{ profileId: null, guestName: "Ana", guestPhone: `+506${tel}` }]);
-    expect(await withTenant(dos.business.id, (tx) => tx.customerBusinessProfile.count())).toBe(0);
+    // En su negocio, con su correo, la cita queda en el mismo perfil del alta por QR: no se duplica.
+    const unoProfile = await withTenant(uno.business.id, (tx) => tx.customerBusinessProfile.findFirstOrThrow({ where: { customerId: ana.customerId } }));
+    await createPublicBooking(uno.token, form(uno, at(day(4), 10), { name: "Ana", email: anaEmail, phone: tel }), web(), ana);
+    expect((await appointments(uno)).filter((a) => a.profileId === unoProfile.id)).toHaveLength(1);
+    expect(await withTenant(uno.business.id, (tx) => tx.customerBusinessProfile.count({ where: { customerId: ana.customerId } }))).toBe(1);
+
+    // Con el enlace del 2 se crea su perfil en ESE negocio, aparte del perfil del 1 (misma cédula, otro registro).
+    await createPublicBooking(dos.token, form(dos, at(day(4), 10), { name: "Ana", email: anaEmail, phone: tel, cedula: anaCedula }), web(), ana);
+    const dosProfiles = await withTenant(dos.business.id, (tx) => tx.customerBusinessProfile.findMany());
+    expect(dosProfiles).toHaveLength(1);
+    expect(dosProfiles[0]!.id).not.toBe(unoProfile.id);
+    expect(dosProfiles[0]!.cedula).toBe(anaCedula);
+    expect((await appointments(dos)).every((a) => a.profileId === dosProfiles[0]!.id)).toBe(true);
   });
 
   it("el personal de un negocio no ve ni cambia el enlace del otro", async () => {
@@ -164,24 +173,29 @@ describe("agendar desde el enlace", () => {
     t = await setup("CAR_WASH", "Reserva");
   });
 
-  it("crea la cita por confirmar, marcada en línea, con historial y auditoría sin datos personales", async () => {
+  it("crea la cita por confirmar y el perfil del cliente (cédula + correo), con auditoría sin datos personales", async () => {
     const tel = phone();
-    await createPublicBooking(t.token, form(t, at(day(2), 10), { name: "  Pedro  ", phone: `${tel.slice(0, 4)}-${tel.slice(4)}` }), web());
+    const ced = cedula();
+    await createPublicBooking(t.token, form(t, at(day(2), 10), { name: "  Pedro  ", cedula: ced, phone: `${tel.slice(0, 4)}-${tel.slice(4)}` }), web());
     const agenda = await getAgendaDay(t.owner, t.business.id, { date: day(2) });
-    expect(agenda.appointments).toMatchObject([{ status: "PENDING", bookedOnline: true, customerName: "Pedro", customerPhone: `+506${tel}`, serviceName: "Servicio Reserva", priceCents: 750_000 }]);
+    // La cita queda ligada a un perfil (ya no es invitado): se muestra el nombre y el teléfono tal como los escribió.
+    expect(agenda.appointments).toMatchObject([{ status: "PENDING", bookedOnline: true, customerName: "Pedro", customerPhone: `${tel.slice(0, 4)}-${tel.slice(4)}`, serviceName: "Servicio Reserva", priceCents: 750_000 }]);
     const id = agenda.appointments[0]!.id;
-    const { events, audits } = await withTenant(t.business.id, async (tx) => ({
+    const { events, audits, profile } = await withTenant(t.business.id, async (tx) => ({
       events: await tx.appointmentEvent.findMany({ where: { appointmentId: id } }),
       audits: await tx.auditLog.findMany({ where: { entityId: id } }),
+      profile: await tx.customerBusinessProfile.findFirstOrThrow({ where: { cedula: ced }, include: { customer: true } }),
     }));
+    // Cédula normalizada a dígitos y teléfono en E.164 guardados en el perfil; identidad global por correo.
+    expect(profile).toMatchObject({ cedula: ced, phoneE164: `+506${tel}` });
     expect(events).toMatchObject([{ type: "CREATED", actorId: null, data: { online: true } }]);
     expect(audits).toMatchObject([{ action: "appointment.created", actorType: "SYSTEM" }]);
     expect(JSON.stringify(audits)).not.toContain(tel);
   });
 
-  it("valida nombre, teléfono, términos y horario", async () => {
+  it("valida nombre, cédula, correo, teléfono, términos y horario", async () => {
     const ok = at(day(2), 12);
-    for (const bad of [{ name: " " }, { phone: "" }, { phone: "123" }, { acceptTerms: undefined }, { startsAt: at(day(2), 3) }, { startsAt: at(day(-1), 10) }, { startsAt: at(day(90), 10) }]) {
+    for (const bad of [{ name: " " }, { cedula: undefined }, { cedula: "123" }, { cedula: "0123456789" }, { email: undefined }, { email: "no-es-correo" }, { phone: "" }, { phone: "123" }, { acceptTerms: undefined }, { startsAt: at(day(2), 3) }, { startsAt: at(day(-1), 10) }, { startsAt: at(day(90), 10) }]) {
       await expect(createPublicBooking(t.token, form(t, ok, bad), web())).rejects.toMatchObject({ code: "VALIDATION" });
     }
   });
@@ -226,4 +240,33 @@ describe("agendar desde el enlace", () => {
     await expect(book(MAX_ONLINE_APPOINTMENTS_PER_HOUR)).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
     await createPublicBooking(t.token, form(t, at(day(25), 10)), web()); // los demás negocios siguen recibiendo
   }, 30_000);
+});
+
+describe("agendar: identidad por cédula y correo", () => {
+  it("liga al cliente por correo y guarda la cédula; a quien vuelve con el mismo correo no lo duplica ni le pisa los datos", async () => {
+    const biz = await setup("BARBERSHOP", "Identidad");
+    const mail = email();
+    const ced = cedula();
+    await createPublicBooking(biz.token, form(biz, at(day(2), 9), { email: mail, cedula: ced, name: "Luis" }), web());
+    const profiles = await withTenant(biz.business.id, (tx) => tx.customerBusinessProfile.findMany({ include: { customer: true } }));
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({ displayName: "Luis", cedula: ced });
+    expect(profiles[0]!.customer.email).toBe(mail);
+
+    // Vuelve con el mismo correo (sin sesión): se reutiliza su perfil; desde el enlace no se sobrescriben su nombre ni su cédula.
+    await createPublicBooking(biz.token, form(biz, at(day(3), 9), { email: mail, cedula: cedula(), name: "Nombre Falso" }), web());
+    const after = await withTenant(biz.business.id, (tx) => tx.customerBusinessProfile.findMany());
+    expect(after).toHaveLength(1);
+    expect(after[0]).toMatchObject({ displayName: "Luis", cedula: ced });
+    expect((await appointments(biz)).filter((a) => a.profileId === after[0]!.id)).toHaveLength(2);
+  });
+
+  it("rechaza una cédula ya usada por otro cliente del mismo negocio", async () => {
+    const biz = await setup("BARBERSHOP", "Choque");
+    const ced = cedula();
+    await createPublicBooking(biz.token, form(biz, at(day(2), 9), { email: email(), cedula: ced }), web());
+    await expect(createPublicBooking(biz.token, form(biz, at(day(2), 11), { email: email(), cedula: ced }), web())).rejects.toMatchObject({ code: "VALIDATION" });
+    // No quedó un cliente huérfano del intento fallido: sigue habiendo un solo perfil.
+    expect(await withTenant(biz.business.id, (tx) => tx.customerBusinessProfile.count())).toBe(1);
+  });
 });

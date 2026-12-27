@@ -152,7 +152,7 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
     if (newCustomerId) {
-      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, phone: data.guestPhone, termsVersion }, ctx);
+      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, cedula: data.guestCedula!, phone: data.guestPhone, termsVersion }, ctx);
       Object.assign(data, { profileId, guestName: undefined, guestPhone: undefined });
     }
     // Serializa reservas del barbero: COMPLETED/NO_SHOW bloquean el horario pero no están en la EXCLUDE.
@@ -411,7 +411,7 @@ export async function registerWalkIn(actor: StaffActor, businessId: string, inpu
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
     if (newCustomerId) {
-      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, phone: data.guestPhone, termsVersion }, ctx);
+      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, cedula: data.guestCedula!, phone: data.guestPhone, termsVersion }, ctx);
       Object.assign(data, { profileId, guestName: undefined, guestPhone: undefined });
     }
     await lockProfessional(tx, businessId, professional.id);

@@ -8,7 +8,7 @@ import { addTimeOff, replaceWeeklySchedule } from "@/server/modules/barbershop/s
 import { addDaysToDate, todayIn, utcToZoned, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { setBookingLink } from "@/server/modules/barbershop/booking-link";
 import { createPublicBooking } from "@/server/modules/barbershop/public-booking";
-import { createTenantWithStaff, ctx } from "../support/factories";
+import { cedula, createTenantWithStaff, ctx } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -97,7 +97,7 @@ describe("citas recurrentes", () => {
   it("las citas fijas no gastan el cupo de reservas en línea del cliente", async () => {
     const link = await setBookingLink(t.owner, t.business.id, { mode: "enable" }, ctx);
     const token = link.url!.split("/").at(-1)!;
-    const r = await createPublicBooking(token, { professionalId: t.pro.id, serviceId: t.corte.id, startsAt: at(day(2), 10).toISOString(), name: "Pedro Fijo", phone: "8888-1234", acceptTerms: "on" }, { ...ctx, ip: "series-cupo" });
+    const r = await createPublicBooking(token, { professionalId: t.pro.id, serviceId: t.corte.id, startsAt: at(day(2), 10).toISOString(), name: "Pedro Fijo", cedula: cedula(), email: `fijo-${cedula()}@test.local`, phone: "8888-1234", acceptTerms: "on" }, { ...ctx, ip: "series-cupo" });
     expect(r.serviceName).toBe("Corte");
   });
 

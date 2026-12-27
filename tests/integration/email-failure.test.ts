@@ -6,7 +6,7 @@ import { requestCustomerLoginLink, requestStaffPasswordReset } from "@/server/mo
 import { createBusiness } from "@/server/modules/businesses/service";
 import { joinProgram } from "@/server/modules/cards/service";
 import { inviteStaff } from "@/server/modules/staff/service";
-import { actorFor, createActiveProgram, createTenantWithStaff, createTestUser, key } from "../support/factories";
+import { actorFor, cedula, createActiveProgram, createTenantWithStaff, createTestUser, key } from "../support/factories";
 
 /** El proveedor de correo rechaza el envío (p. ej. IP no autorizada). */
 const breakEmail = () =>
@@ -71,7 +71,7 @@ describe("cuando el correo falla", () => {
     await expect(requestCustomerLoginLink({ email }, ctx())).resolves.toBeUndefined();
     expect(push).toHaveBeenCalledTimes(1);
     await expect(requestCustomerLoginLink({ email: `nadie-${id()}@test.local` }, ctx())).resolves.toBeUndefined();
-    await expect(joinProgram(t.business.slug, program.id, { name: "Ana", email, acceptTerms: true }, ctx(), null)).rejects.toMatchObject({
+    await expect(joinProgram(t.business.slug, program.id, { cedula: cedula(), name: "Ana", email, acceptTerms: true }, ctx(), null)).rejects.toMatchObject({
       code: "PRECONDITION_FAILED",
       message: expect.stringContaining("no pudimos enviarte el correo"),
     });

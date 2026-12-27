@@ -89,3 +89,7 @@ export async function createActiveProgram(
 
 export const ctx = { ip: "127.0.0.1", userAgent: "vitest" };
 export const key = () => `k_${randomUUID().replace(/-/g, "")}`;
+
+/** Cédula física válida (9 dígitos, sin cero inicial) y distinta en cada llamada: única por negocio. */
+let cedulaSeq = 100_000_000;
+export const cedula = () => String(++cedulaSeq);

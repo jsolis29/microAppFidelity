@@ -54,6 +54,7 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
             `Datos anonimizados el ${formatDate(p.anonymizedAt)}`
           ) : (
             <>
+              {p.cedula ? <>cédula {p.cedula} · </> : null}
               <Email value={p.customer.email ?? ""} />
               {p.phone ? ` · ${p.phone}` : ""} · cliente desde {formatDate(p.createdAt)}
             </>

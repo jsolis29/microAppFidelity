@@ -25,7 +25,7 @@ import { getAppointmentStats, getAgendaTodaySummary } from "@/server/modules/bar
 import { getCustomerVisits } from "@/server/modules/barbershop/visits";
 import { segmentMembersTx } from "@/server/modules/messaging/segments";
 import { revokeMember } from "@/server/modules/staff/service";
-import { actorFor, addMember, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
+import { actorFor, addMember, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -54,7 +54,7 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 
 async function joinCustomer(t: Setup, name = "Marta Cliente") {
   const tag = key().slice(2, 14);
-  const joined = await joinProgram(t.business.slug, t.program.id, { name, email: `link-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `link-${tag}` }, null);
+  const joined = await joinProgram(t.business.slug, t.program.id, { cedula: cedula(), name, email: `link-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `link-${tag}` }, null);
   if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
   const card = await withTenant(t.business.id, (tx) => tx.loyaltyCard.findUniqueOrThrow({ where: { id: joined.cardId } }));
   return { profileId: card.profileId, cardId: card.id };

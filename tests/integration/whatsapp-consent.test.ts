@@ -16,7 +16,7 @@ import {
   withdrawMyWhatsAppConsent,
 } from "@/server/modules/messaging/consent";
 import { normalizePhone } from "@/server/modules/messaging/phone";
-import { actorFor, addMember, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
+import { actorFor, addMember, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 afterAll(async () => {
   await disconnectPrisma();
@@ -38,7 +38,7 @@ const joinCtx = () => ({ ...ctx, ip: `wa-${key().slice(2, 14)}` });
 const email = () => `cli-${randomUUID().slice(0, 8)}@test.local`;
 
 async function join(t: Tenant, input: Record<string, unknown>, current: CustomerActor | null = null) {
-  return joinProgram(t.business.slug, t.programId, { name: "Ana Cliente", email: email(), acceptTerms: true, ...input }, joinCtx(), current);
+  return joinProgram(t.business.slug, t.programId, { cedula: cedula(), name: "Ana Cliente", email: email(), acceptTerms: true, ...input }, joinCtx(), current);
 }
 
 /** Alta de un cliente nuevo: devuelve su sesión (actor) y su perfil en el negocio. */
@@ -92,7 +92,7 @@ describe("Alta pública con consentimiento WhatsApp (PRO-11)", () => {
   it("CA-PRO-11: la casilla sin teléfono → error de validación en el teléfono y no se crea nada", async () => {
     const mail = email();
     await expect(
-      joinProgram(t.business.slug, t.programId, { name: "Sin Tel", email: mail, acceptTerms: true, whatsappOptIn: "on" }, joinCtx(), null),
+      joinProgram(t.business.slug, t.programId, { cedula: cedula(), name: "Sin Tel", email: mail, acceptTerms: true, whatsappOptIn: "on" }, joinCtx(), null),
     ).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { phone: ["Indica tu número de WhatsApp para recibir promociones"] } });
     expect(await withPlatform((tx) => tx.customer.count({ where: { email: mail } }))).toBe(0);
   });
@@ -115,7 +115,7 @@ describe("Alta pública con consentimiento WhatsApp (PRO-11)", () => {
     const mail = (await withPlatform((tx) => tx.customer.findUniqueOrThrow({ where: { id: customer.customerId } }))).email;
     await withdrawMyWhatsAppConsent(customer, profile.id, ctx);
     const again = (input: Record<string, unknown>) =>
-      joinProgram(t.business.slug, t.programId, { name: "Ana Cliente", email: mail, acceptTerms: true, ...input }, joinCtx(), customer);
+      joinProgram(t.business.slug, t.programId, { cedula: cedula(), name: "Ana Cliente", email: mail, acceptTerms: true, ...input }, joinCtx(), customer);
     await again({ phone: "8888-0001" });
     expect((await records(t.business.id, profile.id)).map((r) => r.action)).toEqual(["GRANTED", "WITHDRAWN"]);
     await again({ phone: "8888-0001", whatsappOptIn: "on" });
@@ -128,7 +128,7 @@ describe("Alta pública con consentimiento WhatsApp (PRO-11)", () => {
   it("cliente que vuelve con otro teléfono: el consentimiento no pasa al número nuevo (PRO-RN-24)", async () => {
     const { customer, profile } = await newCustomer(t, { phone: "8888-0002", whatsappOptIn: "on" });
     const mail = (await withPlatform((tx) => tx.customer.findUniqueOrThrow({ where: { id: customer.customerId } }))).email;
-    await joinProgram(t.business.slug, t.programId, { name: "Ana", email: mail, acceptTerms: true, phone: "6000-0002" }, joinCtx(), customer);
+    await joinProgram(t.business.slug, t.programId, { cedula: cedula(), name: "Ana", email: mail, acceptTerms: true, phone: "6000-0002" }, joinCtx(), customer);
     const rs = await records(t.business.id, profile.id);
     expect(rs.map((r) => [r.action, r.source])).toEqual([
       ["GRANTED", "SIGNUP_FORM"],
@@ -151,11 +151,11 @@ describe("Alta pública con consentimiento WhatsApp (PRO-11)", () => {
   it("con un correo existente SIN su sesión no se registra consentimiento (no se consiente por otro)", async () => {
     const { profile } = await newCustomer(t, { phone: "8888-0004" });
     const mail = (await withPlatform((tx) => tx.customerBusinessProfile.findUniqueOrThrow({ where: { id: profile.id }, include: { customer: true } }))).customer.email;
-    const r = await joinProgram(t.business.slug, t.programId, { name: "Otro", email: mail, acceptTerms: true, phone: "8888-0004", whatsappOptIn: "on" }, joinCtx(), null);
+    const r = await joinProgram(t.business.slug, t.programId, { cedula: cedula(), name: "Otro", email: mail, acceptTerms: true, phone: "8888-0004", whatsappOptIn: "on" }, joinCtx(), null);
     // Revisión PO N-1: se avisa que debe aceptar desde Mis tarjetas (no se pierde en silencio).
     expect(r).toEqual({ status: "CHECK_EMAIL", whatsappPending: true });
     expect(await records(t.business.id, profile.id)).toEqual([]);
-    const r2 = await joinProgram(t.business.slug, t.programId, { name: "Otro", email: mail, acceptTerms: true }, joinCtx(), null);
+    const r2 = await joinProgram(t.business.slug, t.programId, { cedula: cedula(), name: "Otro", email: mail, acceptTerms: true }, joinCtx(), null);
     expect(r2).toEqual({ status: "CHECK_EMAIL", whatsappPending: false });
   });
 });

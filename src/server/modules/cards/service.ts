@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
 import { generateCardCode } from "@/server/auth/crypto";
 import { assertPermission, type CustomerActor, type StaffActor } from "@/server/auth/rbac";
+import { digitsOf } from "@/server/lib/cedula";
 import { createSession, revokeUnverifiedCustomerSessions } from "@/server/auth/session-store";
 import { switchToTenant, withPlatform, withTenant, type Tx } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
@@ -26,6 +27,14 @@ export type JoinResult =
   | { status: "CARD_ISSUED"; cardId: string }
   /** whatsappPending: marcó la casilla de WhatsApp, pero sin sesión propia no se registró (debe aceptar en Mis tarjetas). */
   | { status: "CHECK_EMAIL"; whatsappPending: boolean };
+
+const CEDULA_TAKEN_MSG = "Esa cédula ya está registrada con otro cliente en este negocio.";
+
+/** Traduce la colisión del índice único parcial de cédula (por negocio) a un error de validación del campo. */
+function rethrowCedulaTaken(err: unknown): never {
+  if (isUniqueViolation(err, "cedula")) throw new AppError("VALIDATION", CEDULA_TAKEN_MSG, { cedula: [CEDULA_TAKEN_MSG] });
+  throw err;
+}
 
 /** Crea una tarjeta ACTIVA con código único (reintenta ante la improbable colisión). */
 export async function issueCardTx(
@@ -105,24 +114,35 @@ export async function joinProgram(
       where: { businessId_customerId: { businessId: program.businessId, customerId: customer.id } },
     });
     if (!profile) {
-      profile = await tx.customerBusinessProfile.create({
-        data: {
-          businessId: program.businessId,
-          customerId: customer.id,
-          displayName: data.name,
-          phone: data.phone,
-          phoneE164,
-          termsAcceptedAt: new Date(),
-          termsVersion: security.termsVersion,
-          // Se sincroniza desde el libro de consentimiento (abajo), solo con sesión de confianza.
-          marketingOptIn: false,
-        },
-      });
+      profile = await tx.customerBusinessProfile
+        .create({
+          data: {
+            businessId: program.businessId,
+            customerId: customer.id,
+            displayName: data.name,
+            cedula: data.cedula,
+            phone: data.phone,
+            phoneE164,
+            termsAcceptedAt: new Date(),
+            termsVersion: security.termsVersion,
+            // Se sincroniza desde el libro de consentimiento (abajo), solo con sesión de confianza.
+            marketingOptIn: false,
+          },
+        })
+        .catch(rethrowCedulaTaken);
     } else if (trusted && !profile.anonymizedAt) {
-      profile = await tx.customerBusinessProfile.update({
-        where: { id: profile.id },
-        data: { displayName: data.name, termsAcceptedAt: new Date(), termsVersion: security.termsVersion },
-      });
+      profile = await tx.customerBusinessProfile
+        .update({
+          where: { id: profile.id },
+          data: {
+            displayName: data.name,
+            termsAcceptedAt: new Date(),
+            termsVersion: security.termsVersion,
+            // La cédula es el identificador: solo se fija si el perfil aún no tiene una (no se sobrescribe desde el formulario público).
+            ...(profile.cedula ? {} : { cedula: data.cedula }),
+          },
+        })
+        .catch(rethrowCedulaTaken);
       if (data.phone && phoneE164 !== profile.phoneE164) {
         // Retira el consentimiento WhatsApp si era para otro número (PRO-RN-24).
         await setProfilePhoneTx(tx, { businessId: program.businessId, profileId: profile.id, phone: data.phone, phoneE164, actor: customerActor, ip: ctx.ip });
@@ -244,6 +264,8 @@ export async function listCustomers(actor: StaffActor, businessId: string, query
               { phone: { contains: q.q } },
               { customer: { email: { contains: q.q.toLowerCase() } } },
               { cards: { some: { publicCode: q.q.toUpperCase() } } },
+              // Búsqueda por cédula (solo dígitos), si el texto trae alguno.
+              ...(digitsOf(q.q) ? [{ cedula: { contains: digitsOf(q.q) } }] : []),
             ],
           }
         : {}),
@@ -381,6 +403,7 @@ export async function exportCustomerData(actor: StaffActor, businessId: string, 
     exportedAt: new Date().toISOString(),
     profile: {
       name: profile.displayName,
+      cedula: profile.cedula,
       email: profile.customer.email,
       phone: profile.phone,
       phoneE164: profile.phoneE164,
@@ -426,7 +449,7 @@ export async function anonymizeCustomer(actor: StaffActor, businessId: string, p
     if (!p) throw errors.notFound("El cliente");
     await tx.customerBusinessProfile.update({
       where: { id },
-      data: { displayName: "Cliente eliminado", phone: null, phoneE164: null, marketingOptIn: false, anonymizedAt: new Date() },
+      data: { displayName: "Cliente eliminado", phone: null, phoneE164: null, cedula: null, marketingOptIn: false, anonymizedAt: new Date() },
     });
     // Baja de todos los canales de marketing (PRO-RN-27); el libro de consentimiento se conserva como constancia.
     await withdrawAllForAnonymizationTx(tx, { businessId, profileId: id, actor, ip: ctx.ip });

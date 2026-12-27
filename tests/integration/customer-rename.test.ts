@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { disconnectPrisma } from "@/server/db/client";
 import { withTenant } from "@/server/db/tenant";
 import { anonymizeCustomer, getCustomerDetail, joinProgram, renameCustomer } from "@/server/modules/cards/service";
-import { actorFor, addMember, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
+import { actorFor, addMember, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -19,7 +19,7 @@ describe("Editar el nombre del cliente desde el panel", () => {
     manager = await actorFor(m.id);
     const program = await createActiveProgram(t.owner, t.business.id);
     const tag = key().slice(2, 12);
-    const joined = await joinProgram(t.business.slug, program.id, { name: "Dieg0 Mora", email: `ren-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `ren-${tag}` }, null);
+    const joined = await joinProgram(t.business.slug, program.id, { cedula: cedula(), name: "Dieg0 Mora", email: `ren-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `ren-${tag}` }, null);
     if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
     cardId = joined.cardId;
     const card = await withTenant(t.business.id, (tx) => tx.loyaltyCard.findUniqueOrThrow({ where: { id: cardId } }));

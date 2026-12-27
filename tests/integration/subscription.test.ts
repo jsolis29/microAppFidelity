@@ -10,7 +10,7 @@ import { joinProgram, listCustomers, listMyCards } from "@/server/modules/cards/
 import { addStamp, getCardForStaff } from "@/server/modules/loyalty/service";
 import { getPlatformSettings, updatePlatformSettings } from "@/server/modules/platform/service";
 import { createProgram } from "@/server/modules/programs/service";
-import { actorFor, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
+import { actorFor, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key } from "../support/factories";
 
 const DAY = 86_400_000;
 const YEAR = 365 * DAY;
@@ -111,7 +111,7 @@ describe("Negocio con la suscripción vencida", () => {
   beforeAll(async () => {
     t = await createTenantWithStaff();
     programId = (await createActiveProgram(t.owner, t.business.id)).id;
-    const j = await joinProgram(t.business.slug, programId, { name: "Cliente V", email: `v-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
+    const j = await joinProgram(t.business.slug, programId, { cedula: cedula(), name: "Cliente V", email: `v-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
     if (j.status !== "SESSION_CREATED") throw new Error("se esperaba sesión");
     cardId = j.cardId;
     customerToken = j.session.token;
@@ -146,7 +146,7 @@ describe("Negocio con la suscripción vencida", () => {
     expect(customer).not.toBeNull();
     const cards = await listMyCards(customer!);
     expect(cards.map((c) => c.id)).toContain(cardId);
-    const j2 = await joinProgram(t.business.slug, programId, { name: "Cliente Nuevo", email: `n-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
+    const j2 = await joinProgram(t.business.slug, programId, { cedula: cedula(), name: "Cliente Nuevo", email: `n-${key().slice(2, 10)}@test.local`, acceptTerms: true }, ctx, null);
     expect(j2.status).toBe("SESSION_CREATED");
   });
 

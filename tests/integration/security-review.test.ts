@@ -19,7 +19,7 @@ import { loginStaff, requestStaffPasswordReset, resetStaffPassword } from "@/ser
 import { anonymizeCustomer, exportCustomerData, getCustomerDetail, joinProgram } from "@/server/modules/cards/service";
 import { inviteStaff, listStaff, revokeInvitation } from "@/server/modules/staff/service";
 import { requestContext } from "@/server/web/session";
-import { actorFor, addMember, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key, TEST_PASSWORD } from "../support/factories";
+import { actorFor, addMember, cedula, createActiveProgram, createTenantWithStaff, createTestUser, ctx, key, TEST_PASSWORD } from "../support/factories";
 
 afterAll(disconnectPrisma);
 const id = () => key().slice(2, 12);
@@ -119,7 +119,7 @@ describe("cliente con datos eliminados", () => {
     const t = await createTenantWithStaff();
     const p = await createActiveProgram(t.owner, t.business.id);
     const join = (email: string, actor: Parameters<typeof joinProgram>[4] = null) =>
-      joinProgram(t.business.slug, p.id, { name: "Ana Prueba", email, acceptTerms: "on" }, { ip: `join-${id()}` }, actor);
+      joinProgram(t.business.slug, p.id, { cedula: cedula(), name: "Ana Prueba", email, acceptTerms: "on" }, { ip: `join-${id()}` }, actor);
     const [gone, normal] = [`ana-${id()}@test.local`, `luz-${id()}@test.local`];
     const first = await join(gone);
     await join(normal);

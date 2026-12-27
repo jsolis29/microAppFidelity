@@ -12,7 +12,7 @@ import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbers
 import { createCatalogService, createProfessional, setCatalogServiceActive, setProfessionalActive } from "@/server/modules/barbershop/service";
 import { getPublicBusinessBySlug } from "@/server/modules/businesses/service";
 import { joinProgram, listMyCards } from "@/server/modules/cards/service";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -79,7 +79,7 @@ describe("aislamiento: el enlace de un negocio nunca muestra ni toca otro", () =
   it("un cliente con sesión del negocio 1 no encuentra el enlace del 2 ni queda vinculado allí", async () => {
     const program = await createActiveProgram(uno.owner, uno.business.id);
     const tel = phone();
-    const joined = await joinProgram(uno.business.slug, program.id, { name: "Ana", email: `a-${key().slice(2, 12)}@test.local`, phone: tel, acceptTerms: true }, web(), null);
+    const joined = await joinProgram(uno.business.slug, program.id, { cedula: cedula(), name: "Ana", email: `a-${key().slice(2, 12)}@test.local`, phone: tel, acceptTerms: true }, web(), null);
     if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
     const ana = (await resolveCustomerActor(joined.session.token)) as CustomerActor;
 

@@ -19,7 +19,7 @@ import { createCatalogService, createProfessional } from "@/server/modules/barbe
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { getCustomerVisits } from "@/server/modules/barbershop/visits";
-import { createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createActiveProgram, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -30,7 +30,7 @@ const at = (date: string, h: number, m = 0) => zonedTimeToUtc(date, h * 60 + m, 
 
 async function joinCustomer(slug: string, programId: string, name = "Marta Cliente") {
   const tag = key().slice(2, 14);
-  const joined = await joinProgram(slug, programId, { name, email: `sello-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `sello-${tag}` }, null);
+  const joined = await joinProgram(slug, programId, { cedula: cedula(), name, email: `sello-${tag}@test.local`, acceptTerms: true }, { ...ctx, ip: `sello-${tag}` }, null);
   if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
   return joined.cardId;
 }

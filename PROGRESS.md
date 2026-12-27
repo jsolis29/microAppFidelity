@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-25 · Rama: `feature/whatsapp-por-negocio`
+Última actualización: 2026-12-27 · Rama: `feature/cedula-cliente-fundamento`
 
 ## Funcionalidades terminadas
 
@@ -471,6 +471,21 @@ navegación y responsive se revisó y está correcto).
 - Falta para producción: aplicar la migración `20261231000000_whatsapp_accounts`, definir `MESSAGING_ENCRYPTION_KEY` y crear la tarea
   programada que llame a `POST /api/cron/whatsapp`.
 - No incluido: número que ya se usa en la app (coexistencia / Tech Provider), respuestas de clientes, aviso de cancelación.
+
+## Cédula como identificador del cliente — fundamento (2026-12-27, rama `feature/cedula-cliente-fundamento`)
+
+Primer PR de tres. La cédula (Costa Rica) es el identificador primario del cliente **de cara al negocio**,
+**única por negocio** (el correo sigue siendo la identidad global obligatoria). Acepta cédula física (9 dígitos)
+y DIMEX (11–12); se guarda en forma canónica (solo dígitos). Validación de formato, no de dígito verificador.
+
+- Esquema: columna `cedula` en `customer_business_profiles` + índice único **parcial** por negocio
+  (`WHERE cedula IS NOT NULL`, migración `20270101000000_customer_cedula`). Anonimizar pone `cedula = NULL` (la libera).
+- Dominio puro reutilizable `src/server/lib/cedula.ts` (`normalizeCedula`, `isValidCedula`, `cedulaSchema`), con tests unitarios.
+- Alta en un programa (QR, `joinProgram`): pide cédula obligatoria; colisión por negocio → error de validación en el campo.
+- Área de clientes del panel: búsqueda por cédula y cédula visible en lista y detalle; incluida en la exportación de datos.
+- **Pendiente (próximos PRs):** agenda pública pide cédula + correo y liga la cita al cliente (PR 2b);
+  sellar por cédula con alta de perfil y tarjeta al vuelo en caja (PR 2c). El alta en persona desde la agenda del
+  personal aún **no** exige cédula (entra en PR 2b).
 
 ## Bloqueos (externos)
 

@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-27 · Rama: `feature/cedula-cliente-fundamento`
+Última actualización: 2026-12-27 · Rama: `feature/cedula-agenda-publica`
 
 ## Funcionalidades terminadas
 
@@ -483,9 +483,20 @@ y DIMEX (11–12); se guarda en forma canónica (solo dígitos). Validación de 
 - Dominio puro reutilizable `src/server/lib/cedula.ts` (`normalizeCedula`, `isValidCedula`, `cedulaSchema`), con tests unitarios.
 - Alta en un programa (QR, `joinProgram`): pide cédula obligatoria; colisión por negocio → error de validación en el campo.
 - Área de clientes del panel: búsqueda por cédula y cédula visible en lista y detalle; incluida en la exportación de datos.
-- **Pendiente (próximos PRs):** agenda pública pide cédula + correo y liga la cita al cliente (PR 2b);
-  sellar por cédula con alta de perfil y tarjeta al vuelo en caja (PR 2c). El alta en persona desde la agenda del
-  personal aún **no** exige cédula (entra en PR 2b).
+
+### Agenda pública con cédula + correo (PR 2b, 2026-12-27, rama `feature/cedula-agenda-publica`)
+
+Segundo PR de tres. La reserva desde el enlace del negocio y el alta en persona ahora identifican al cliente.
+
+- **Reserva pública** (`/agendar/[token]`): pide cédula + correo + nombre + teléfono. Misma identidad que el alta por
+  QR (`joinProgram`): el correo es la identidad global (se crea si es nueva) y la cédula el identificador en el negocio.
+  La cita siempre queda ligada al perfil del cliente en el negocio (se acabó el invitado sin registro desde el enlace).
+- **Anti-enumeración** (igual que `joinProgram`): solo se escriben/actualizan datos del perfil —cédula incluida— cuando
+  quien agenda es de confianza (correo nuevo o su propia sesión); a un correo ajeno ya registrado solo se le liga la
+  cita. Un correo cuyo dueño pidió la eliminación responde "cita recibida" sin crear nada. Límite de tasa por correo.
+- **Alta en persona** (agenda del personal, "Guardar como cliente", y visita sin cita): ahora exige cédula.
+  `registerCustomerInPersonTx` la guarda y, en un perfil existente sin cédula, se la fija sin tocar el resto.
+- **Pendiente (PR 2c):** sellar por cédula con alta de perfil y tarjeta al vuelo en caja.
 
 ## Bloqueos (externos)
 

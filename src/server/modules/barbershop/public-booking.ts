@@ -6,7 +6,8 @@
  * Un código inválido, desactivado o de un negocio que no puede operar responde igual (NOT_FOUND).
  */
 import type { CustomerActor } from "@/server/auth/rbac";
-import { withPlatform, withTenant } from "@/server/db/tenant";
+import { switchToTenant, withPlatform, withTenant } from "@/server/db/tenant";
+import { rethrowCedulaTaken } from "@/server/modules/cards/service";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors } from "@/server/lib/errors";
 import { ipKey } from "@/server/lib/client-ip";
@@ -78,12 +79,17 @@ export async function findPublicSlots(token: string, input: unknown, ctx: Reques
 
 /**
  * Crea la cita en estado PENDIENTE (el negocio la confirma). Usa la misma validación de horario que el personal.
- * Si quien agenda tiene sesión, perfil EN ESTE negocio y escribe su mismo teléfono, la cita queda en su perfil;
- * si no, queda como cliente sin registro. Nunca se informa si el teléfono ya existe.
+ *
+ * Identidad del cliente (igual que el alta por QR, `joinProgram`): el correo es la identidad global (se crea si es
+ * nueva) y la cédula el identificador en este negocio. La cita queda ligada al perfil del cliente en el negocio, que se
+ * crea si no existe. Nunca se informa si el correo o el teléfono ya existían. Solo se escriben/actualizan datos del
+ * perfil (cédula incluida) cuando quien agenda es de confianza: correo nuevo, o su propia sesión; a un correo ajeno ya
+ * registrado solo se le liga la cita, sin tocar sus datos.
  */
 export async function createPublicBooking(token: string, input: unknown, ctx: RequestContext, customer: CustomerActor | null = null, now: Date = new Date()) {
   const data = parseInput(publicBookingSchema, input);
   await enforceRateLimit(`book:ip:${ipKey(ctx.ip)}`, 10, 3600);
+  await enforceRateLimit(`book:email:${data.email}`, 6, 86_400);
   const b = await businessOfLink(token, now);
   if (!b) throw LINK_NOT_FOUND();
   const phone = normalizePhone(data.phone, b.country);
@@ -92,11 +98,49 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
   await enforceRateLimit(`book:phone:${b.id}:${e164}`, 6, 86_400);
   const { security } = await getPlatformSettings();
 
-  return withTenant(b.id, async (tx) => {
+  return withPlatform(async (tx) => {
+    // Identidad global por correo. Un correo nuevo (recién creado) o la propia sesión son de confianza.
+    let cust = await tx.customer.findUnique({ where: { email: data.email } });
+    const isNew = !cust;
+    cust ??= await tx.customer.create({ data: { email: data.email } });
+    const trusted = isNew || customer?.customerId === cust.id;
+    const customerActor = { kind: "customer" as const, customerId: cust.id, sessionId: customer?.sessionId ?? "" };
+
+    await switchToTenant(tx, b.id);
+
     const { professional, service } = await loadBookable(tx, b.id, data.professionalId, data.serviceId);
-    const profile = customer
-      ? await tx.customerBusinessProfile.findFirst({ where: { businessId: b.id, customerId: customer.customerId, phoneE164: e164, anonymizedAt: null }, select: { id: true } })
-      : null;
+
+    let profile = await tx.customerBusinessProfile.findUnique({
+      where: { businessId_customerId: { businessId: b.id, customerId: cust.id } },
+    });
+    if (!profile) {
+      profile = await tx.customerBusinessProfile
+        .create({
+          data: {
+            businessId: b.id,
+            customerId: cust.id,
+            displayName: data.name,
+            cedula: data.cedula,
+            phone: data.phone,
+            phoneE164: e164,
+            termsAcceptedAt: new Date(),
+            termsVersion: security.termsVersion,
+            marketingOptIn: false,
+          },
+        })
+        .catch(rethrowCedulaTaken);
+    } else if (trusted && !profile.anonymizedAt && !profile.cedula) {
+      // La cédula es el identificador: solo se fija si el perfil aún no tiene una (no se sobrescribe desde el enlace).
+      profile = await tx.customerBusinessProfile.update({ where: { id: profile.id }, data: { cedula: data.cedula } }).catch(rethrowCedulaTaken);
+    }
+
+    const name = await professionalName(tx, b.id, professional.id);
+    if (profile.anonymizedAt) {
+      // Quien escribe un correo ajeno cuyo dueño pidió la eliminación no debe enterarse: misma respuesta de "cita recibida", sin crear nada.
+      if (!trusted) return { startsAt: data.startsAt, serviceName: service.name, professionalName: name ?? "" };
+      throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
+    }
+
     await lockProfessional(tx, b.id, professional.id);
     const upcoming = await tx.appointment.count({
       where: {
@@ -105,7 +149,7 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
         startsAt: { gte: now },
         // Las citas fijas que agendó el negocio no gastan el cupo en línea del cliente.
         seriesId: null,
-        OR: [{ guestPhone: e164 }, { profile: { phoneE164: e164 } }],
+        OR: [{ profileId: profile.id }, { guestPhone: e164 }, { profile: { phoneE164: e164 } }],
       },
     });
     if (upcoming >= MAX_ONLINE_APPOINTMENTS_PER_PHONE) throw errors.precondition(t.publicBooking.tooMany);
@@ -117,7 +161,7 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
         businessId: b.id,
         professionalId: professional.id,
         serviceId: service.id,
-        ...(profile ? { profileId: profile.id } : { guestName: data.name, guestPhone: e164 }),
+        profileId: profile.id,
         startsAt: data.startsAt,
         endsAt: new Date(data.startsAt.getTime() + service.durationMinutes * 60_000),
         serviceName: service.name,
@@ -126,7 +170,6 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
         bookedOnline: true,
       },
     });
-    const name = await professionalName(tx, b.id, professional.id);
     await recordEvent(tx, { userId: null, name: t.publicBooking.eventActor }, {
       businessId: b.id,
       appointmentId: appointment.id,
@@ -134,12 +177,13 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
       to: "PENDING",
       data: { startsAt: appointment.startsAt.toISOString(), professionalName: name, serviceName: service.name, online: true, termsVersion: security.termsVersion },
     });
-    await audit(tx, profile && customer ? customer : { kind: "system" }, {
+    // Solo se atribuye a un cliente con sesión propia; una reserva anónima queda como SYSTEM (no filtra identidad).
+    await audit(tx, customer && trusted ? customerActor : { kind: "system" }, {
       businessId: b.id,
       action: "appointment.created",
       entityType: "appointment",
       entityId: appointment.id,
-      metadata: { professionalId: professional.id, serviceId: service.id, startsAt: appointment.startsAt.toISOString(), guest: !profile, online: true },
+      metadata: { professionalId: professional.id, serviceId: service.id, startsAt: appointment.startsAt.toISOString(), online: true },
       ip: ctx.ip,
     });
     return { startsAt: appointment.startsAt, serviceName: service.name, professionalName: name ?? "" };

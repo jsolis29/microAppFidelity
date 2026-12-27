@@ -28,10 +28,10 @@ export type JoinResult =
   /** whatsappPending: marcó la casilla de WhatsApp, pero sin sesión propia no se registró (debe aceptar en Mis tarjetas). */
   | { status: "CHECK_EMAIL"; whatsappPending: boolean };
 
-const CEDULA_TAKEN_MSG = "Esa cédula ya está registrada con otro cliente en este negocio.";
+export const CEDULA_TAKEN_MSG = "Esa cédula ya está registrada con otro cliente en este negocio.";
 
 /** Traduce la colisión del índice único parcial de cédula (por negocio) a un error de validación del campo. */
-function rethrowCedulaTaken(err: unknown): never {
+export function rethrowCedulaTaken(err: unknown): never {
   if (isUniqueViolation(err, "cedula")) throw new AppError("VALIDATION", CEDULA_TAKEN_MSG, { cedula: [CEDULA_TAKEN_MSG] });
   throw err;
 }
@@ -333,32 +333,42 @@ export async function withOptionalNewCustomer<T>(businessId: string, email: stri
 /**
  * Registro en el local: el personal da de alta al cliente en este negocio, con la constancia de que el cliente aceptó
  * los términos y la política de privacidad en persona (queda en la auditoría quién lo registró). Sin consentimientos de
- * marketing: esos los da solo el cliente. Si el correo ya es cliente del negocio, se usa su perfil sin cambiar sus datos.
+ * marketing: esos los da solo el cliente. Si el correo ya es cliente del negocio, se usa su perfil: solo se le fija la
+ * cédula si aún no tenía una (no se sobrescriben sus demás datos).
  */
 export async function registerCustomerInPersonTx(
   tx: Tx,
   actor: StaffActor,
-  input: { businessId: string; customerId: string; name: string; phone?: string; termsVersion: string },
+  input: { businessId: string; customerId: string; name: string; cedula: string; phone?: string; termsVersion: string },
   ctx: RequestContext,
 ): Promise<{ profileId: string; created: boolean }> {
   const { businessId, customerId } = input;
   const existing = await tx.customerBusinessProfile.findUnique({ where: { businessId_customerId: { businessId, customerId } } });
   if (existing?.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
-  if (existing) return { profileId: existing.id, created: false };
+  if (existing) {
+    // Perfil ya existente: no se tocan sus datos, salvo fijarle la cédula si todavía no la tenía.
+    if (!existing.cedula) {
+      await tx.customerBusinessProfile.update({ where: { id: existing.id }, data: { cedula: input.cedula } }).catch(rethrowCedulaTaken);
+    }
+    return { profileId: existing.id, created: false };
+  }
   const business = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { country: true } });
   const phone = normalizePhone(input.phone, business.country);
-  const profile = await tx.customerBusinessProfile.create({
-    data: {
-      businessId,
-      customerId,
-      displayName: input.name,
-      phone: input.phone ?? null,
-      phoneE164: phone.ok ? phone.e164 : null,
-      termsAcceptedAt: new Date(),
-      termsVersion: input.termsVersion,
-      marketingOptIn: false,
-    },
-  });
+  const profile = await tx.customerBusinessProfile
+    .create({
+      data: {
+        businessId,
+        customerId,
+        displayName: input.name,
+        cedula: input.cedula,
+        phone: input.phone ?? null,
+        phoneE164: phone.ok ? phone.e164 : null,
+        termsAcceptedAt: new Date(),
+        termsVersion: input.termsVersion,
+        marketingOptIn: false,
+      },
+    })
+    .catch(rethrowCedulaTaken);
   await audit(tx, actor, {
     businessId,
     action: "customer.registered_in_person",

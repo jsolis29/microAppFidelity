@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { t } from "@/i18n";
+import { cedulaSchema } from "@/server/lib/cedula";
 import { optionalText, uuidSchema } from "@/server/lib/validation";
 import { emailSchema } from "@/server/modules/auth/schemas";
 import { RECURRENCE_MONTHS, RECURRENCE_WEEKS } from "./recurrence";
@@ -164,14 +165,19 @@ const customerFields = {
 };
 
 /**
- * "Guardar como cliente" (registro en el local): el cliente sin registro queda como cliente del negocio. Pide correo
- * (su identidad para entrar a Mis tarjetas) y que el personal confirme que aceptó los términos en persona.
+ * "Guardar como cliente" (registro en el local): el cliente sin registro queda como cliente del negocio. Pide cédula
+ * (su identificador en el negocio), correo (su identidad para entrar a Mis tarjetas) y que el personal confirme que
+ * aceptó los términos en persona.
  */
 const newCustomerFields = {
   newCustomer: z
     .union([z.boolean(), z.string()])
     .optional()
     .transform((v) => v === true || v === "on" || v === "true"),
+  guestCedula: z
+    .union([cedulaSchema, z.literal("")])
+    .optional()
+    .transform((v) => v || undefined),
   guestEmail: z
     .union([emailSchema, z.literal("")])
     .optional()
@@ -182,10 +188,11 @@ const newCustomerFields = {
     .transform((v) => v === true || v === "on" || v === "true"),
 };
 
-function refineNewCustomer(v: { newCustomer: boolean; profileId?: string; guestName?: string; guestEmail?: string; termsAccepted: boolean }, ctx: z.RefinementCtx) {
+function refineNewCustomer(v: { newCustomer: boolean; profileId?: string; guestName?: string; guestCedula?: string; guestEmail?: string; termsAccepted: boolean }, ctx: z.RefinementCtx) {
   if (!v.newCustomer) return;
   if (v.profileId) ctx.addIssue({ code: "custom", path: ["guestName"], message: "Elige un cliente registrado o registra uno nuevo, no ambos." });
   if (!v.guestName || v.guestName.length < 2) ctx.addIssue({ code: "custom", path: ["guestName"], message: "Escribe el nombre del cliente." });
+  if (!v.guestCedula) ctx.addIssue({ code: "custom", path: ["guestCedula"], message: "Escribe la cédula del cliente." });
   if (!v.guestEmail) ctx.addIssue({ code: "custom", path: ["guestEmail"], message: "Escribe el correo del cliente." });
   if (!v.termsAccepted) ctx.addIssue({ code: "custom", path: ["termsAccepted"], message: "Confirma que el cliente aceptó los términos y la política de privacidad." });
 }
@@ -366,6 +373,9 @@ export const publicBookingSchema = z.object({
   serviceId: uuidSchema,
   startsAt: instantSchema,
   name: nameSchema,
+  // Cédula: identificador del cliente en el negocio. Correo: su identidad global (acceso a Mis tarjetas).
+  cedula: cedulaSchema,
+  email: emailSchema,
   phone: z.string({ error: "Escribe tu teléfono." }).trim().min(1, "Escribe tu teléfono.").max(30, "Máximo 30 caracteres."),
   acceptTerms: checkbox.refine((v) => v, "Debes aceptar los términos y la política de privacidad."),
 });

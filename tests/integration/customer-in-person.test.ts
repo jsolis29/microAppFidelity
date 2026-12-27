@@ -6,7 +6,7 @@ import { createCatalogService, createProfessional } from "@/server/modules/barbe
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
 import { addDaysToDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { anonymizeCustomer } from "@/server/modules/cards/service";
-import { createTenantWithStaff, ctx, key } from "../support/factories";
+import { cedula, createTenantWithStaff, ctx, key } from "../support/factories";
 
 afterAll(disconnectPrisma);
 
@@ -33,18 +33,19 @@ describe("Guardar como cliente al agendar (registro en el local)", () => {
     t = await setup();
   });
 
-  it("la cita queda con un cliente nuevo del negocio, con términos aceptados en persona y auditado", async () => {
+  it("la cita queda con un cliente nuevo del negocio, con cédula, términos aceptados en persona y auditado", async () => {
     const mail = email();
+    const ced = cedula();
     const appt = await createAppointment(
       t.employee,
       t.business.id,
-      { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(2), 9).toISOString(), guestName: "Lucía Rojas", guestPhone: "8888-1234", newCustomer: "on", guestEmail: ` ${mail.toUpperCase()} `, termsAccepted: "on" },
+      { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(2), 9).toISOString(), guestName: "Lucía Rojas", guestCedula: ced, guestPhone: "8888-1234", newCustomer: "on", guestEmail: ` ${mail.toUpperCase()} `, termsAccepted: "on" },
       ctx,
     );
     expect(appt.profileId).toBeTruthy();
     expect(appt).toMatchObject({ guestName: null, guestPhone: null });
     const p = await profileOf(t.business.id, appt.profileId!);
-    expect(p).toMatchObject({ displayName: "Lucía Rojas", phone: "8888-1234", marketingOptIn: false });
+    expect(p).toMatchObject({ displayName: "Lucía Rojas", cedula: ced, phone: "8888-1234", marketingOptIn: false });
     expect(p.termsAcceptedAt).toBeInstanceOf(Date);
     const customer = await withPlatform((tx) => tx.customer.findUniqueOrThrow({ where: { id: p.customerId } }));
     expect(customer.email).toBe(mail);
@@ -57,16 +58,18 @@ describe("Guardar como cliente al agendar (registro en el local)", () => {
     expect(hits.map((h) => h.id)).toContain(p.id);
   });
 
-  it("si el correo ya es cliente del negocio, usa su perfil sin cambiar su nombre", async () => {
+  it("si el correo ya es cliente del negocio, usa su perfil sin cambiar su nombre ni su cédula", async () => {
     const mail = email();
-    const first = await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(2), 10).toISOString(), guestName: "Pedro Mora", newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx);
-    const again = await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(2), 11).toISOString(), guestName: "Otro Nombre", newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx);
+    const ced = cedula();
+    const first = await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(2), 10).toISOString(), guestName: "Pedro Mora", guestCedula: ced, newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx);
+    const again = await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(2), 11).toISOString(), guestName: "Otro Nombre", guestCedula: cedula(), newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx);
     expect(again.profileId).toBe(first.profileId);
-    expect((await profileOf(t.business.id, first.profileId!)).displayName).toBe("Pedro Mora");
+    expect(await profileOf(t.business.id, first.profileId!)).toMatchObject({ displayName: "Pedro Mora", cedula: ced });
   });
 
-  it("pide correo y la aceptación de los términos; sin la casilla sigue siendo invitado", async () => {
-    const base = { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(3), 9).toISOString(), guestName: "Ana Solís", newCustomer: "on" };
+  it("pide cédula, correo y la aceptación de los términos; sin la casilla sigue siendo invitado", async () => {
+    const base = { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(3), 9).toISOString(), guestName: "Ana Solís", newCustomer: "on", guestCedula: cedula() };
+    await expect(createAppointment(t.owner, t.business.id, { ...base, guestCedula: undefined, guestEmail: email(), termsAccepted: "on" }, ctx)).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { guestCedula: expect.any(Array) } });
     await expect(createAppointment(t.owner, t.business.id, { ...base, termsAccepted: "on" }, ctx)).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { guestEmail: expect.any(Array) } });
     await expect(createAppointment(t.owner, t.business.id, { ...base, guestEmail: email() }, ctx)).rejects.toMatchObject({ code: "VALIDATION", fieldErrors: { termsAccepted: expect.any(Array) } });
     await expect(createAppointment(t.owner, t.business.id, { ...base, guestEmail: "no-es-correo", termsAccepted: "on" }, ctx)).rejects.toMatchObject({ code: "VALIDATION" });
@@ -80,22 +83,22 @@ describe("Guardar como cliente al agendar (registro en el local)", () => {
     const startsAt = at(day(4), 9).toISOString();
     await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt, guestName: "Primero" }, ctx);
     await expect(
-      createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt, guestName: "Rosa", newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx),
+      createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt, guestName: "Rosa", guestCedula: cedula(), newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx),
     ).rejects.toMatchObject({ code: "CONFLICT" });
     expect(await withPlatform((tx) => tx.customer.findUnique({ where: { email: mail } }))).toBeNull();
   });
 
   it("un cliente que pidió eliminar sus datos no se vuelve a registrar", async () => {
     const mail = email();
-    const a = await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(5), 9).toISOString(), guestName: "Mario", newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx);
+    const a = await createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(5), 9).toISOString(), guestName: "Mario", guestCedula: cedula(), newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx);
     await anonymizeCustomer(t.owner, t.business.id, a.profileId!, ctx);
     await expect(
-      createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(5), 10).toISOString(), guestName: "Mario", newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx),
+      createAppointment(t.owner, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(5), 10).toISOString(), guestName: "Mario", guestCedula: cedula(), newCustomer: "on", guestEmail: mail, termsAccepted: "on" }, ctx),
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
   });
 
   it("también en una visita sin cita", async () => {
-    const w = await registerWalkIn(t.employee, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, guestName: "Valeria", newCustomer: "on", guestEmail: email(), termsAccepted: "on" }, ctx, at(day(6), 10, 2));
+    const w = await registerWalkIn(t.employee, t.business.id, { professionalId: t.carlos.id, serviceId: t.corte.id, guestName: "Valeria", guestCedula: cedula(), newCustomer: "on", guestEmail: email(), termsAccepted: "on" }, ctx, at(day(6), 10, 2));
     expect(w.profileId).toBeTruthy();
     expect((await profileOf(t.business.id, w.profileId!)).displayName).toBe("Valeria");
   });

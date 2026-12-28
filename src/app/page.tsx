@@ -38,12 +38,15 @@ export default async function Landing() {
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
         <Logo />
         <nav className="flex items-center gap-1">
-          <Button asChild variant="ghost">
-            <Link href="/mis-tarjetas">Mis tarjetas</Link>
-          </Button>
-          <Button asChild variant="ghost">
-            <Link href="/entrar">Entrar</Link>
-          </Button>
+          {/* En móvil solo el CTA principal (logo + prueba caben bien); los enlaces secundarios están en el hero. */}
+          <div className="hidden items-center gap-1 sm:flex">
+            <Button asChild variant="ghost">
+              <Link href="/mis-tarjetas">Mis tarjetas</Link>
+            </Button>
+            <Button asChild variant="ghost">
+              <Link href="/entrar">Entrar</Link>
+            </Button>
+          </div>
           <StartTrial salesWhatsApp={salesWhatsApp} trialDays={trialDays} />
         </nav>
       </header>

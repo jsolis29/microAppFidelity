@@ -24,8 +24,12 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
   return (
     <>
       <PageHeader title="Clientes" description={`${formatNumber(data.total)} clientes inscritos`} />
-      {canCreate ? <NewCustomer slug={slug} /> : null}
-      <SearchBar action={base} q={q} placeholder="Cédula, nombre, correo, teléfono o código de tarjeta" />
+      <SearchBar
+        action={base}
+        q={q}
+        placeholder="Cédula, nombre, correo, teléfono o código de tarjeta"
+        trailing={canCreate ? <NewCustomer slug={slug} /> : null}
+      />
       {data.items.length === 0 ? (
         <EmptyState icon={<Users />} title={q ? "Sin resultados" : "Aún no hay clientes"} description={q ? "Prueba con otro término." : "Comparte el QR de registro en tu local para que se inscriban."} />
       ) : (

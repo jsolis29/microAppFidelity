@@ -1,11 +1,15 @@
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Badge, StatusText } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmAction } from "@/components/ui/confirm";
+import { Input, Label } from "@/components/ui/input";
 import { formatDate, t } from "@/i18n";
 import { agendaHref } from "@/server/modules/barbershop/agenda-week";
 import type { getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
+import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { addDaysToDate, formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
+import { cancelAppointmentAction, confirmAppointmentAction } from "./actions";
 import { STATUS_TONE } from "./status-tone";
 
 const a = t.agenda;
@@ -24,9 +28,9 @@ function weekTitle(start: string, end: string) {
 
 /**
  * Vista semanal (INC-12). Lista vertical agrupada por día hasta `lg`; desde `lg` una rejilla de 7 columnas (en `md` cada columna quedaba muy angosta).
- * Solo lectura: cada cita abre su detalle y cada día abre la vista de día (donde están las acciones).
+ * Cada cita abre su detalle; con permiso de gestión, las citas activas traen dos íconos para confirmar o cancelar sin salir de la semana.
  */
-export function WeekView({ base, week, barberos }: { base: string; week: Week; barberos: string[] }) {
+export function WeekView({ base, week, barberos, slug, canManage }: { base: string; week: Week; barberos: string[]; slug: string; canManage: boolean }) {
   const time = (d: Date) => formatTimeOfDay(utcToZoned(d, week.timezone).minute);
   const nav = (fecha: string) => agendaHref(base, { vista: "semana", fecha, barberos });
   const isCurrentWeek = week.today >= week.weekStart && week.today <= week.weekEnd;
@@ -97,6 +101,9 @@ export function WeekView({ base, week, barberos }: { base: string; week: Week; b
                   <ul className="divide-y divide-divider overflow-hidden rounded-md border border-border">
                     {day.appointments.map((x) => {
                       const dim = x.status === "CANCELLED" || x.attendanceVoided;
+                      const active = isActiveAppointment(x.status);
+                      const expected = { expectedStatus: x.status, expectedStartsAt: x.startsAt.toISOString() };
+                      const summary = `${time(x.startsAt)} · ${x.serviceName} · ${x.customerFirstName}`;
                       return (
                         <li key={x.id}>
                           <Link
@@ -117,6 +124,45 @@ export function WeekView({ base, week, barberos }: { base: string; week: Week; b
                               {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
                             </span>
                           </Link>
+                          {canManage && active ? (
+                            <div className="flex justify-end gap-1 border-t border-divider px-1.5 py-1">
+                              {x.status === "PENDING" ? (
+                                <ConfirmAction
+                                  action={confirmAppointmentAction.bind(null, slug, x.id, expected)}
+                                  title={a.confirmTitle}
+                                  description={summary}
+                                  confirmLabel={a.confirm}
+                                  successMessage={a.confirmed}
+                                  variant="ghost"
+                                  size="icon"
+                                  triggerLabel={a.confirm}
+                                  triggerClassName="size-10 text-success"
+                                >
+                                  <Check className="size-4" />
+                                </ConfirmAction>
+                              ) : null}
+                              <ConfirmAction
+                                action={cancelAppointmentAction.bind(null, slug, x.id, expected)}
+                                title={a.cancelTitle}
+                                description={a.cancelDescription}
+                                confirmLabel={a.cancel}
+                                successMessage={a.cancelled}
+                                variant="ghost"
+                                size="icon"
+                                danger
+                                triggerLabel={a.cancel}
+                                triggerClassName="size-10 text-danger"
+                                extra={
+                                  <div className="grid gap-1.5">
+                                    <Label htmlFor={`wreason-${x.id}`}>{a.cancelReason}</Label>
+                                    <Input id={`wreason-${x.id}`} name="reason" maxLength={200} />
+                                  </div>
+                                }
+                              >
+                                <X className="size-4" />
+                              </ConfirmAction>
+                            </div>
+                          ) : null}
                         </li>
                       );
                     })}

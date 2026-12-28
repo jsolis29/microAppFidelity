@@ -39,11 +39,11 @@ export const platformSettingsSchema = z.object({
   subscription: z
     .object({
       /** Días de prueba gratuita que recibe cada negocio nuevo. */
-      defaultTrialDays: z.coerce.number().int().min(0).max(365).default(30),
+      defaultTrialDays: z.coerce.number().int().min(0).max(365).default(7),
       /** Instrucciones de pago (texto plano) que ve un negocio con la suscripción vencida. */
       paymentInstructions: z.string().trim().max(1000).default(""),
     })
-    .default({ defaultTrialDays: 30, paymentInstructions: "" }),
+    .default({ defaultTrialDays: 7, paymentInstructions: "" }),
 });
 export type PlatformSettings = z.infer<typeof platformSettingsSchema>;
 const SECTIONS = ["general", "branding", "security", "subscription"] as const;

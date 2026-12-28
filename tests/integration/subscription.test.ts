@@ -38,7 +38,7 @@ describe("Configuración global de suscripciones", () => {
     await updatePlatformSettings(admin, "subscription", { defaultTrialDays: "0", paymentInstructions: "SINPE 8888-8888\n<b>no html</b>" }, ctx);
     expect((await getPlatformSettings()).subscription).toEqual({ defaultTrialDays: 0, paymentInstructions: "SINPE 8888-8888\n<b>no html</b>" });
     await updatePlatformSettings(admin, "subscription", {}, ctx);
-    expect((await getPlatformSettings()).subscription).toEqual({ defaultTrialDays: 30, paymentInstructions: "" });
+    expect((await getPlatformSettings()).subscription).toEqual({ defaultTrialDays: 7, paymentInstructions: "" });
   });
 
   it("solo el SUPER_ADMIN la cambia", async () => {

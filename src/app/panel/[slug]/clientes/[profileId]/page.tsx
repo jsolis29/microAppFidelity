@@ -10,7 +10,7 @@ import { formatDate, formatDateTime, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getCustomerDetail } from "@/server/modules/cards/service";
-import { getCustomerVisits, getNextAppointment } from "@/server/modules/barbershop/visits";
+import { getCustomerVisits, getUpcomingAppointments } from "@/server/modules/barbershop/visits";
 import { listPublicPrograms } from "@/server/modules/programs/service";
 import { getConsentOverview } from "@/server/modules/messaging/consent";
 import { getProfileExclusion } from "@/server/modules/messaging/exclusions";
@@ -36,8 +36,8 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
   });
   // Solo con el módulo de citas activo (si no, devuelve null y no se muestra el bloque).
   const visits = await getCustomerVisits(b.actor, b.businessId, p.id);
-  // Próxima cita (si el módulo de citas está activo) para enlazar a ella desde la ficha.
-  const nextAppt = await getNextAppointment(b.actor, b.businessId, p.id);
+  // Citas agendadas (si el módulo de citas está activo) para enlazar a cada una desde la ficha.
+  const upcomingAppts = await getUpcomingAppointments(b.actor, b.businessId, p.id);
   const canCreateCard = can(b.actor, "stamp:create", b.businessId) && !p.anonymizedAt;
   const canSendWhatsApp = can(b.actor, "card:read", b.businessId) && !p.anonymizedAt && !!p.phone;
   const programs = canCreateCard ? await listPublicPrograms(b.businessId) : [];
@@ -70,23 +70,33 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
         }
       />
       {canRename ? <EditCustomerName key={p.displayName} slug={slug} profileId={p.id} name={p.displayName} /> : null}
-      {nextAppt ? (
+      {upcomingAppts.length > 0 ? (
         <Card>
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>Próxima cita</CardTitle>
-              <CardDescription>
-                {formatDateTime(nextAppt.startsAt, nextAppt.timezone)} · {nextAppt.serviceName}
-                {nextAppt.professionalName ? ` · ${nextAppt.professionalName}` : ""}
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-3">
-              <StatusBadge status={nextAppt.status} label={t.enums.appointmentStatus[nextAppt.status]} />
-              <Button asChild variant="outline" size="sm">
-                <Link href={`/panel/${slug}/agenda/${nextAppt.id}`}>Ver cita</Link>
-              </Button>
-            </div>
+          <CardHeader>
+            <CardTitle>Citas agendadas</CardTitle>
+            <CardDescription>
+              {upcomingAppts.length === 1 ? "1 cita próxima" : `${upcomingAppts.length} citas próximas`}
+            </CardDescription>
           </CardHeader>
+          <CardContent className="grid gap-2">
+            {upcomingAppts.map((appt) => (
+              <div key={appt.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-md border border-border p-3">
+                <div className="min-w-0">
+                  <p className="font-semibold">{formatDateTime(appt.startsAt, appt.timezone)}</p>
+                  <p className="text-sm text-muted-foreground">
+                    {appt.serviceName}
+                    {appt.professionalName ? ` · ${appt.professionalName}` : ""}
+                  </p>
+                </div>
+                <div className="flex items-center gap-3">
+                  <StatusBadge status={appt.status} label={t.enums.appointmentStatus[appt.status]} />
+                  <Button asChild variant="outline" size="sm">
+                    <Link href={`/panel/${slug}/agenda/${appt.id}`}>Ver cita</Link>
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
         </Card>
       ) : null}
       {visits ? (

@@ -4,7 +4,7 @@ import { withPlatform, withTenant } from "@/server/db/tenant";
 import { cardWhatsAppLink, getPublicCardByCode, joinProgram } from "@/server/modules/cards/service";
 import { issueCardForProfile, registerAndIssueByCedula } from "@/server/modules/loyalty/service";
 import { addProfileContactExclusion } from "@/server/modules/messaging/exclusions";
-import { getNextAppointment } from "@/server/modules/barbershop/visits";
+import { getUpcomingAppointments } from "@/server/modules/barbershop/visits";
 import { createAppointment } from "@/server/modules/barbershop/agenda-service";
 import { createCatalogService, createProfessional } from "@/server/modules/barbershop/service";
 import { replaceWeeklySchedule } from "@/server/modules/barbershop/scheduling-service";
@@ -96,8 +96,8 @@ describe("ficha del cliente: vista pública de tarjeta, WhatsApp y nueva tarjeta
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
-  it("sin módulo de citas, la próxima cita es null", async () => {
-    expect(await getNextAppointment(t.owner, t.business.id, card.profile.id)).toBeNull();
+  it("sin módulo de citas, la lista de citas agendadas es vacía", async () => {
+    expect(await getUpcomingAppointments(t.owner, t.business.id, card.profile.id)).toEqual([]);
   });
 });
 
@@ -106,7 +106,7 @@ const ALL_WEEK = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, start: "08:0
 const day = (n: number) => addDaysToDate(todayIn(TZ), n);
 const at = (date: string, h: number) => zonedTimeToUtc(date, h * 60, TZ);
 
-describe("ficha del cliente: próxima cita", () => {
+describe("ficha del cliente: citas agendadas", () => {
   let t: Awaited<ReturnType<typeof createTenantWithStaff>>;
   let carlos: Awaited<ReturnType<typeof createProfessional>>;
   let corte: Awaited<ReturnType<typeof createCatalogService>>;
@@ -126,24 +126,30 @@ describe("ficha del cliente: próxima cita", () => {
     profileId = c.profileId!;
   });
 
-  it("devuelve la próxima cita activa a futuro del cliente", async () => {
-    const appt = await createAppointment(
+  it("devuelve todas las citas activas a futuro del cliente, de la más próxima a la más lejana", async () => {
+    const tarde = await createAppointment(
+      t.owner,
+      t.business.id,
+      { professionalId: carlos.id, serviceId: corte.id, startsAt: at(day(5), 10).toISOString(), profileId },
+      ctx,
+    );
+    const pronto = await createAppointment(
       t.owner,
       t.business.id,
       { professionalId: carlos.id, serviceId: corte.id, startsAt: at(day(3), 10).toISOString(), profileId },
       ctx,
     );
-    const next = await getNextAppointment(t.owner, t.business.id, profileId);
-    expect(next).toMatchObject({ id: appt.id, serviceName: "Corte", professionalName: "Carlos", status: "PENDING" });
-    expect(next?.startsAt.toISOString()).toBe(appt.startsAt.toISOString());
+    const list = await getUpcomingAppointments(t.owner, t.business.id, profileId);
+    expect(list.map((x) => x.id)).toEqual([pronto.id, tarde.id]);
+    expect(list[0]).toMatchObject({ serviceName: "Corte", professionalName: "Carlos", status: "PENDING" });
   });
 
-  it("es null para un cliente sin citas a futuro", async () => {
+  it("es una lista vacía para un cliente sin citas a futuro", async () => {
     const program = await createActiveProgram(t.owner, t.business.id, { name: "Otro" });
     const joinCtx = { ...ctx, ip: `nextappt2-${key().slice(2, 12)}` };
     const joined = await joinProgram(t.business.slug, program.id, { cedula: cedula(), name: "Sin Cita", email: email(), acceptTerms: true }, joinCtx, null);
     if (joined.status !== "SESSION_CREATED") throw new Error("alta inesperada");
     const c = await withTenant(t.business.id, (tx) => tx.loyaltyCard.findUniqueOrThrow({ where: { id: joined.cardId } }));
-    expect(await getNextAppointment(t.owner, t.business.id, c.profileId!)).toBeNull();
+    expect(await getUpcomingAppointments(t.owner, t.business.id, c.profileId!)).toEqual([]);
   });
 });

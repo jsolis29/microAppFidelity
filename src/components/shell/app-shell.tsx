@@ -81,7 +81,7 @@ export function AppShell({
           </Link>
         </header>
         {banner}
-        <main className="mx-auto max-w-6xl px-4 pb-28 pt-6 sm:px-6 lg:pb-10">{children}</main>
+        <main className="mx-auto max-w-[90rem] px-4 pb-28 pt-6 sm:px-6 lg:pb-10">{children}</main>
       </div>
       <BottomNav nav={nav} preferredHrefs={mobilePreferred} rootHref={rootHref} />
     </div>

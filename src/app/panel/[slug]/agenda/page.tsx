@@ -14,13 +14,17 @@ import { AppError } from "@/server/lib/errors";
 import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { getAgendaDay, getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
 import { agendaHref, parseAgendaView, readProfessionalFilter } from "@/server/modules/barbershop/agenda-week";
-import { agendaFilterParam, wantsAllProfessionals } from "@/server/modules/barbershop/links";
+import { agendaFilterParam, isMyAppointmentsFilter, wantsAllProfessionals } from "@/server/modules/barbershop/links";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
+import { AgendaDayStrip } from "./agenda-day-strip";
+import { AgendaFab } from "./agenda-fab";
 import { AgendaFilter, AgendaViewSwitch } from "./agenda-filter";
 import { AgendaAutoRefresh } from "./auto-refresh";
+import { DayGrid, type GridAppointment, type GridProfessional } from "./day-grid";
 import { AgendaDateNav } from "./filter-controls";
+import { MobileCollapse } from "./mobile-collapse";
 import { STATUS_TONE } from "./status-tone";
 import { WeekView } from "./week-view";
 
@@ -31,6 +35,18 @@ const a = t.agenda;
 function asNotFound(e: unknown): never {
   if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
   throw e;
+}
+
+/** Resumen corto del filtro de barberos para el botón colapsable en móvil. */
+function filterSummary(selectedIds: string[], total: number, myProfessionalId: string | null) {
+  if (isMyAppointmentsFilter(selectedIds, myProfessionalId)) return a.myAppointments;
+  if (selectedIds.length === 0) return a.allShort;
+  return `${selectedIds.length}/${total}`;
+}
+
+/** Enlace para crear una cita en una fecha (con el barbero elegido si hay uno). */
+function newHref(base: string, date: string, one?: string) {
+  return `${base}/nueva?fecha=${date}${one ? `&barbero=${one}` : ""}`;
 }
 
 /**
@@ -53,20 +69,26 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
     const barberos = agendaFilterParam(week.selectedIds, week.defaultMine);
     const one = week.selectedIds.length === 1 ? week.selectedIds[0] : undefined;
     const selectedDate = fecha ?? week.today;
+    const newDate = week.today > week.weekStart ? week.today : week.weekStart;
     return (
-      <div className="grid gap-6">
+      <div className={`grid gap-6 ${canManage ? "pb-20 md:pb-0" : ""}`}>
         <AgendaAutoRefresh slug={slug} input={{ view: "semana", date: selectedDate, professionalIds: requested, explicitAll }} />
         <PageHeader
           title={a.title}
           description={a.weekDescription}
-          actions={<AgendaActions base={base} canManage={canManage} newDate={week.today > week.weekStart ? week.today : week.weekStart} one={one} from={week.weekStart} to={week.weekEnd} />}
+          actions={<AgendaActions base={base} canManage={canManage} newDate={newDate} one={one} from={week.weekStart} to={week.weekEnd} />}
         />
+        {canManage ? <AgendaFab href={newHref(base, newDate, one)} /> : null}
         {!canManage ? <Alert>{a.readOnly}</Alert> : null}
         <Card>
           <CardContent className="flex flex-col gap-4 pt-6 lg:flex-row lg:flex-wrap lg:items-start lg:gap-6">
             <AgendaViewSwitch base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
             <AgendaDateNav base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
-            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} className="lg:flex-1" />
+            {week.options.length ? (
+              <MobileCollapse label={a.professionalsFilter} summary={filterSummary(week.selectedIds, week.options.length, week.myProfessionalId)}>
+                <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} className="lg:flex-1" />
+              </MobileCollapse>
+            ) : null}
           </CardContent>
         </Card>
         {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} slug={slug} canManage={canManage} />}
@@ -84,24 +106,94 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   const time = (d: Date) => formatTimeOfDay(utcToZoned(d, day.timezone).minute);
   const title = formatDate(`${day.date}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, "UTC");
 
+  // Datos (serializables) para la rejilla por horas (escritorio). Minutos locales desde medianoche.
+  const toMin = (d: Date) => utcToZoned(d, day.timezone).minute;
+  const bounds: number[] = [];
+  for (const p of day.professionals) for (const s of p.shifts) bounds.push(s.startMinute, s.endMinute);
+  for (const x of day.appointments) {
+    const sm = toMin(x.startsAt);
+    bounds.push(sm, sm + x.durationMinutes);
+  }
+  let gridStart = bounds.length ? Math.min(...bounds) : 8 * 60;
+  let gridEnd = bounds.length ? Math.max(...bounds) : 20 * 60;
+  gridStart = Math.max(0, Math.floor(gridStart / 60) * 60);
+  gridEnd = Math.min(24 * 60, Math.ceil(gridEnd / 60) * 60);
+  if (gridEnd - gridStart < 120) gridEnd = Math.min(24 * 60, gridStart + 120);
+  const nowMinute = day.date === day.today ? toMin(new Date()) : null;
+
+  const gridProfessionals: GridProfessional[] = day.professionals.map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    active: p.active,
+    colorKey: i,
+    shifts: p.shifts.map((s) => ({ startMinute: s.startMinute, endMinute: s.endMinute })),
+    timeOff: p.timeOff.map((o) => ({ startMinute: o.startsAt <= day.dayStart ? 0 : toMin(o.startsAt), endMinute: o.endsAt >= day.dayEnd ? 24 * 60 : toMin(o.endsAt) })),
+  }));
+
+  const gridAppointments: GridAppointment[] = day.appointments.map((x) => {
+    const sm = toMin(x.startsAt);
+    const em = Math.min(24 * 60, sm + x.durationMinutes);
+    return {
+      id: x.id,
+      professionalId: x.professionalId,
+      startMinute: sm,
+      endMinute: em,
+      startLabel: formatTimeOfDay(sm),
+      endLabel: formatTimeOfDay(em),
+      status: x.status,
+      statusLabel: t.enums.appointmentStatus[x.status],
+      serviceName: x.serviceName,
+      durationLabel: `${x.durationMinutes} ${t.barbershop.minutes}`,
+      customerName: x.customerName,
+      customerPhone: x.customerPhone,
+      priceLabel: x.priceCents !== null ? formatMoney(x.priceCents, currency) : null,
+      notes: x.notes,
+      cancelReason: x.cancelReason,
+      isGuest: x.isGuest,
+      isWalkIn: x.isWalkIn,
+      bookedOnline: x.bookedOnline,
+      recurring: x.recurring,
+      attendanceVoided: x.attendanceVoided,
+      stampStatus: x.stampStatus,
+      stampProblem: x.stampProblem,
+      stampWindowClosed: x.stampWindowClosed,
+      canOfferStamp: x.canOfferStamp,
+      completeProblem: x.completeProblem,
+      noShowProblem: x.noShowProblem,
+      completableFromLabel: formatTimeOfDay(toMin(x.completableFrom)),
+      noShowFromLabel: formatTimeOfDay(toMin(x.noShowFrom)),
+      startsAtISO: x.startsAt.toISOString(),
+      active: isActiveAppointment(x.status),
+    };
+  });
+
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className={`grid gap-6 ${canManage ? "pb-20 md:pb-0" : ""}`}>
       <AgendaAutoRefresh slug={slug} input={{ view: "dia", date: day.date, professionalIds: requested, explicitAll }} />
       <PageHeader
         title={a.title}
         description={a.description}
         actions={<AgendaActions base={base} canManage={canManage} newDate={day.date < day.today ? day.today : day.date} one={one} from={day.date} to={day.date} />}
       />
+      {canManage ? <AgendaFab href={newHref(base, day.date < day.today ? day.today : day.date, one)} /> : null}
 
       {!canManage ? <Alert>{a.readOnly}</Alert> : null}
       <Card>
         <CardContent className="grid gap-4 pt-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-start lg:gap-6">
             <AgendaViewSwitch base={base} vista="dia" fecha={day.date} barberos={barberos} />
-            <AgendaDateNav base={base} vista="dia" fecha={day.date} barberos={barberos} />
-            <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} className="lg:flex-1" />
+            {/* La fecha exacta: en móvil se usa la tira de días de abajo. */}
+            <div className="hidden md:contents">
+              <AgendaDateNav base={base} vista="dia" fecha={day.date} barberos={barberos} />
+            </div>
+            {day.options.length ? (
+              <MobileCollapse label={a.professionalsFilter} summary={filterSummary(day.selectedIds, day.options.length, day.myProfessionalId)}>
+                <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} className="lg:flex-1" />
+              </MobileCollapse>
+            ) : null}
           </div>
-          <div className="flex items-center justify-between gap-2">
+          {/* Navegación de día (escritorio): flechas + título. */}
+          <div className="hidden items-center justify-between gap-2 md:flex">
             <Button asChild variant="outline" size="icon" className="size-11">
               <Link href={href(addDaysToDate(day.date, -1))} aria-label={a.previousDay}>
                 <ChevronLeft className="size-4" />
@@ -121,13 +213,61 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </Link>
             </Button>
           </div>
+          {/* Navegación de día (móvil): título + tira de días. */}
+          <div className="grid gap-2 md:hidden">
+            <div className="flex items-center justify-center gap-2 text-center">
+              <p className="type-title text-base first-letter:uppercase">{title}</p>
+              {day.date !== day.today ? (
+                <Link href={href(day.today)} className="inline-flex min-h-9 items-center px-1 text-sm font-semibold text-brass underline underline-offset-4">
+                  {a.today}
+                </Link>
+              ) : null}
+            </div>
+            <AgendaDayStrip base={base} date={day.date} today={day.today} barberos={barberos} />
+          </div>
         </CardContent>
       </Card>
 
       {day.professionals.length === 0 ? (
         <NoProfessionals slug={slug} />
       ) : (
-        day.professionals.map((p) => {
+        <>
+          {/* Escritorio: rejilla por horas con panel de detalle. */}
+          <div className="hidden md:block">
+            <DayGrid
+              slug={slug}
+              base={base}
+              timezone={day.timezone}
+              date={day.date}
+              canManage={canManage}
+              canStamp={canStamp}
+              startMinute={gridStart}
+              endMinute={gridEnd}
+              nowMinute={nowMinute}
+              professionals={gridProfessionals}
+              appointments={gridAppointments}
+            />
+          </div>
+
+          {/* Móvil: lista por profesional (o estado vacío si no hay ninguna cita en el día). */}
+          <div className="grid gap-6 md:hidden">
+            {day.appointments.length === 0 ? (
+              <EmptyState
+                icon={<CalendarDays className="size-6" />}
+                title={a.emptyDayTitle}
+                description={canManage ? a.emptyDayHint : undefined}
+                action={
+                  canManage ? (
+                    <Button asChild>
+                      <Link href={newHref(base, day.date < day.today ? day.today : day.date, one)}>
+                        <Plus className="size-4" /> {a.newAppointment}
+                      </Link>
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              day.professionals.map((p) => {
           const list = day.appointments.filter((x) => x.professionalId === p.id);
           return (
             <Card key={p.id}>
@@ -293,7 +433,10 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </CardContent>
             </Card>
           );
-        })
+              })
+            )}
+          </div>
+        </>
       )}
     </div>
   );

@@ -9,14 +9,19 @@ const a = t.agenda;
 /** Cambio entre vista de día y de semana; conserva fecha y barberos. */
 export function AgendaViewSwitch({ base, vista, fecha, barberos }: { base: string; vista: AgendaView; fecha: string; barberos: string[] }) {
   return (
-    <SegmentedNav
-      label={a.viewLabel}
-      className="sm:max-w-xs"
-      items={[
-        { key: "dia", href: agendaHref(base, { vista: "dia", fecha, barberos }), label: a.viewDay, active: vista === "dia" },
-        { key: "semana", href: agendaHref(base, { vista: "semana", fecha, barberos }), label: a.viewWeek, active: vista === "semana" },
-      ]}
-    />
+    <div className="grid gap-1.5">
+      <span aria-hidden className="type-eyebrow">
+        {a.viewShort}
+      </span>
+      <SegmentedNav
+        label={a.viewLabel}
+        className="h-9 w-fit gap-0.5 p-0.5 [&>a]:h-full [&>a]:min-h-0 [&>a]:flex-none [&>a]:px-3 [&>a]:text-xs"
+        items={[
+          { key: "dia", href: agendaHref(base, { vista: "dia", fecha, barberos }), label: a.viewDay, active: vista === "dia" },
+          { key: "semana", href: agendaHref(base, { vista: "semana", fecha, barberos }), label: a.viewWeek, active: vista === "semana" },
+        ]}
+      />
+    </div>
   );
 }
 
@@ -53,15 +58,16 @@ export function AgendaFilter({
     : selectedIds.length
       ? a.filterShowing.replace("{n}", String(selectedIds.length)).replace("{total}", String(options.length))
       : a.filterAll;
-  const chip = (current: boolean) => chipClassName(current);
+  // Chips compactos, a la misma altura que el conmutador de vista (36px).
+  const chip = (current: boolean) => chipClassName(current, "min-h-9 px-3 text-xs");
   // Al tocar un barbero se suma o se quita del filtro actual (multiselección), conservando vista y fecha.
   const toggleHref = (id: string) => {
     const next = selected.has(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id];
     return agendaHref(base, { vista, fecha, barberos: agendaFilterParam(next, defaultMine) });
   };
   return (
-    <fieldset className={`grid gap-2 ${className ?? ""}`}>
-      <legend className="type-eyebrow mb-1.5">
+    <fieldset className={`grid gap-1.5 ${className ?? ""}`}>
+      <legend className="type-eyebrow">
         {a.professionalsFilter} <span className="font-normal normal-case tracking-normal text-muted-foreground">· {summary}</span>
       </legend>
       <div className="flex flex-wrap gap-2">

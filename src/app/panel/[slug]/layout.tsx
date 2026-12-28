@@ -40,21 +40,31 @@ export default async function BusinessLayout({ children, params }: LayoutProps<"
     isWebsiteEnabledFor(ctx.actor, ctx.businessId),
   ]);
 
+  // Secciones agrupadas por afinidad (la barra lateral muestra un encabezado por grupo; la barra inferior las aplana).
+  const g = t.nav.groups;
   const nav: NavItem[] = [
     { href: base, label: t.nav.dashboard, icon: "home" },
-    ...(allowed("stamp:create") ? [{ href: `${base}/escanear`, label: t.nav.scan, icon: "scan" as const, primary: true }] : []),
-    ...(barbershop ? [{ href: `${base}/agenda`, label: t.nav.agenda, icon: "agenda" as const }] : []),
-    { href: `${base}/clientes`, label: t.nav.customers, icon: "customers" },
-    { href: `${base}/tarjetas`, label: t.nav.cards, icon: "cards" },
-    { href: `${base}/programas`, label: t.nav.programs, icon: "programs" },
-    ...(allowed("promotion:read") ? [{ href: `${base}/promociones`, label: t.nav.promotions, icon: "promotions" as const }] : []),
-    ...(barbershop ? [{ href: `${base}/barberia`, label: t.nav.barbershop, icon: "barbershop" as const }] : []),
-    ...(allowed("report:read") ? [{ href: `${base}/reportes`, label: t.nav.reports, icon: "reports" as const }] : []),
-    ...(allowed("staff:manage") ? [{ href: `${base}/equipo`, label: t.nav.staff, icon: "staff" as const }] : []),
-    { href: `${base}/qr`, label: t.nav.registrationQr, icon: "qr" },
-    ...(website ? [{ href: `${base}/sitio-web`, label: t.nav.website, icon: "website" as const }] : []),
-    ...(allowed("audit:read") ? [{ href: `${base}/actividad`, label: t.nav.activity, icon: "activity" as const }] : []),
-    ...(allowed("business:update") ? [{ href: `${base}/configuracion`, label: t.nav.settings, icon: "settings" as const }] : []),
+    // Fidelización: operar en caja y administrar el programa de sellos.
+    ...(allowed("stamp:create") ? [{ href: `${base}/escanear`, label: t.nav.scan, icon: "scan" as const, primary: true, group: g.loyalty }] : []),
+    { href: `${base}/programas`, label: t.nav.programs, icon: "programs", group: g.loyalty },
+    { href: `${base}/tarjetas`, label: t.nav.cards, icon: "cards", group: g.loyalty },
+    { href: `${base}/qr`, label: t.nav.registrationQr, icon: "qr", group: g.loyalty },
+    // Clientes: la base de clientes y las promociones que se les envían.
+    { href: `${base}/clientes`, label: t.nav.customers, icon: "customers", group: g.customers },
+    ...(allowed("promotion:read") ? [{ href: `${base}/promociones`, label: t.nav.promotions, icon: "promotions" as const, group: g.customers }] : []),
+    // Citas (solo con el módulo activo).
+    ...(barbershop
+      ? [
+          { href: `${base}/agenda`, label: t.nav.agenda, icon: "agenda" as const, group: g.appointments },
+          { href: `${base}/barberia`, label: t.nav.barbershop, icon: "barbershop" as const, group: g.appointments },
+        ]
+      : []),
+    // Negocio: análisis, equipo y configuración.
+    ...(allowed("report:read") ? [{ href: `${base}/reportes`, label: t.nav.reports, icon: "reports" as const, group: g.business }] : []),
+    ...(allowed("staff:manage") ? [{ href: `${base}/equipo`, label: t.nav.staff, icon: "staff" as const, group: g.business }] : []),
+    ...(website ? [{ href: `${base}/sitio-web`, label: t.nav.website, icon: "website" as const, group: g.business }] : []),
+    ...(allowed("audit:read") ? [{ href: `${base}/actividad`, label: t.nav.activity, icon: "activity" as const, group: g.business }] : []),
+    ...(allowed("business:update") ? [{ href: `${base}/configuracion`, label: t.nav.settings, icon: "settings" as const, group: g.business }] : []),
   ];
   return (
     <AppShell

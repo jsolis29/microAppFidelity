@@ -33,6 +33,8 @@ export const es = {
     /** Área del cliente (Mis tarjetas): sin logo de la plataforma, con un botón para volver. */
     backHome: "Volver al inicio",
     myCards: "Mis tarjetas",
+    /** Encabezados para agrupar las secciones del panel del negocio. */
+    groups: { loyalty: "Fidelización", customers: "Clientes", appointments: "Citas", business: "Negocio" },
   },
   common: {
     save: "Guardar",

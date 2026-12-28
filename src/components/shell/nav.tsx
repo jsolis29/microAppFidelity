@@ -14,6 +14,8 @@ export interface NavItem {
   label: string;
   icon: keyof typeof ICONS;
   primary?: boolean;
+  /** Encabezado del grupo al que pertenece (en la barra lateral). Los ítems del mismo grupo van contiguos. */
+  group?: string;
 }
 
 const ICONS = {
@@ -44,24 +46,30 @@ export function SideNav({ items, rootHref, onNavigate }: { items: NavItem[]; roo
   const pathname = usePathname();
   return (
     <nav aria-label="Principal" className="grid gap-0.5">
-      {items.map((it) => {
+      {items.map((it, i) => {
         const Icon = ICONS[it.icon];
         const active = isActive(pathname, it.href, it.href === rootHref);
+        // Encabezado del grupo al empezar uno nuevo (separa los bloques de secciones afines).
+        const header = it.group && it.group !== items[i - 1]?.group ? it.group : null;
         return (
-          <Link
-            key={it.href}
-            href={it.href}
-            aria-current={active ? "page" : undefined}
-            onClick={onNavigate}
-            className={cn(
-              "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
-              // Activo: carbón con latón claro (9.0:1), como la barra inferior.
-              active && "bg-primary font-semibold text-brass-light hover:bg-primary hover:text-brass-light",
-            )}
-          >
-            <Icon className="size-4" />
-            {it.label}
-          </Link>
+          <React.Fragment key={it.href}>
+            {header ? (
+              <h2 className="px-3 pb-1 pt-4 text-xs font-semibold uppercase tracking-wide text-muted-foreground first:pt-1">{header}</h2>
+            ) : null}
+            <Link
+              href={it.href}
+              aria-current={active ? "page" : undefined}
+              onClick={onNavigate}
+              className={cn(
+                "flex min-h-11 items-center gap-3 rounded-md px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground",
+                // Activo: carbón con latón claro (9.0:1), como la barra inferior.
+                active && "bg-primary font-semibold text-brass-light hover:bg-primary hover:text-brass-light",
+              )}
+            >
+              <Icon className="size-4" />
+              {it.label}
+            </Link>
+          </React.Fragment>
         );
       })}
     </nav>

@@ -20,6 +20,7 @@ import { requireBusiness } from "@/server/web/session";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
 import { AgendaFilter, AgendaViewSwitch } from "./agenda-filter";
 import { AgendaAutoRefresh } from "./auto-refresh";
+import { AgendaDateNav } from "./filter-controls";
 import { STATUS_TONE } from "./status-tone";
 import { WeekView } from "./week-view";
 
@@ -62,9 +63,10 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
         />
         {!canManage ? <Alert>{a.readOnly}</Alert> : null}
         <Card>
-          <CardContent className="grid gap-4 pt-6">
+          <CardContent className="flex flex-col gap-4 pt-6 lg:flex-row lg:flex-wrap lg:items-start lg:gap-6">
             <AgendaViewSwitch base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
-            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} />
+            <AgendaDateNav base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
+            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} className="lg:flex-1" />
           </CardContent>
         </Card>
         {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} slug={slug} canManage={canManage} />}
@@ -94,7 +96,11 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
       {!canManage ? <Alert>{a.readOnly}</Alert> : null}
       <Card>
         <CardContent className="grid gap-4 pt-6">
-          <AgendaViewSwitch base={base} vista="dia" fecha={day.date} barberos={barberos} />
+          <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-start lg:gap-6">
+            <AgendaViewSwitch base={base} vista="dia" fecha={day.date} barberos={barberos} />
+            <AgendaDateNav base={base} vista="dia" fecha={day.date} barberos={barberos} />
+            <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} className="lg:flex-1" />
+          </div>
           <div className="flex items-center justify-between gap-2">
             <Button asChild variant="outline" size="icon" className="size-11">
               <Link href={href(addDaysToDate(day.date, -1))} aria-label={a.previousDay}>
@@ -115,7 +121,6 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </Link>
             </Button>
           </div>
-          <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} />
         </CardContent>
       </Card>
 

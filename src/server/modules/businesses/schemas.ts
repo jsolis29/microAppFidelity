@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { BusinessCategory, MembershipRole } from "@/generated/prisma/enums";
-import { emailSchema, personNameSchema } from "@/server/modules/auth/schemas";
+import { emailSchema, passwordSchema, personNameSchema } from "@/server/modules/auth/schemas";
 import { hexColor, optionalText, paginationSchema } from "@/server/lib/validation";
 
 export const slugSchema = z
@@ -38,6 +38,27 @@ export const createBusinessSchema = businessProfileSchema.extend({
   slug: slugSchema.optional(),
   ownerEmail: emailSchema,
   ownerName: personNameSchema.optional(),
+});
+
+/** Alta self-service de la prueba gratuita desde el landing (el dueño crea su negocio y entra directo). */
+export const startTrialSchema = z.object({
+  businessName: z.string().trim().min(2, "Escribe el nombre de tu negocio.").max(80),
+  category: z.enum(BusinessCategory).default("OTHER"),
+  ownerName: personNameSchema,
+  email: emailSchema,
+  password: passwordSchema,
+  phone: z
+    .string()
+    .trim()
+    .max(30)
+    .regex(/^[+0-9 ()-]*$/, "Teléfono inválido.")
+    .optional()
+    .transform((v) => v || undefined),
+  acceptTerms: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true")
+    .refine((v) => v, "Debes aceptar los términos y la política de privacidad."),
 });
 
 export const updateBusinessSchema = businessProfileSchema.extend({

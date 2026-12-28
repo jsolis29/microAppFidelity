@@ -2,7 +2,9 @@ import Link from "next/link";
 import { BellRing, CalendarDays, Link2, Stamp } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { StampCard } from "@/components/cards/stamp-card";
+import { StartTrial } from "@/components/marketing/start-trial";
 import { Button } from "@/components/ui/button";
+import { getPlatformSettings } from "@/server/modules/platform/service";
 
 // Es una secuencia real (del QR al canje), por eso va numerada.
 const steps = [
@@ -27,7 +29,10 @@ const sampleAppointments = [
   { time: "11:15", service: "Corte clásico", customer: "Diego S.", pro: "Luis", status: "Por confirmar", tone: "bg-warning-soft text-warning" },
 ];
 
-export default function Landing() {
+export default async function Landing() {
+  const { general, subscription } = await getPlatformSettings();
+  const salesWhatsApp = general.salesWhatsApp;
+  const trialDays = subscription.defaultTrialDays;
   return (
     <div className="min-h-dvh bg-background">
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
@@ -36,9 +41,10 @@ export default function Landing() {
           <Button asChild variant="ghost">
             <Link href="/mis-tarjetas">Mis tarjetas</Link>
           </Button>
-          <Button asChild>
+          <Button asChild variant="ghost">
             <Link href="/entrar">Entrar</Link>
           </Button>
+          <StartTrial salesWhatsApp={salesWhatsApp} trialDays={trialDays} />
         </nav>
       </header>
 
@@ -51,10 +57,11 @@ export default function Landing() {
               agenda en línea también. Para cafeterías, barberías, salones, spas y cualquier negocio local.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <Button asChild size="lg">
+              <StartTrial salesWhatsApp={salesWhatsApp} trialDays={trialDays} size="lg" />
+              <Button asChild size="lg" variant="outline">
                 <Link href="/entrar">Entrar al panel</Link>
               </Button>
-              <Button asChild size="lg" variant="outline">
+              <Button asChild size="lg" variant="ghost">
                 <Link href="/mis-tarjetas">Ver mis tarjetas</Link>
               </Button>
             </div>

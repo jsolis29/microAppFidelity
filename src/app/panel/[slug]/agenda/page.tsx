@@ -19,6 +19,7 @@ import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/se
 import { requireBusiness } from "@/server/web/session";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
 import { AgendaFilter, AgendaViewSwitch } from "./agenda-filter";
+import { AgendaAutoRefresh } from "./auto-refresh";
 import { STATUS_TONE } from "./status-tone";
 import { WeekView } from "./week-view";
 
@@ -53,6 +54,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
     const selectedDate = fecha ?? week.today;
     return (
       <div className="grid gap-6">
+        <AgendaAutoRefresh slug={slug} input={{ view: "semana", date: selectedDate, professionalIds: requested, explicitAll }} />
         <PageHeader
           title={a.title}
           description={a.weekDescription}
@@ -82,6 +84,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
 
   return (
     <div className="grid max-w-3xl gap-6">
+      <AgendaAutoRefresh slug={slug} input={{ view: "dia", date: day.date, professionalIds: requested, explicitAll }} />
       <PageHeader
         title={a.title}
         description={a.description}

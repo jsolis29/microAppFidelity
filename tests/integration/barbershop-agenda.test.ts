@@ -10,6 +10,7 @@ import {
   createAppointment,
   findSlots,
   getAgendaDay,
+  getAgendaRevision,
   getAgendaWeek,
   rescheduleAppointment,
   searchAgendaCustomers,
@@ -549,5 +550,42 @@ describe("Vista semanal: los inactivos no cuentan para \"Libre\" ni \"Nadie atie
     const solo = await getAgendaWeek(t.owner, t.business.id, { date: monday, professionalIds: [inactivo.id] });
     expect(solo.days.every((d) => !d.closed && d.off.length === 0)).toBe(true);
     expect(solo.days[6]!.appointments.map((a) => a.id)).toEqual([cita.id]);
+  });
+});
+
+describe("Revisión de la agenda (auto-actualización)", () => {
+  let t: Setup;
+  beforeAll(async () => {
+    t = await setup();
+  });
+
+  const rev = (input: Parameters<typeof getAgendaRevision>[2]) => getAgendaRevision(t.owner, t.business.id, input);
+
+  it("cambia al entrar o cambiar una cita, es estable sin cambios y respeta semana y barbero", async () => {
+    const date = day(2);
+    const week = { view: "semana" as const, date };
+
+    const r0 = await rev(week);
+    const a = await book(t, t.owner, { startsAt: at(date, 9).toISOString(), profileId: t.profileId });
+    const r1 = await rev(week);
+    expect(r1).not.toBe(r0); // entró una cita
+    expect(await rev(week)).toBe(r1); // sin cambios: misma huella
+
+    // Confirmar la cita cambia la huella (misma cantidad, otra última modificación).
+    await confirmAppointment(t.owner, t.business.id, a.id, { expectedStatus: a.status, expectedStartsAt: a.startsAt.toISOString() }, ctx);
+    const r2 = await rev(week);
+    expect(r2).not.toBe(r1);
+
+    // Una semana lejana no se ve afectada por una cita de esta semana.
+    const farWeek = { view: "semana" as const, date: day(40) };
+    const far0 = await rev(farWeek);
+    await book(t, t.owner, { startsAt: at(date, 11).toISOString(), profileId: t.profileId });
+    expect(await rev(farWeek)).toBe(far0);
+
+    // Filtrada en Ana: una cita de Carlos (la que crea `book`) no cambia su huella.
+    const ana = { view: "semana" as const, date, professionalIds: [t.ana.id] };
+    const ana0 = await rev(ana);
+    await book(t, t.owner, { startsAt: at(date, 13).toISOString(), profileId: t.profileId });
+    expect(await rev(ana)).toBe(ana0);
   });
 });

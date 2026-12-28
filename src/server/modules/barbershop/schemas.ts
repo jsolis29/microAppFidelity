@@ -333,6 +333,18 @@ export const agendaWeekSchema = z.object({
   explicitAll: checkbox,
 });
 
+/**
+ * Revisión ligera de la agenda (auto-actualización): mismos filtros que la vista mostrada (semana o día) para
+ * calcular una huella del rango visible y refrescar solo cuando algo cambia (cita nueva, confirmada, cancelada…).
+ */
+export const agendaRevisionSchema = z.object({
+  view: z.enum(["semana", "dia"]).default("semana"),
+  date: localDateSchema.optional(),
+  professionalId: optionalUuid,
+  professionalIds: professionalIdsSchema,
+  explicitAll: checkbox,
+});
+
 /** Vincular una visita sin perfil a un cliente registrado del negocio (INC-14, CIT-17). */
 export const linkCustomerSchema = z.object({
   profileId: z.string({ error: "Elige un cliente." }).uuid("Elige un cliente.").transform((v) => v.toLowerCase()),

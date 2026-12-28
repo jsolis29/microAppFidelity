@@ -30,6 +30,7 @@ import { defaultsToMyAppointments, linkCustomerProblem, resolveAgendaProfessiona
 import { firstName, groupByLocalDay, localWeekBounds, professionalDayOff, weekDates, type DayOffKind } from "./agenda-week";
 import {
   agendaDaySchema,
+  agendaRevisionSchema,
   agendaWeekSchema,
   appointmentTransitionSchema,
   cancelAppointmentSchema,
@@ -566,6 +567,32 @@ async function myAgendaFilterTx(tx: Tx, actor: StaffActor, businessId: string, q
 /** Nombre visible del cliente de una cita (registrado, anonimizado o invitado). */
 function appointmentCustomerName(a: { guestName: string | null; profile: { displayName: string; anonymizedAt: Date | null } | null }) {
   return a.profile ? (a.profile.anonymizedAt ? "Cliente eliminado" : a.profile.displayName) : (a.guestName ?? "");
+}
+
+/**
+ * Huella del rango visible de la agenda para la auto-actualización (INC-12): consulta ligera (un agregado, sin
+ * cargar citas ni horarios) con los mismos filtros de la vista (semana o día) y los mismos barberos seleccionados.
+ * Devuelve `"<cantidad>:<últimaModificación>"`: cambia cuando entra, se mueve, se confirma o se cancela una cita en
+ * el rango, y se mantiene igual si nada cambió. Mismo permiso que ver la agenda.
+ */
+export async function getAgendaRevision(actor: StaffActor, businessId: string, input: unknown, now: Date = new Date()) {
+  assertPermission(actor, "appointment:read", businessId);
+  const q = parseInput(agendaRevisionSchema, input ?? {});
+  return withTenant(businessId, async (tx) => {
+    await assertModuleEnabled(tx, businessId);
+    const timezone = await businessTimezone(tx, businessId);
+    const date = q.date ?? todayIn(timezone, now);
+    const range = q.view === "dia" ? localDayBounds(date, timezone) : localWeekBounds(weekDates(date)[0]!, timezone);
+    const fromUrl = [...new Set([...(q.professionalId ? [q.professionalId.toLowerCase()] : []), ...q.professionalIds])];
+    const mine = await myAgendaFilterTx(tx, actor, businessId, { requested: fromUrl, explicitAll: q.explicitAll });
+    const { selectedIds } = await professionalFilterTx(tx, businessId, range, mine.requested);
+    const agg = await tx.appointment.aggregate({
+      where: { businessId, startsAt: { gte: range.start, lt: range.end }, ...(selectedIds.length ? { professionalId: { in: selectedIds } } : {}) },
+      _count: { _all: true },
+      _max: { updatedAt: true },
+    });
+    return `${agg._count._all}:${agg._max.updatedAt?.getTime() ?? 0}`;
+  });
 }
 
 /** Agenda de un día local del negocio: barberos con sus turnos y días libres de ese día, y las citas. */

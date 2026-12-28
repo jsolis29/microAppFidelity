@@ -218,20 +218,20 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
       ) : null}
       {p.cards.map((c) => (
         <Card key={c.id}>
-          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
-            <div>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div className="min-w-0">
               <CardTitle>{c.program.stampIcon} {c.program.name}</CardTitle>
               <CardDescription className="font-mono">{c.publicCode}</CardDescription>
             </div>
             <div className="flex items-center gap-3">
               <span className="type-title text-2xl tabular-nums">{c.stampCount}<span className="text-base text-muted-foreground">/{c.program.stampsRequired}</span></span>
               <StatusBadge status={c.status} label={t.enums.cardStatus[c.status]} />
+              {canSendWhatsApp && c.status !== "REVOKED" ? (
+                <SendCardWhatsApp openAction={cardWhatsAppAction.bind(null, slug, c.id)} />
+              ) : null}
             </div>
           </CardHeader>
           <CardContent className="grid gap-4">
-            {canSendWhatsApp && c.status !== "REVOKED" ? (
-              <SendCardWhatsApp openAction={cardWhatsAppAction.bind(null, slug, c.id)} />
-            ) : null}
             {c.rewards.length ? (
               <div>
                 <h3 className="type-eyebrow mb-2">Recompensas</h3>

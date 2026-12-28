@@ -14,14 +14,17 @@ import { AppError } from "@/server/lib/errors";
 import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { getAgendaDay, getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
 import { agendaHref, parseAgendaView, readProfessionalFilter } from "@/server/modules/barbershop/agenda-week";
-import { agendaFilterParam, wantsAllProfessionals } from "@/server/modules/barbershop/links";
+import { agendaFilterParam, isMyAppointmentsFilter, wantsAllProfessionals } from "@/server/modules/barbershop/links";
 import { addDaysToDate, formatTimeOfDay, parseLocalDate, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { requireBusiness } from "@/server/web/session";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
+import { AgendaDayStrip } from "./agenda-day-strip";
+import { AgendaFab } from "./agenda-fab";
 import { AgendaFilter, AgendaViewSwitch } from "./agenda-filter";
 import { AgendaAutoRefresh } from "./auto-refresh";
 import { DayGrid, type GridAppointment, type GridProfessional } from "./day-grid";
 import { AgendaDateNav } from "./filter-controls";
+import { MobileCollapse } from "./mobile-collapse";
 import { STATUS_TONE } from "./status-tone";
 import { WeekView } from "./week-view";
 
@@ -32,6 +35,18 @@ const a = t.agenda;
 function asNotFound(e: unknown): never {
   if (e instanceof AppError && e.code === "NOT_FOUND") notFound();
   throw e;
+}
+
+/** Resumen corto del filtro de barberos para el botón colapsable en móvil. */
+function filterSummary(selectedIds: string[], total: number, myProfessionalId: string | null) {
+  if (isMyAppointmentsFilter(selectedIds, myProfessionalId)) return a.myAppointments;
+  if (selectedIds.length === 0) return a.allShort;
+  return `${selectedIds.length}/${total}`;
+}
+
+/** Enlace para crear una cita en una fecha (con el barbero elegido si hay uno). */
+function newHref(base: string, date: string, one?: string) {
+  return `${base}/nueva?fecha=${date}${one ? `&barbero=${one}` : ""}`;
 }
 
 /**
@@ -54,20 +69,26 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
     const barberos = agendaFilterParam(week.selectedIds, week.defaultMine);
     const one = week.selectedIds.length === 1 ? week.selectedIds[0] : undefined;
     const selectedDate = fecha ?? week.today;
+    const newDate = week.today > week.weekStart ? week.today : week.weekStart;
     return (
-      <div className="grid gap-6">
+      <div className={`grid gap-6 ${canManage ? "pb-20 md:pb-0" : ""}`}>
         <AgendaAutoRefresh slug={slug} input={{ view: "semana", date: selectedDate, professionalIds: requested, explicitAll }} />
         <PageHeader
           title={a.title}
           description={a.weekDescription}
-          actions={<AgendaActions base={base} canManage={canManage} newDate={week.today > week.weekStart ? week.today : week.weekStart} one={one} from={week.weekStart} to={week.weekEnd} />}
+          actions={<AgendaActions base={base} canManage={canManage} newDate={newDate} one={one} from={week.weekStart} to={week.weekEnd} />}
         />
+        {canManage ? <AgendaFab href={newHref(base, newDate, one)} /> : null}
         {!canManage ? <Alert>{a.readOnly}</Alert> : null}
         <Card>
           <CardContent className="flex flex-col gap-4 pt-6 lg:flex-row lg:flex-wrap lg:items-start lg:gap-6">
             <AgendaViewSwitch base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
             <AgendaDateNav base={base} vista="semana" fecha={selectedDate} barberos={barberos} />
-            <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} className="lg:flex-1" />
+            {week.options.length ? (
+              <MobileCollapse label={a.professionalsFilter} summary={filterSummary(week.selectedIds, week.options.length, week.myProfessionalId)}>
+                <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} className="lg:flex-1" />
+              </MobileCollapse>
+            ) : null}
           </CardContent>
         </Card>
         {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} slug={slug} canManage={canManage} />}
@@ -147,23 +168,32 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   });
 
   return (
-    <div className="grid gap-6">
+    <div className={`grid gap-6 ${canManage ? "pb-20 md:pb-0" : ""}`}>
       <AgendaAutoRefresh slug={slug} input={{ view: "dia", date: day.date, professionalIds: requested, explicitAll }} />
       <PageHeader
         title={a.title}
         description={a.description}
         actions={<AgendaActions base={base} canManage={canManage} newDate={day.date < day.today ? day.today : day.date} one={one} from={day.date} to={day.date} />}
       />
+      {canManage ? <AgendaFab href={newHref(base, day.date < day.today ? day.today : day.date, one)} /> : null}
 
       {!canManage ? <Alert>{a.readOnly}</Alert> : null}
       <Card>
         <CardContent className="grid gap-4 pt-6">
           <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-start lg:gap-6">
             <AgendaViewSwitch base={base} vista="dia" fecha={day.date} barberos={barberos} />
-            <AgendaDateNav base={base} vista="dia" fecha={day.date} barberos={barberos} />
-            <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} className="lg:flex-1" />
+            {/* La fecha exacta: en móvil se usa la tira de días de abajo. */}
+            <div className="hidden md:contents">
+              <AgendaDateNav base={base} vista="dia" fecha={day.date} barberos={barberos} />
+            </div>
+            {day.options.length ? (
+              <MobileCollapse label={a.professionalsFilter} summary={filterSummary(day.selectedIds, day.options.length, day.myProfessionalId)}>
+                <AgendaFilter base={base} vista="dia" fecha={day.date} options={day.options} selectedIds={day.selectedIds} myProfessionalId={day.myProfessionalId} defaultMine={day.defaultMine} className="lg:flex-1" />
+              </MobileCollapse>
+            ) : null}
           </div>
-          <div className="flex items-center justify-between gap-2">
+          {/* Navegación de día (escritorio): flechas + título. */}
+          <div className="hidden items-center justify-between gap-2 md:flex">
             <Button asChild variant="outline" size="icon" className="size-11">
               <Link href={href(addDaysToDate(day.date, -1))} aria-label={a.previousDay}>
                 <ChevronLeft className="size-4" />
@@ -182,6 +212,18 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
                 <ChevronRight className="size-4" />
               </Link>
             </Button>
+          </div>
+          {/* Navegación de día (móvil): título + tira de días. */}
+          <div className="grid gap-2 md:hidden">
+            <div className="flex items-center justify-center gap-2 text-center">
+              <p className="type-title text-base first-letter:uppercase">{title}</p>
+              {day.date !== day.today ? (
+                <Link href={href(day.today)} className="inline-flex min-h-9 items-center px-1 text-sm font-semibold text-brass underline underline-offset-4">
+                  {a.today}
+                </Link>
+              ) : null}
+            </div>
+            <AgendaDayStrip base={base} date={day.date} today={day.today} barberos={barberos} />
           </div>
         </CardContent>
       </Card>
@@ -207,9 +249,25 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
             />
           </div>
 
-          {/* Móvil: lista por profesional. */}
+          {/* Móvil: lista por profesional (o estado vacío si no hay ninguna cita en el día). */}
           <div className="grid gap-6 md:hidden">
-            {day.professionals.map((p) => {
+            {day.appointments.length === 0 ? (
+              <EmptyState
+                icon={<CalendarDays className="size-6" />}
+                title={a.emptyDayTitle}
+                description={canManage ? a.emptyDayHint : undefined}
+                action={
+                  canManage ? (
+                    <Button asChild>
+                      <Link href={newHref(base, day.date < day.today ? day.today : day.date, one)}>
+                        <Plus className="size-4" /> {a.newAppointment}
+                      </Link>
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              day.professionals.map((p) => {
           const list = day.appointments.filter((x) => x.professionalId === p.id);
           return (
             <Card key={p.id}>
@@ -375,7 +433,8 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </CardContent>
             </Card>
           );
-            })}
+              })
+            )}
           </div>
         </>
       )}

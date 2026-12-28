@@ -5,6 +5,7 @@ import { deleteAllUserSessions, deleteSession } from "@/server/auth/session-stor
 import type { ActionResult } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { acceptInvitation, loginStaff, requestStaffPasswordReset, resetStaffPassword } from "@/server/modules/auth/service";
+import { startFreeTrial } from "@/server/modules/businesses/service";
 import { runAction } from "@/server/web/action";
 import { STAFF_COOKIE, clearSessionCookie, getStaffActor, requestContext, setSessionCookie } from "@/server/web/session";
 import { cookies } from "next/headers";
@@ -47,6 +48,16 @@ export async function requestResetAction(_: ActionResult | null, form: FormData)
 export async function resetPasswordAction(_: ActionResult | null, form: FormData): Promise<ActionResult> {
   return runAction("reset_password", async () => {
     await resetStaffPassword(formToObject(form), await requestContext());
+  });
+}
+
+/** Alta self-service de la prueba gratuita desde el landing: crea el negocio y la cuenta, y entra directo al panel. */
+export async function startTrialAction(_: ActionResult<unknown> | null, form: FormData): Promise<ActionResult<unknown>> {
+  return runAction("start_trial", async () => {
+    const ctx = await requestContext();
+    const r = await startFreeTrial(formToObject(form), ctx);
+    await setSessionCookie(STAFF_COOKIE, r.token, r.expiresAt);
+    redirect(`/panel/${r.slug}`);
   });
 }
 

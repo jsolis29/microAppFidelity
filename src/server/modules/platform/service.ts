@@ -18,11 +18,13 @@ export const platformSettingsSchema = z.object({
     .object({
       platformName: z.string().trim().min(2).max(60).default("MiClubCR"),
       supportEmail: z.string().trim().email().or(z.literal("")).default(""),
+      // Número de WhatsApp de ventas (E.164, p. ej. +50688888888): alimenta los botones de contacto del landing.
+      salesWhatsApp: z.string().trim().regex(/^\+[1-9][0-9]{6,15}$/, "Número E.164, p. ej. +50688888888.").or(z.literal("")).default(""),
       defaultCountry: z.string().regex(/^[A-Z]{2}$/).default(LOCALE_DEFAULTS.country),
       defaultTimezone: z.string().default(LOCALE_DEFAULTS.timezone),
       defaultCurrency: z.string().regex(/^[A-Z]{3}$/).default(LOCALE_DEFAULTS.currency),
     })
-    .default({ platformName: "MiClubCR", supportEmail: "", defaultCountry: LOCALE_DEFAULTS.country, defaultTimezone: LOCALE_DEFAULTS.timezone, defaultCurrency: LOCALE_DEFAULTS.currency }),
+    .default({ platformName: "MiClubCR", supportEmail: "", salesWhatsApp: "", defaultCountry: LOCALE_DEFAULTS.country, defaultTimezone: LOCALE_DEFAULTS.timezone, defaultCurrency: LOCALE_DEFAULTS.currency }),
   branding: z
     .object({ primaryColor: hexColor.default("#111827"), accentColor: hexColor.default("#F59E0B") })
     .default({ primaryColor: "#111827", accentColor: "#F59E0B" }),

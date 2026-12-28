@@ -17,6 +17,7 @@ export function SettingsForms({ settings }: { settings: PlatformSettings }) {
           <ActionForm action={updatePlatformSettingsAction.bind(null, "general")} successMessage="Guardado" className="sm:grid-cols-2">
             <TextField label="Nombre de la plataforma" name="platformName" defaultValue={settings.general.platformName} />
             <TextField label="Correo de soporte" name="supportEmail" type="email" defaultValue={settings.general.supportEmail} />
+            <TextField label="WhatsApp de ventas" name="salesWhatsApp" defaultValue={settings.general.salesWhatsApp} hint="Formato internacional, p. ej. +50688888888. Alimenta los botones de contacto del landing." />
             <SelectField label="País por defecto" name="defaultCountry" defaultValue={settings.general.defaultCountry} options={withCurrent(COUNTRY_OPTIONS, settings.general.defaultCountry)} />
             <SelectField label="Zona horaria por defecto" name="defaultTimezone" defaultValue={settings.general.defaultTimezone} options={withCurrent(TIMEZONE_OPTIONS, settings.general.defaultTimezone)} />
             <SelectField label="Moneda por defecto" name="defaultCurrency" defaultValue={settings.general.defaultCurrency} options={withCurrent(CURRENCY_OPTIONS, settings.general.defaultCurrency)} />

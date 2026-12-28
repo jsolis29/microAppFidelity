@@ -6,6 +6,10 @@ import { isUniqueViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
+import { hashPassword } from "@/server/auth/password";
+import { createSession } from "@/server/auth/session-store";
+import { ipKey } from "@/server/lib/client-ip";
+import { enforceRateLimit } from "@/server/lib/rate-limit";
 import { addDaysToDate, parseLocalDate, todayIn, zonedTimeToUtc } from "@/server/modules/barbershop/scheduling";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { createInvitationTx, sendInvitationEmail } from "@/server/modules/staff/service";
@@ -16,6 +20,7 @@ import {
   annualPaymentSchema,
   purgeBusinessSchema,
   slugify,
+  startTrialSchema,
   statusChangeSchema,
   trialEndSchema,
   updateBusinessSchema,
@@ -23,6 +28,7 @@ import {
 import { nextPaidUntil, trialEndFrom } from "./subscription";
 
 const SLUG_TAKEN = () => new AppError("CONFLICT", "Ese identificador público ya está en uso.", { slug: ["Ya está en uso."] });
+const EMAIL_TAKEN = () => new AppError("CONFLICT", "Ese correo ya tiene una cuenta. Inicia sesión.", { email: ["Ya tiene una cuenta."] });
 
 /** Campos visibles en la página pública del negocio. */
 export const PUBLIC_BUSINESS_SELECT = {
@@ -87,6 +93,64 @@ export async function createBusiness(actor: StaffActor, input: unknown, ctx: Req
   // El negocio ya existe: si el correo falla no es un error, se avisa y se reenvía desde su ficha.
   const invitationSent = await sendInvitationEmail(ownerEmail, result.business.name, "OWNER", result.token);
   return { ...result.business, invitationSent };
+}
+
+/**
+ * Alta self-service de la prueba gratuita (landing): el dueño crea su negocio y su cuenta con contraseña y entra
+ * directo, sin invitación por correo. Arranca con la prueba configurada por el super admin y SOLO fidelización activa
+ * (las citas quedan apagadas, sea cual sea la categoría). Limitado por IP para no permitir alta masiva de negocios.
+ */
+export async function startFreeTrial(input: unknown, ctx: RequestContext) {
+  const data = parseInput(startTrialSchema, input);
+  await enforceRateLimit(`trial:ip:${ipKey(ctx.ip)}`, 5, 3600);
+  const { general, branding, subscription } = await getPlatformSettings();
+
+  const result = await withPlatform(async (tx) => {
+    const existing = await tx.user.findUnique({ where: { email: data.email }, select: { id: true } });
+    if (existing) throw EMAIL_TAKEN();
+
+    let slug = slugify(data.businessName);
+    if (slug.length < 3) slug = `${slug}-negocio`;
+    for (let i = 2; await tx.business.findUnique({ where: { slug }, select: { id: true } }); i++) {
+      slug = `${slugify(data.businessName).slice(0, 45)}-${i}`;
+    }
+    const trialEndsAt = trialEndFrom(new Date(), subscription.defaultTrialDays);
+    const business = await tx.business.create({
+      data: {
+        name: data.businessName,
+        slug,
+        category: data.category,
+        phone: data.phone,
+        country: general.defaultCountry,
+        timezone: general.defaultTimezone,
+        currency: general.defaultCurrency,
+        primaryColor: branding.primaryColor,
+        secondaryColor: branding.accentColor,
+        trialEndsAt,
+      },
+    });
+    await tx.businessSettings.create({ data: { businessId: business.id, appointmentsEnabled: false } });
+    const user = await tx.user.create({
+      data: { email: data.email, name: data.ownerName, passwordHash: await hashPassword(data.password), passwordChangedAt: new Date() },
+    });
+    await tx.businessMembership.create({ data: { businessId: business.id, userId: user.id, role: "OWNER" } });
+    await audit(tx, { kind: "system" }, {
+      businessId: null,
+      action: "business.trial_started",
+      entityType: "business",
+      entityId: business.id,
+      metadata: { slug: business.slug, name: business.name, category: business.category, trialEndsAt: trialEndsAt.toISOString() },
+      ip: ctx.ip,
+    });
+    return { userId: user.id, slug: business.slug };
+  }).catch((err) => {
+    if (isUniqueViolation(err, "slug")) throw SLUG_TAKEN();
+    if (isUniqueViolation(err, "email")) throw EMAIL_TAKEN();
+    throw err;
+  });
+
+  const session = await createSession({ kind: "STAFF", userId: result.userId }, ctx.userAgent);
+  return { ...session, slug: result.slug };
 }
 
 export async function listBusinesses(actor: StaffActor, query: unknown) {

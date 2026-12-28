@@ -6,6 +6,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "auth.login": "Inicio de sesión",
   "auth.password_reset": "Contraseña restablecida",
   "business.created": "Negocio creado",
+  "business.trial_started": "Prueba gratuita iniciada",
   "business.updated": "Negocio editado",
   "business.settings_updated": "Configuración editada",
   "business.logo_updated": "Logo actualizado",

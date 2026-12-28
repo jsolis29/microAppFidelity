@@ -61,10 +61,11 @@ export default async function Landing() {
               <Button asChild size="lg" variant="outline">
                 <Link href="/entrar">Entrar al panel</Link>
               </Button>
-              <Button asChild size="lg" variant="ghost">
-                <Link href="/mis-tarjetas">Ver mis tarjetas</Link>
-              </Button>
             </div>
+            <p className="mt-4 text-sm text-muted-foreground">
+              ¿Ya eres cliente de un negocio?{" "}
+              <Link href="/mis-tarjetas" className="font-medium text-foreground underline underline-offset-4 hover:text-brass">Ver mis tarjetas</Link>
+            </p>
           </div>
 
           <figure className="mx-auto w-full max-w-[25rem] lg:mr-0 lg:max-w-[22rem]">

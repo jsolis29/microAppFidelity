@@ -20,6 +20,7 @@ import { requireBusiness } from "@/server/web/session";
 import { cancelAppointmentAction, completeAppointmentAction, confirmAppointmentAction, markNoShowAction, stampAppointmentAction } from "./actions";
 import { AgendaFilter, AgendaViewSwitch } from "./agenda-filter";
 import { AgendaAutoRefresh } from "./auto-refresh";
+import { DayGrid, type GridAppointment, type GridProfessional } from "./day-grid";
 import { AgendaDateNav } from "./filter-controls";
 import { STATUS_TONE } from "./status-tone";
 import { WeekView } from "./week-view";
@@ -84,8 +85,69 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
   const time = (d: Date) => formatTimeOfDay(utcToZoned(d, day.timezone).minute);
   const title = formatDate(`${day.date}T12:00:00Z`, { weekday: "long", day: "numeric", month: "long", year: "numeric" }, "UTC");
 
+  // Datos (serializables) para la rejilla por horas (escritorio). Minutos locales desde medianoche.
+  const toMin = (d: Date) => utcToZoned(d, day.timezone).minute;
+  const bounds: number[] = [];
+  for (const p of day.professionals) for (const s of p.shifts) bounds.push(s.startMinute, s.endMinute);
+  for (const x of day.appointments) {
+    const sm = toMin(x.startsAt);
+    bounds.push(sm, sm + x.durationMinutes);
+  }
+  let gridStart = bounds.length ? Math.min(...bounds) : 8 * 60;
+  let gridEnd = bounds.length ? Math.max(...bounds) : 20 * 60;
+  gridStart = Math.max(0, Math.floor(gridStart / 60) * 60);
+  gridEnd = Math.min(24 * 60, Math.ceil(gridEnd / 60) * 60);
+  if (gridEnd - gridStart < 120) gridEnd = Math.min(24 * 60, gridStart + 120);
+  const nowMinute = day.date === day.today ? toMin(new Date()) : null;
+
+  const gridProfessionals: GridProfessional[] = day.professionals.map((p, i) => ({
+    id: p.id,
+    name: p.name,
+    active: p.active,
+    colorKey: i,
+    shifts: p.shifts.map((s) => ({ startMinute: s.startMinute, endMinute: s.endMinute })),
+    timeOff: p.timeOff.map((o) => ({ startMinute: o.startsAt <= day.dayStart ? 0 : toMin(o.startsAt), endMinute: o.endsAt >= day.dayEnd ? 24 * 60 : toMin(o.endsAt) })),
+  }));
+
+  const gridAppointments: GridAppointment[] = day.appointments.map((x) => {
+    const sm = toMin(x.startsAt);
+    const em = Math.min(24 * 60, sm + x.durationMinutes);
+    return {
+      id: x.id,
+      professionalId: x.professionalId,
+      startMinute: sm,
+      endMinute: em,
+      startLabel: formatTimeOfDay(sm),
+      endLabel: formatTimeOfDay(em),
+      status: x.status,
+      statusLabel: t.enums.appointmentStatus[x.status],
+      serviceName: x.serviceName,
+      durationLabel: `${x.durationMinutes} ${t.barbershop.minutes}`,
+      customerName: x.customerName,
+      customerPhone: x.customerPhone,
+      priceLabel: x.priceCents !== null ? formatMoney(x.priceCents, currency) : null,
+      notes: x.notes,
+      cancelReason: x.cancelReason,
+      isGuest: x.isGuest,
+      isWalkIn: x.isWalkIn,
+      bookedOnline: x.bookedOnline,
+      recurring: x.recurring,
+      attendanceVoided: x.attendanceVoided,
+      stampStatus: x.stampStatus,
+      stampProblem: x.stampProblem,
+      stampWindowClosed: x.stampWindowClosed,
+      canOfferStamp: x.canOfferStamp,
+      completeProblem: x.completeProblem,
+      noShowProblem: x.noShowProblem,
+      completableFromLabel: formatTimeOfDay(toMin(x.completableFrom)),
+      noShowFromLabel: formatTimeOfDay(toMin(x.noShowFrom)),
+      startsAtISO: x.startsAt.toISOString(),
+      active: isActiveAppointment(x.status),
+    };
+  });
+
   return (
-    <div className="grid max-w-3xl gap-6">
+    <div className="grid gap-6">
       <AgendaAutoRefresh slug={slug} input={{ view: "dia", date: day.date, professionalIds: requested, explicitAll }} />
       <PageHeader
         title={a.title}
@@ -127,7 +189,27 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
       {day.professionals.length === 0 ? (
         <NoProfessionals slug={slug} />
       ) : (
-        day.professionals.map((p) => {
+        <>
+          {/* Escritorio: rejilla por horas con panel de detalle. */}
+          <div className="hidden md:block">
+            <DayGrid
+              slug={slug}
+              base={base}
+              timezone={day.timezone}
+              date={day.date}
+              canManage={canManage}
+              canStamp={canStamp}
+              startMinute={gridStart}
+              endMinute={gridEnd}
+              nowMinute={nowMinute}
+              professionals={gridProfessionals}
+              appointments={gridAppointments}
+            />
+          </div>
+
+          {/* Móvil: lista por profesional. */}
+          <div className="grid gap-6 md:hidden">
+            {day.professionals.map((p) => {
           const list = day.appointments.filter((x) => x.professionalId === p.id);
           return (
             <Card key={p.id}>
@@ -293,7 +375,9 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
               </CardContent>
             </Card>
           );
-        })
+            })}
+          </div>
+        </>
       )}
     </div>
   );

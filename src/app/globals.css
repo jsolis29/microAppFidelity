@@ -149,3 +149,42 @@
     scroll-behavior: smooth;
   }
 }
+
+/* Panel de detalle de la agenda: entra deslizándose (hoja inferior en móvil, lateral en escritorio). */
+@keyframes agenda-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes agenda-panel-in-bottom {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes agenda-panel-in-right {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .agenda-overlay[data-state="open"] {
+    animation: agenda-overlay-in 150ms ease-out;
+  }
+  .agenda-panel[data-state="open"] {
+    animation: agenda-panel-in-bottom 220ms ease-out;
+  }
+  @media (min-width: 640px) {
+    .agenda-panel[data-state="open"] {
+      animation: agenda-panel-in-right 220ms ease-out;
+    }
+  }
+}

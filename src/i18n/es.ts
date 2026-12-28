@@ -500,6 +500,19 @@ export const es = {
     walkInSaved: "Visita registrada",
     walkInBadge: "Sin cita",
     onlineBadge: "En línea",
+    /** Vista de rejilla por horas (escritorio). */
+    grid: {
+      now: "Ahora",
+      offShift: "Fuera de turno",
+      newAppointment: "Nueva cita",
+      newAt: "Nueva cita · {t}",
+      emptyDay: "Sin citas este día",
+      fullDetail: "Ver detalle completo",
+      close: "Cerrar",
+      openDetail: "Abrir cita",
+      service: "Servicio",
+      scrollHint: "Desliza para ver todo el horario",
+    },
     /** Citas recurrentes. */
     series: {
       badge: "Se repite",

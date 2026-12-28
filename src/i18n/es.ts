@@ -396,6 +396,7 @@ export const es = {
     filter: "Ver",
     // Vista semanal y filtro de varios barberos (INC-12)
     viewLabel: "Vista de la agenda",
+    viewShort: "Vista",
     viewDay: "Día",
     viewWeek: "Semana",
     weekDescription: "Las citas de la semana, de lunes a domingo.",

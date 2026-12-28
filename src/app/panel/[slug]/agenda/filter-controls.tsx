@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Input, Label } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { t } from "@/i18n";
 
 /**
@@ -22,7 +22,9 @@ export function AgendaDateNav({ base, vista, barberos, fecha }: { base: string; 
 
   return (
     <div className="grid gap-1.5">
-      <Label htmlFor="agenda-fecha">{t.barbershop.date}</Label>
+      <label htmlFor="agenda-fecha" className="type-eyebrow">
+        {t.barbershop.date}
+      </label>
       <Input id="agenda-fecha" type="date" defaultValue={fecha} onChange={(e) => go(e.currentTarget.value)} className="min-h-11 w-full min-w-0 sm:w-auto" />
     </div>
   );

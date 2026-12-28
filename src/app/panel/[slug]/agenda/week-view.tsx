@@ -11,6 +11,7 @@ import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { addDaysToDate, formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { cancelAppointmentAction, confirmAppointmentAction } from "./actions";
 import { STATUS_TONE } from "./status-tone";
+import { WeekCancelledToggle } from "./week-cancelled-toggle";
 
 const a = t.agenda;
 
@@ -35,6 +36,9 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
   const nav = (fecha: string) => agendaHref(base, { vista: "semana", fecha, barberos });
   const isCurrentWeek = week.today >= week.weekStart && week.today <= week.weekEnd;
   const showBarber = week.professionals.length !== 1;
+  // Nivel de ocupación: barra relativa al día más cargado de la semana (no es capacidad real, es comparación visual).
+  const maxCount = Math.max(1, ...week.days.map((d) => d.count));
+  const cancelledCount = week.days.reduce((n, d) => n + d.appointments.filter((x) => x.status === "CANCELLED").length, 0);
 
   return (
     <section aria-labelledby="week-title" className="grid gap-3">
@@ -61,6 +65,7 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
         </Button>
       </div>
 
+      <WeekCancelledToggle cancelledCount={cancelledCount}>
       <ol className="grid gap-3 lg:grid-cols-7 lg:gap-2">
         {week.days.map((day) => {
           const label = fmt(day.date, { weekday: "long", day: "numeric", month: "long" });
@@ -83,6 +88,13 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
                 </span>
                 <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{count}</span>
               </Link>
+              {!day.closed ? (
+                <div className="px-3 pt-2 lg:px-2" title={a.occupancyLabel.replace("{n}", count)}>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="presentation">
+                    <div className="h-full rounded-full bg-brass/70" style={{ width: `${day.count === 0 ? 0 : Math.round((day.count / maxCount) * 100)}%` }} />
+                  </div>
+                </div>
+              ) : null}
               <div className="grid gap-2 p-3 lg:p-2">
                 {day.closed ? (
                   day.count > 0 ? (
@@ -105,16 +117,16 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
                       const expected = { expectedStatus: x.status, expectedStartsAt: x.startsAt.toISOString() };
                       const summary = `${time(x.startsAt)} · ${x.serviceName} · ${x.customerFirstName}`;
                       return (
-                        <li key={x.id}>
+                        <li key={x.id} data-cancelled={x.status === "CANCELLED" ? "true" : undefined}>
                           <Link
                             href={`${base}/${x.id}`}
                             className={`grid min-h-11 gap-0.5 px-2.5 pt-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
                           >
-                            <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                            <span className="flex flex-wrap items-baseline gap-x-2">
                               <span className={`type-title text-base tabular-nums ${x.status === "CANCELLED" ? "line-through" : ""}`}>{time(x.startsAt)}</span>
                               <span className="min-w-0 break-words font-semibold">{x.customerFirstName}</span>
                             </span>
-                            <span className="break-words text-xs text-muted-foreground">
+                            <span className={`break-words text-xs text-muted-foreground ${x.status === "CANCELLED" ? "line-through" : ""}`}>
                               {x.serviceName}
                               {showBarber ? ` · ${x.professionalName}` : ""}
                             </span>
@@ -176,6 +188,7 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
           );
         })}
       </ol>
+      </WeekCancelledToggle>
     </section>
   );
 }

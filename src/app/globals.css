@@ -150,6 +150,11 @@
   }
 }
 
+/* Agenda (semana): "Ocultar canceladas" esconde las citas marcadas sin quitarlas del DOM del servidor. */
+[data-hide-cancelled="true"] [data-cancelled="true"] {
+  display: none;
+}
+
 /* Panel de detalle de la agenda: entra deslizándose (hoja inferior en móvil, lateral en escritorio). */
 @keyframes agenda-overlay-in {
   from {

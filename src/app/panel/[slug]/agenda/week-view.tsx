@@ -1,4 +1,5 @@
 import Link from "next/link";
+import * as React from "react";
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Badge, StatusText } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,8 +11,11 @@ import type { getAgendaWeek } from "@/server/modules/barbershop/agenda-service";
 import { isActiveAppointment } from "@/server/modules/barbershop/appointments";
 import { addDaysToDate, formatTimeOfDay, utcToZoned } from "@/server/modules/barbershop/scheduling";
 import { cancelAppointmentAction, confirmAppointmentAction } from "./actions";
+import { ScrollToNow } from "./scroll-to-now";
 import { STATUS_TONE } from "./status-tone";
 import { WeekCancelledToggle } from "./week-cancelled-toggle";
+
+const NOW_ID = "agenda-now";
 
 const a = t.agenda;
 
@@ -40,7 +44,22 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
   const maxCount = Math.max(1, ...week.days.map((d) => d.count));
   const cancelledCount = week.days.reduce((n, d) => n + d.appointments.filter((x) => x.status === "CANCELLED").length, 0);
 
+  // Marcador de "ahora" (solo en la columna de hoy): separa citas pasadas de próximas. Contenido reutilizable
+  // para la versión <li> (dentro de la lista) y <div> (día de hoy sin citas).
+  const now = new Date();
+  const nowInner = (
+    <>
+      <span aria-hidden className="size-2 shrink-0 rounded-full bg-danger" />
+      <span aria-hidden className="h-px flex-1 bg-danger/50" />
+      <span className="shrink-0 rounded-full bg-danger px-1.5 py-0.5 text-[10px] font-semibold text-white tabular-nums">
+        {a.grid.now} · {time(now)}
+      </span>
+    </>
+  );
+
   return (
+    <>
+    <ScrollToNow targetId={NOW_ID} />
     <section aria-labelledby="week-title" className="grid gap-3">
       <div className="flex items-center justify-between gap-2">
         <Button asChild variant="outline" size="icon" className="size-11">
@@ -70,6 +89,8 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
         {week.days.map((day) => {
           const label = fmt(day.date, { weekday: "long", day: "numeric", month: "long" });
           const count = day.count === 1 ? a.countOne : a.countMany.replace("{n}", String(day.count));
+          // En la columna de hoy: dónde cae "ahora" (primera cita que aún no empieza). -1 = todas ya pasaron.
+          const upcomingIdx = day.isToday ? day.appointments.findIndex((x) => x.startsAt >= now) : -2;
           return (
             <li
               key={day.date}
@@ -108,16 +129,30 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
                   <p className="text-xs text-muted-foreground">{a.offList.replace("{names}", day.off.map((o) => o.name).join(", "))}</p>
                 ) : null}
                 {day.appointments.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">{a.noAppointments}</p>
+                  <>
+                    {day.isToday ? (
+                      <div id={NOW_ID} className="flex items-center gap-2 py-1">
+                        {nowInner}
+                      </div>
+                    ) : null}
+                    <p className="text-sm text-muted-foreground">{a.noAppointments}</p>
+                  </>
                 ) : (
                   <ul className="divide-y divide-divider overflow-hidden rounded-md border border-border">
-                    {day.appointments.map((x) => {
+                    {day.appointments.map((x, idx) => {
                       const dim = x.status === "CANCELLED" || x.attendanceVoided;
+                      const past = day.isToday && x.startsAt < now;
                       const active = isActiveAppointment(x.status);
                       const expected = { expectedStatus: x.status, expectedStartsAt: x.startsAt.toISOString() };
                       const summary = `${time(x.startsAt)} · ${x.serviceName} · ${x.customerFirstName}`;
                       return (
-                        <li key={x.id} data-cancelled={x.status === "CANCELLED" ? "true" : undefined}>
+                        <React.Fragment key={x.id}>
+                        {upcomingIdx === idx ? (
+                          <li id={NOW_ID} aria-hidden className="flex items-center gap-2 bg-surface px-2.5 py-1.5">
+                            {nowInner}
+                          </li>
+                        ) : null}
+                        <li data-cancelled={x.status === "CANCELLED" ? "true" : undefined} className={past && !dim ? "opacity-60" : undefined}>
                           <Link
                             href={`${base}/${x.id}`}
                             className={`grid min-h-11 gap-0.5 px-2.5 pt-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
@@ -179,8 +214,14 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
                             ) : null}
                           </div>
                         </li>
+                        </React.Fragment>
                       );
                     })}
+                    {upcomingIdx === -1 ? (
+                      <li id={NOW_ID} aria-hidden className="flex items-center gap-2 bg-surface px-2.5 py-1.5">
+                        {nowInner}
+                      </li>
+                    ) : null}
                   </ul>
                 )}
               </div>
@@ -190,5 +231,6 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
       </ol>
       </WeekCancelledToggle>
     </section>
+    </>
   );
 }

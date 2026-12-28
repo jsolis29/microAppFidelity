@@ -108,7 +108,7 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
                         <li key={x.id}>
                           <Link
                             href={`${base}/${x.id}`}
-                            className={`grid min-h-11 gap-0.5 px-2.5 py-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
+                            className={`grid min-h-11 gap-0.5 px-2.5 pt-2 text-sm hover:bg-muted ${dim ? "opacity-60" : ""}`}
                           >
                             <span className="flex flex-wrap items-baseline justify-between gap-x-2">
                               <span className={`type-title text-base tabular-nums ${x.status === "CANCELLED" ? "line-through" : ""}`}>{time(x.startsAt)}</span>
@@ -118,51 +118,54 @@ export function WeekView({ base, week, barberos, slug, canManage }: { base: stri
                               {x.serviceName}
                               {showBarber ? ` · ${x.professionalName}` : ""}
                             </span>
-                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1 pt-0.5">
+                          </Link>
+                          {/* Estado y acciones en la misma fila: estado a la izquierda, íconos de confirmar/cancelar a la derecha. */}
+                          <div className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1 px-2.5 pb-2 pt-1 ${dim ? "opacity-60" : ""}`}>
+                            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                               <StatusText tone={STATUS_TONE[x.status]}>{t.enums.appointmentStatus[x.status]}</StatusText>
                               {x.isWalkIn ? <Badge>{a.walkInBadge}</Badge> : null}
                               {x.attendanceVoided ? <Badge tone="danger">{a.attendanceVoided}</Badge> : null}
                             </span>
-                          </Link>
-                          {canManage && active ? (
-                            <div className="flex justify-end gap-1 border-t border-divider px-1.5 py-1">
-                              {x.status === "PENDING" ? (
+                            {canManage && active ? (
+                              <span className="flex shrink-0 items-center gap-1">
+                                {x.status === "PENDING" ? (
+                                  <ConfirmAction
+                                    action={confirmAppointmentAction.bind(null, slug, x.id, expected)}
+                                    title={a.confirmTitle}
+                                    description={summary}
+                                    confirmLabel={a.confirm}
+                                    successMessage={a.confirmed}
+                                    variant="ghost"
+                                    size="icon"
+                                    triggerLabel={a.confirm}
+                                    triggerClassName="size-9 text-success"
+                                  >
+                                    <Check className="size-4" />
+                                  </ConfirmAction>
+                                ) : null}
                                 <ConfirmAction
-                                  action={confirmAppointmentAction.bind(null, slug, x.id, expected)}
-                                  title={a.confirmTitle}
-                                  description={summary}
-                                  confirmLabel={a.confirm}
-                                  successMessage={a.confirmed}
+                                  action={cancelAppointmentAction.bind(null, slug, x.id, expected)}
+                                  title={a.cancelTitle}
+                                  description={a.cancelDescription}
+                                  confirmLabel={a.cancel}
+                                  successMessage={a.cancelled}
                                   variant="ghost"
                                   size="icon"
-                                  triggerLabel={a.confirm}
-                                  triggerClassName="size-10 text-success"
+                                  danger
+                                  triggerLabel={a.cancel}
+                                  triggerClassName="size-9 text-danger"
+                                  extra={
+                                    <div className="grid gap-1.5">
+                                      <Label htmlFor={`wreason-${x.id}`}>{a.cancelReason}</Label>
+                                      <Input id={`wreason-${x.id}`} name="reason" maxLength={200} />
+                                    </div>
+                                  }
                                 >
-                                  <Check className="size-4" />
+                                  <X className="size-4" />
                                 </ConfirmAction>
-                              ) : null}
-                              <ConfirmAction
-                                action={cancelAppointmentAction.bind(null, slug, x.id, expected)}
-                                title={a.cancelTitle}
-                                description={a.cancelDescription}
-                                confirmLabel={a.cancel}
-                                successMessage={a.cancelled}
-                                variant="ghost"
-                                size="icon"
-                                danger
-                                triggerLabel={a.cancel}
-                                triggerClassName="size-10 text-danger"
-                                extra={
-                                  <div className="grid gap-1.5">
-                                    <Label htmlFor={`wreason-${x.id}`}>{a.cancelReason}</Label>
-                                    <Input id={`wreason-${x.id}`} name="reason" maxLength={200} />
-                                  </div>
-                                }
-                              >
-                                <X className="size-4" />
-                              </ConfirmAction>
-                            </div>
-                          ) : null}
+                              </span>
+                            ) : null}
+                          </div>
                         </li>
                       );
                     })}

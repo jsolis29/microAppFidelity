@@ -4,9 +4,11 @@ import { EmptyState, PageHeader, Pagination } from "@/components/ui/misc";
 import { SearchBar, sp } from "@/components/ui/search-bar";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate, formatNumber } from "@/i18n";
+import { can } from "@/server/auth/rbac";
 import { listCustomers } from "@/server/modules/cards/service";
 import { requireBusiness } from "@/server/web/session";
 import { Email } from "@/components/ui/email";
+import { NewCustomer } from "./new-customer";
 
 export const metadata = { title: "Clientes" };
 
@@ -17,10 +19,12 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
   const q = sp(s.q);
   const data = await listCustomers(b.actor, b.businessId, { q, page: sp(s.page), sort: sp(s.sort) });
   const base = `/panel/${slug}/clientes`;
+  const canCreate = can(b.actor, "customer:update", b.businessId);
 
   return (
     <>
       <PageHeader title="Clientes" description={`${formatNumber(data.total)} clientes inscritos`} />
+      {canCreate ? <NewCustomer slug={slug} /> : null}
       <SearchBar action={base} q={q} placeholder="Cédula, nombre, correo, teléfono o código de tarjeta" />
       {data.items.length === 0 ? (
         <EmptyState icon={<Users />} title={q ? "Sin resultados" : "Aún no hay clientes"} description={q ? "Prueba con otro término." : "Comparte el QR de registro en tu local para que se inscriban."} />

@@ -7,7 +7,7 @@ import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/server/modules/businesses/service";
 import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointment-stamp-service";
-import { anonymizeCustomer, renameCustomer } from "@/server/modules/cards/service";
+import { anonymizeCustomer, createCustomerInPerson, renameCustomer } from "@/server/modules/cards/service";
 import { staffWithdrawConsent } from "@/server/modules/messaging/consent";
 import { addProfileContactExclusion } from "@/server/modules/messaging/exclusions";
 import { addStamp, adjustStamps, findCardByCedula, lookupCard, redeemReward, registerAndIssueByCedula } from "@/server/modules/loyalty/service";
@@ -202,6 +202,16 @@ export async function withdrawConsentAction(slug: string, profileId: string, _: 
     const { actor, businessId, ctx } = await scope(slug);
     const r = await staffWithdrawConsent(actor, businessId, profileId, formToObject(form), ctx);
     revalidatePath(`/panel/${slug}/clientes/${profileId}`);
+    return r;
+  });
+}
+
+/** Alta de cliente desde la lista (registro en el local). OWNER y MANAGER. Devuelve el perfil para ir a su ficha. */
+export async function createCustomerAction(slug: string, _: ActionResult<unknown> | null, form: FormData) {
+  return runAction("create_customer", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await createCustomerInPerson(actor, businessId, formToObject(form), ctx);
+    revalidatePath(`/panel/${slug}/clientes`);
     return r;
   });
 }

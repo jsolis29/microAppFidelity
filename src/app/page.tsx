@@ -70,7 +70,7 @@ export default async function Landing() {
         operatingSystem: "Web",
         inLanguage: "es-CR",
         description:
-          "Programa de fidelización con tarjetas de sellos digitales y agenda de citas en línea para negocios locales, compatible con Apple Wallet y Google Wallet.",
+          "Programa de fidelización con tarjetas de sellos digitales y agenda de citas en línea para negocios locales, sin que tus clientes descarguen apps.",
         offers: {
           "@type": "Offer",
           price: "0",

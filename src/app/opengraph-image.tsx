@@ -73,7 +73,7 @@ export default function OpengraphImage() {
               fontWeight: 600,
             }}
           >
-            Apple Wallet + Google Wallet
+            Sin apps para tus clientes
           </div>
           <div style={{ fontSize: 28, color: MUTED }}>miclubcr.com</div>
         </div>

@@ -6,7 +6,7 @@ import { isExclusionViolation } from "@/server/lib/db-errors";
 import { AppError, errors } from "@/server/lib/errors";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
-import { registerCustomerInPersonTx, withOptionalNewCustomer } from "@/server/modules/cards/service";
+import { registerCustomerInPersonTx, withCustomerIdentity } from "@/server/modules/cards/service";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { enqueueConfirmation } from "@/server/modules/whatsapp/enqueue";
 import {
@@ -147,12 +147,12 @@ export async function createAppointment(actor: StaffActor, businessId: string, i
   assertPermission(actor, "appointment:manage", businessId);
   const data = parseInput(createAppointmentSchema, input);
   const termsVersion = data.newCustomer ? (await getPlatformSettings()).security.termsVersion : "";
-  return withOptionalNewCustomer(businessId, data.newCustomer ? data.guestEmail : undefined, async (tx, newCustomerId) => {
+  return withCustomerIdentity(businessId, { email: data.newCustomer ? data.guestEmail : undefined, cedula: data.newCustomer ? data.guestCedula : undefined }, async (tx, identity) => {
     await assertModuleEnabled(tx, businessId);
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
-    if (newCustomerId) {
-      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, cedula: data.guestCedula!, phone: data.guestPhone, termsVersion }, ctx);
+    if (data.newCustomer) {
+      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, identity, name: data.guestName!, cedula: data.guestCedula!, phone: data.guestPhone, termsVersion }, ctx);
       Object.assign(data, { profileId, guestName: undefined, guestPhone: undefined });
     }
     // Serializa reservas del barbero: COMPLETED/NO_SHOW bloquean el horario pero no están en la EXCLUDE.
@@ -406,12 +406,12 @@ export async function registerWalkIn(actor: StaffActor, businessId: string, inpu
   assertPermission(actor, "appointment:manage", businessId);
   const data = parseInput(walkInSchema, input);
   const termsVersion = data.newCustomer ? (await getPlatformSettings()).security.termsVersion : "";
-  return withOptionalNewCustomer(businessId, data.newCustomer ? data.guestEmail : undefined, async (tx, newCustomerId) => {
+  return withCustomerIdentity(businessId, { email: data.newCustomer ? data.guestEmail : undefined, cedula: data.newCustomer ? data.guestCedula : undefined }, async (tx, identity) => {
     await assertModuleEnabled(tx, businessId);
     const { professional, service } = await loadBookable(tx, businessId, data.professionalId, data.serviceId);
     if (data.profileId) await assertProfileOfBusiness(tx, businessId, data.profileId);
-    if (newCustomerId) {
-      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, customerId: newCustomerId, name: data.guestName!, cedula: data.guestCedula!, phone: data.guestPhone, termsVersion }, ctx);
+    if (data.newCustomer) {
+      const { profileId } = await registerCustomerInPersonTx(tx, actor, { businessId, identity, name: data.guestName!, cedula: data.guestCedula!, phone: data.guestPhone, termsVersion }, ctx);
       Object.assign(data, { profileId, guestName: undefined, guestPhone: undefined });
     }
     await lockProfessional(tx, businessId, professional.id);

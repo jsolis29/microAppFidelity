@@ -79,6 +79,30 @@ describe("Crear citas", () => {
     expect(a).toMatchObject({ profileId: null, guestName: "Pedro", guestPhone: "8777-0000" });
   });
 
+  it("registrar un cliente nuevo con una cédula ya registrada reutiliza su perfil (no lo rechaza) y actualiza sus datos", async () => {
+    const ced = cedula();
+    const mail1 = `panel-${key().slice(2, 12)}@test.local`;
+    const a1 = await createAppointment(
+      t.owner,
+      t.business.id,
+      { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(9), 9).toISOString(), newCustomer: true, guestName: "Cliente Uno", guestCedula: ced, guestEmail: mail1, guestPhone: "8888-1212", termsAccepted: true },
+      ctx,
+    );
+    // Otro correo, misma cédula: es el mismo cliente. Se reutiliza su perfil y se mueve el correo (estaba libre).
+    const mail2 = `panel-${key().slice(2, 12)}@test.local`;
+    const a2 = await createAppointment(
+      t.owner,
+      t.business.id,
+      { professionalId: t.carlos.id, serviceId: t.corte.id, startsAt: at(day(9), 11).toISOString(), newCustomer: true, guestName: "Cliente Dos", guestCedula: ced, guestEmail: mail2, guestPhone: "8888-3434", termsAccepted: true },
+      ctx,
+    );
+    expect(a1.profileId).toBeTruthy();
+    expect(a2.profileId).toBe(a1.profileId);
+    const p = await withTenant(t.business.id, (tx) => tx.customerBusinessProfile.findUniqueOrThrow({ where: { id: a1.profileId! }, include: { customer: true } }));
+    expect(p).toMatchObject({ displayName: "Cliente Dos", cedula: ced });
+    expect(p.customer.email).toBe(mail2);
+  });
+
   it("valida el cliente: ninguno, ambos o teléfono inválido", async () => {
     const startsAt = at(day(2), 12).toISOString();
     await expect(book(t, t.owner, { startsAt })).rejects.toMatchObject({ code: "VALIDATION" });

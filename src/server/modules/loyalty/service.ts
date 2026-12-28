@@ -10,7 +10,7 @@ import { enforceRateLimit } from "@/server/lib/rate-limit";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
 import { cedulaSchema } from "@/server/lib/cedula";
-import { issueCardTx, registerCustomerInPersonTx, withOptionalNewCustomer } from "@/server/modules/cards/service";
+import { issueCardTx, registerCustomerInPersonTx, withCustomerIdentity } from "@/server/modules/cards/service";
 import { emailSchema, personNameSchema } from "@/server/modules/auth/schemas";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { enqueueWalletSync } from "@/server/wallet/outbox";
@@ -214,12 +214,12 @@ export async function registerAndIssueByCedula(actor: StaffActor, businessId: st
   const data = parseInput(cedulaRegisterSchema, input);
   await enforceRateLimit(`register-cedula:${actor.userId}`, 40, 60);
   const { security } = await getPlatformSettings();
-  const cardId = await withOptionalNewCustomer(businessId, data.email, async (tx, customerId) => {
+  const cardId = await withCustomerIdentity(businessId, { email: data.email, cedula: data.cedula }, async (tx, identity) => {
     await assertProgramOfBusiness(tx, businessId, data.programId);
     const { profileId } = await registerCustomerInPersonTx(
       tx,
       actor,
-      { businessId, customerId: customerId!, name: data.name, cedula: data.cedula, phone: data.phone, termsVersion: security.termsVersion },
+      { businessId, identity, name: data.name, cedula: data.cedula, phone: data.phone, termsVersion: security.termsVersion },
       ctx,
     );
     return (await resolveProgramCardTx(tx, businessId, data.programId, profileId)).id;

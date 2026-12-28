@@ -388,16 +388,71 @@ export async function cardWhatsAppLink(actor: StaffActor, businessId: string, ca
 }
 
 /**
- * Transacción para operaciones del personal que pueden registrar un cliente nuevo (cita o visita con "Guardar como
- * cliente"). Sin correo es una transacción normal del negocio. Con correo, la identidad global del cliente se busca o
- * crea con el bypass de plataforma y el resto corre con RLS del negocio: si la cita falla, tampoco queda el cliente.
+ * Identidad resuelta de un alta por correo + cédula (ver `resolveIdentityTx`).
  */
-export async function withOptionalNewCustomer<T>(businessId: string, email: string | undefined, fn: (tx: Tx, customerId: string | null) => Promise<T>) {
-  if (!email) return withTenant(businessId, (tx) => fn(tx, null));
+export type ResolvedIdentity = {
+  /** Cuenta (customer) a la que se atribuye el alta; null solo en altas de invitado sin correo. */
+  customerId: string | null;
+  /** Perfil existente a reutilizar por cédula (la cédula ya identifica a un cliente del negocio); null = usar/crear por cuenta. */
+  reuseProfileId: string | null;
+  /** El correo creó una cuenta nueva. */
+  isNewAccount: boolean;
+  /** Se pueden escribir los datos del perfil (correo nuevo, sesión propia, o reutilización por cédula). */
+  trusted: boolean;
+  /** Se reutilizó un perfil por su cédula (de otra cuenta): hay que actualizar sus datos, no solo fijar la cédula. */
+  reusedByCedula: boolean;
+};
+
+const GUEST_IDENTITY: ResolvedIdentity = { customerId: null, reuseProfileId: null, isNewAccount: false, trusted: false, reusedByCedula: false };
+
+/**
+ * Resuelve la identidad de un alta por correo + cédula, EN CONTEXTO DE PLATAFORMA (antes de `switchToTenant`): la
+ * tabla `customers` solo se escribe con el bypass de RLS. El correo es la cuenta global; la cédula es el identificador
+ * del cliente dentro del negocio. Si la cédula ya está registrada en el negocio (otra cuenta, o sin cuenta con ese
+ * correo), ESE perfil es el cliente: se reutiliza y, cuando el correo está libre, se mueve la cuenta a ese correo
+ * (actualiza también el correo de inicio de sesión). Así una reserva con una cédula ya registrada no se rechaza por
+ * "cédula ya registrada": se actualizan los datos. Al anonimizar un perfil su cédula queda en null, así que nunca se
+ * reutiliza un perfil con datos eliminados.
+ */
+async function resolveIdentityTx(
+  tx: Tx,
+  input: { businessId: string; email?: string; cedula?: string; sessionCustomerId?: string | null },
+): Promise<ResolvedIdentity> {
+  if (!input.email) return GUEST_IDENTITY;
+  const account = await tx.customer.findUnique({ where: { email: input.email } });
+  const byCedula = input.cedula
+    ? await tx.customerBusinessProfile.findFirst({ where: { businessId: input.businessId, cedula: input.cedula } })
+    : null;
+
+  if (byCedula && account?.id !== byCedula.customerId) {
+    // La cédula ya identifica a un cliente del negocio: ESE es el cliente. Si el correo no es de ninguna cuenta, se
+    // mueve la cuenta dueña de la cédula a ese correo. Si el correo ya es de OTRA cuenta, no se fusiona (se conserva).
+    if (!account) await tx.customer.update({ where: { id: byCedula.customerId }, data: { email: input.email } });
+    return { customerId: byCedula.customerId, reuseProfileId: byCedula.id, isNewAccount: false, trusted: true, reusedByCedula: true };
+  }
+
+  const isNewAccount = !account;
+  const customer = account ?? (await tx.customer.create({ data: { email: input.email } }));
+  const trusted = isNewAccount || input.sessionCustomerId === customer.id;
+  return { customerId: customer.id, reuseProfileId: null, isNewAccount, trusted, reusedByCedula: false };
+}
+
+/**
+ * Transacción para altas del personal que pueden registrar un cliente (cita, visita o tarjeta con "Guardar como
+ * cliente"). Sin correo es una transacción normal del negocio (invitado). Con correo, resuelve la identidad por correo
+ * + cédula con el bypass de plataforma (reutiliza el perfil que ya tiene esa cédula y mueve el correo cuando se puede)
+ * y el resto corre con RLS del negocio: si el alta falla, tampoco queda el cliente.
+ */
+export async function withCustomerIdentity<T>(
+  businessId: string,
+  input: { email?: string; cedula?: string; sessionCustomerId?: string | null },
+  fn: (tx: Tx, identity: ResolvedIdentity) => Promise<T>,
+) {
+  if (!input.email) return withTenant(businessId, (tx) => fn(tx, GUEST_IDENTITY));
   return withPlatform(async (tx) => {
-    const customer = await tx.customer.upsert({ where: { email }, update: {}, create: { email }, select: { id: true } });
+    const identity = await resolveIdentityTx(tx, { businessId, ...input });
     await switchToTenant(tx, businessId);
-    return fn(tx, customer.id);
+    return fn(tx, identity);
   });
 }
 
@@ -405,15 +460,42 @@ export async function withOptionalNewCustomer<T>(businessId: string, email: stri
  * Registro en el local: el personal da de alta al cliente en este negocio, con la constancia de que el cliente aceptó
  * los términos y la política de privacidad en persona (queda en la auditoría quién lo registró). Sin consentimientos de
  * marketing: esos los da solo el cliente. Si el correo ya es cliente del negocio, se usa su perfil: solo se le fija la
- * cédula si aún no tenía una (no se sobrescriben sus demás datos).
+ * cédula si aún no tenía una (no se sobrescriben sus demás datos). Si la cédula ya está registrada con otra cuenta
+ * (identidad resuelta antes, `identity.reuseProfileId`), se reutiliza ese perfil y se actualizan su nombre y teléfono,
+ * en vez de rechazar por "cédula ya registrada".
  */
 export async function registerCustomerInPersonTx(
   tx: Tx,
   actor: StaffActor,
-  input: { businessId: string; customerId: string; name: string; cedula: string; phone?: string; termsVersion: string },
+  input: { businessId: string; identity: ResolvedIdentity; name: string; cedula: string; phone?: string; termsVersion: string },
   ctx: RequestContext,
 ): Promise<{ profileId: string; created: boolean }> {
-  const { businessId, customerId } = input;
+  const { businessId, identity } = input;
+
+  // La cédula ya identifica a un cliente del negocio (resuelto en contexto plataforma): ese perfil ES el cliente, así
+  // que en vez de rechazar por "cédula ya registrada" se reutiliza y se actualizan su nombre y teléfono.
+  if (identity.reuseProfileId) {
+    const owner = await tx.customerBusinessProfile.findUniqueOrThrow({ where: { id: identity.reuseProfileId } });
+    if (owner.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
+    const { country } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { country: true } });
+    const phone = normalizePhone(input.phone, country);
+    const updated = await tx.customerBusinessProfile.update({
+      where: { id: owner.id },
+      // La cédula ya está (por eso se reutilizó). Solo se toca el teléfono si venía en el formulario.
+      data: { displayName: input.name, ...(input.phone !== undefined ? { phone: input.phone ?? null, phoneE164: phone.ok ? phone.e164 : null } : {}) },
+    });
+    await audit(tx, actor, {
+      businessId,
+      action: "customer.registered_in_person",
+      entityType: "customer_profile",
+      entityId: updated.id,
+      metadata: { termsVersion: input.termsVersion, termsAcceptedInPerson: true, reusedByCedula: true },
+      ip: ctx.ip,
+    });
+    return { profileId: updated.id, created: false };
+  }
+
+  const customerId = identity.customerId!;
   const existing = await tx.customerBusinessProfile.findUnique({ where: { businessId_customerId: { businessId, customerId } } });
   if (existing?.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
   if (existing) {
@@ -472,11 +554,11 @@ export async function createCustomerInPerson(actor: StaffActor, businessId: stri
   assertPermission(actor, "customer:update", businessId);
   const data = parseInput(createCustomerInPersonSchema, input);
   const { security } = await getPlatformSettings();
-  return withOptionalNewCustomer(businessId, data.email, (tx, customerId) =>
+  return withCustomerIdentity(businessId, { email: data.email, cedula: data.cedula }, (tx, identity) =>
     registerCustomerInPersonTx(
       tx,
       actor,
-      { businessId, customerId: customerId!, name: data.name, cedula: data.cedula, phone: data.phone, termsVersion: security.termsVersion },
+      { businessId, identity, name: data.name, cedula: data.cedula, phone: data.phone, termsVersion: security.termsVersion },
       ctx,
     ),
   );

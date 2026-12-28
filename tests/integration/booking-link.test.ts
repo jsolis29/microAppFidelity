@@ -261,12 +261,36 @@ describe("agendar: identidad por cédula y correo", () => {
     expect((await appointments(biz)).filter((a) => a.profileId === after[0]!.id)).toHaveLength(2);
   });
 
-  it("rechaza una cédula ya usada por otro cliente del mismo negocio", async () => {
-    const biz = await setup("BARBERSHOP", "Choque");
+  it("una cédula ya registrada no se rechaza: reutiliza el perfil, actualiza sus datos y mueve el correo si está libre", async () => {
+    const biz = await setup("BARBERSHOP", "ReusaCedula");
     const ced = cedula();
-    await createPublicBooking(biz.token, form(biz, at(day(2), 9), { email: email(), cedula: ced }), web());
-    await expect(createPublicBooking(biz.token, form(biz, at(day(2), 11), { email: email(), cedula: ced }), web())).rejects.toMatchObject({ code: "VALIDATION" });
-    // No quedó un cliente huérfano del intento fallido: sigue habiendo un solo perfil.
-    expect(await withTenant(biz.business.id, (tx) => tx.customerBusinessProfile.count())).toBe(1);
+    const mail1 = email();
+    await createPublicBooking(biz.token, form(biz, at(day(2), 9), { email: mail1, cedula: ced, name: "Luis", phone: "8888-1111" }), web());
+    // Otra persona con la MISMA cédula (correo nuevo, libre) reserva: es el mismo cliente. Se reutiliza su perfil, se
+    // actualizan nombre y teléfono, y se mueve el correo de la cuenta al nuevo.
+    const mail2 = email();
+    await createPublicBooking(biz.token, form(biz, at(day(2), 11), { email: mail2, cedula: ced, name: "Luis Actualizado", phone: "8888-2222" }), web());
+    const profiles = await withTenant(biz.business.id, (tx) => tx.customerBusinessProfile.findMany({ include: { customer: true } }));
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({ displayName: "Luis Actualizado", cedula: ced, phoneE164: "+50688882222" });
+    expect(profiles[0]!.customer.email).toBe(mail2);
+    // Ambas citas quedaron ligadas al mismo perfil; el correo anterior ya no tiene cuenta.
+    expect((await appointments(biz)).filter((a) => a.profileId === profiles[0]!.id)).toHaveLength(2);
+    expect(await withPlatform((tx) => tx.customer.findUnique({ where: { email: mail1 } }))).toBeNull();
+  });
+
+  it("si el correo nuevo ya es de otra cuenta, reutiliza el perfil por cédula pero conserva el correo de la cuenta", async () => {
+    const biz = await setup("BARBERSHOP", "CorreoOcupado");
+    const ced = cedula();
+    const mailOwner = email();
+    await createPublicBooking(biz.token, form(biz, at(day(2), 9), { email: mailOwner, cedula: ced, name: "Dueña", phone: "8888-3333" }), web());
+    // Ya existe otra cuenta con otro correo (p. ej. de otro negocio): no se puede mover el correo sin fusionar cuentas.
+    const mailTaken = email();
+    await withPlatform((tx) => tx.customer.create({ data: { email: mailTaken } }));
+    await createPublicBooking(biz.token, form(biz, at(day(2), 11), { email: mailTaken, cedula: ced, name: "Nuevo Nombre", phone: "8888-4444" }), web());
+    const profiles = await withTenant(biz.business.id, (tx) => tx.customerBusinessProfile.findMany({ include: { customer: true } }));
+    expect(profiles).toHaveLength(1);
+    expect(profiles[0]).toMatchObject({ displayName: "Nuevo Nombre", cedula: ced, phoneE164: "+50688884444" });
+    expect(profiles[0]!.customer.email).toBe(mailOwner);
   });
 });

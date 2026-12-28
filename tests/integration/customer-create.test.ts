@@ -50,12 +50,19 @@ describe("crear cliente desde la lista (registro en el local)", () => {
     expect(await profileOf(t.business.id, first.profileId)).toMatchObject({ displayName: "Original", cedula: ced });
   });
 
-  it("rechaza una cédula ya usada por otro cliente del negocio", async () => {
+  it("si la cédula ya es de otro cliente, reutiliza ese perfil y actualiza sus datos (incluido el correo)", async () => {
     const ced = cedula();
-    await createCustomerInPerson(t.owner, t.business.id, { name: "Primero", cedula: ced, email: email(), acceptTerms: "on" }, ctx);
-    await expect(
-      createCustomerInPerson(t.owner, t.business.id, { name: "Segundo", cedula: ced, email: email(), acceptTerms: "on" }, ctx),
-    ).rejects.toMatchObject({ code: "VALIDATION" });
+    const mail1 = email();
+    const first = await createCustomerInPerson(t.owner, t.business.id, { name: "Primero", cedula: ced, email: mail1, phone: "8888-1111", acceptTerms: "on" }, ctx);
+    // Mismo número de cédula, correo nuevo: es el mismo cliente. No se rechaza: se reutiliza su perfil y se actualizan
+    // nombre, teléfono y, como el correo está libre, también el correo de la cuenta.
+    const mail2 = email();
+    const again = await createCustomerInPerson(t.owner, t.business.id, { name: "Segundo", cedula: ced, email: mail2, phone: "8888-2222", acceptTerms: "on" }, ctx);
+    expect(again.created).toBe(false);
+    expect(again.profileId).toBe(first.profileId);
+    const p = await profileOf(t.business.id, first.profileId);
+    expect(p).toMatchObject({ displayName: "Segundo", cedula: ced, phone: "8888-2222" });
+    expect(p.customer.email).toBe(mail2);
   });
 
   it("exige cédula válida, correo y aceptación de términos", async () => {

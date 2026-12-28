@@ -19,7 +19,7 @@ import { Alert } from "@/components/ui/misc";
 import { requireBusiness } from "@/server/web/session";
 import { anonymizeCustomerAction, cardWhatsAppAction, excludeProfileContactAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
-import { EditCustomerName } from "./edit-name";
+import { EditCustomer } from "./edit-customer";
 import { NewCard } from "./new-card";
 import { SendCardWhatsApp } from "./send-whatsapp";
 import { WithdrawConsent } from "./withdraw-consent";
@@ -68,8 +68,20 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
             </>
           )
         }
+        actions={
+          canRename ? (
+            <EditCustomer
+              key={`${p.displayName}|${p.cedula ?? ""}|${p.customer.email ?? ""}|${p.phone ?? ""}`}
+              slug={slug}
+              profileId={p.id}
+              name={p.displayName}
+              cedula={p.cedula}
+              email={p.customer.email}
+              phone={p.phone}
+            />
+          ) : null
+        }
       />
-      {canRename ? <EditCustomerName key={p.displayName} slug={slug} profileId={p.id} name={p.displayName} /> : null}
       {upcomingAppts.length > 0 ? (
         <Card>
           <CardHeader>

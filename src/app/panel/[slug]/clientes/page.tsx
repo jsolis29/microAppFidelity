@@ -17,7 +17,7 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
   const s = await searchParams;
   const b = await requireBusiness(slug);
   const q = sp(s.q);
-  const data = await listCustomers(b.actor, b.businessId, { q, page: sp(s.page), sort: sp(s.sort) });
+  const data = await listCustomers(b.actor, b.businessId, { q, page: sp(s.page), sort: sp(s.sort), pageSize: 10 });
   const base = `/panel/${slug}/clientes`;
   const canCreate = can(b.actor, "customer:update", b.businessId);
 
@@ -36,10 +36,13 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
         <Table framed>
           <THead>
             <tr>
-              <TH>Cliente</TH>
+              <TH>Nombre</TH>
+              <TH className="hidden md:table-cell">Cédula</TH>
+              <TH className="hidden lg:table-cell">Correo</TH>
+              <TH className="hidden md:table-cell">Teléfono</TH>
               <TH className="hidden sm:table-cell">Tarjetas</TH>
-              <TH className="hidden md:table-cell">Última visita</TH>
-              <TH className="hidden md:table-cell">Desde</TH>
+              <TH className="hidden lg:table-cell">Última visita</TH>
+              <TH className="hidden xl:table-cell">Creado</TH>
             </tr>
           </THead>
           <TBody>
@@ -49,18 +52,29 @@ export default async function CustomersPage({ params, searchParams }: PageProps<
                 <TR key={p.id}>
                   <TD>
                     <Link href={`${base}/${p.id}`} className="font-medium hover:underline">{p.displayName}</Link>
-                    {p.cedula ? <div className="text-xs text-muted-foreground">Cédula {p.cedula}</div> : null}
-                    <div className="text-xs text-muted-foreground"><Email value={p.customer.email} /></div>
+                    {/* En pantallas pequeñas, donde las columnas se ocultan, se muestran los datos bajo el nombre. */}
+                    <div className="text-xs text-muted-foreground md:hidden">
+                      {p.cedula ? <div>Cédula {p.cedula}</div> : null}
+                      <div><Email value={p.customer.email} /></div>
+                      {p.phone ? <div>{p.phone}</div> : null}
+                    </div>
                   </TD>
+                  <TD className="hidden md:table-cell text-muted-foreground">{p.cedula ?? "—"}</TD>
+                  <TD className="hidden lg:table-cell text-muted-foreground"><Email value={p.customer.email} /></TD>
+                  <TD className="hidden md:table-cell text-muted-foreground">{p.phone ?? "—"}</TD>
                   <TD className="hidden sm:table-cell">
-                    {p.cards.map((c) => (
-                      <div key={c.id} className="text-xs">
-                        {c.program.name}: <strong>{c.stampCount}</strong>/{c.program.stampsRequired}
-                      </div>
-                    ))}
+                    {p.cards.length === 0 ? (
+                      <span className="text-xs text-muted-foreground">—</span>
+                    ) : (
+                      p.cards.map((c) => (
+                        <div key={c.id} className="text-xs">
+                          {c.program.name}: <strong>{c.stampCount}</strong>/{c.program.stampsRequired}
+                        </div>
+                      ))
+                    )}
                   </TD>
-                  <TD className="hidden md:table-cell text-muted-foreground">{formatDate(last ?? null)}</TD>
-                  <TD className="hidden md:table-cell text-muted-foreground">{formatDate(p.createdAt)}</TD>
+                  <TD className="hidden lg:table-cell text-muted-foreground">{formatDate(last ?? null)}</TD>
+                  <TD className="hidden xl:table-cell text-muted-foreground">{formatDate(p.createdAt)}</TD>
                 </TR>
               );
             })}

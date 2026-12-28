@@ -24,6 +24,8 @@ export function ConfirmAction({
   danger,
   extra,
   noticeLabel,
+  triggerLabel,
+  triggerClassName,
 }: {
   action: (form: FormData) => Promise<ActionResult<unknown>>;
   title: string;
@@ -38,6 +40,10 @@ export function ConfirmAction({
   extra?: React.ReactNode;
   /** Texto del botón del aviso que pueda devolver la acción (ver ActionNotice). */
   noticeLabel?: string;
+  /** Etiqueta accesible del botón disparador (obligatoria cuando es solo un ícono). */
+  triggerLabel?: string;
+  /** Clases extra para el botón disparador. */
+  triggerClassName?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = React.useState(false);
@@ -62,7 +68,7 @@ export function ConfirmAction({
   return (
     <AlertDialog.Root open={open} onOpenChange={setOpen}>
       <AlertDialog.Trigger asChild>
-        <Button variant={variant} size={size}>
+        <Button variant={variant} size={size} aria-label={triggerLabel} title={triggerLabel} className={triggerClassName}>
           {children}
         </Button>
       </AlertDialog.Trigger>

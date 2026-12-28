@@ -18,7 +18,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(APP_URL),
   title: { default: "MiClubCR · Tarjetas de sellos y agenda para tu negocio", template: "%s · MiClubCR" },
   description:
-    "Programa de fidelización con tarjetas de sellos digitales y agenda de citas en línea para negocios locales en Costa Rica. Compatible con Apple Wallet y Google Wallet, sin que tus clientes descarguen apps.",
+    "Programa de fidelización con tarjetas de sellos digitales y agenda de citas en línea para negocios locales en Costa Rica, sin que tus clientes descarguen apps.",
   applicationName: "MiClubCR",
   keywords: [
     "tarjetas de sellos digitales",
@@ -26,8 +26,6 @@ export const metadata: Metadata = {
     "programa de lealtad",
     "agenda de citas en línea",
     "reservas en línea",
-    "Apple Wallet",
-    "Google Wallet",
     "Costa Rica",
     "negocios locales",
     "cafetería",

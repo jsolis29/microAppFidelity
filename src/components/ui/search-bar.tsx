@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { Search } from "lucide-react";
 import { Button } from "./button";
 import { Input, Select } from "./input";
@@ -8,11 +9,14 @@ export function SearchBar({
   q,
   placeholder,
   filters = [],
+  trailing,
 }: {
   action: string;
   q?: string;
   placeholder: string;
   filters?: { name: string; value?: string; label: string; options: { value: string; label: string }[] }[];
+  /** Acción extra a la derecha de "Buscar" (p. ej. un botón para crear). Debe ser type="button": no envía el formulario. */
+  trailing?: React.ReactNode;
 }) {
   return (
     <form action={action} method="get" role="search" className="mb-4 flex flex-col gap-2 sm:flex-row">
@@ -29,6 +33,7 @@ export function SearchBar({
         </Select>
       ))}
       <Button type="submit" variant="outline">Buscar</Button>
+      {trailing}
     </form>
   );
 }

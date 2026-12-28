@@ -1,4 +1,4 @@
-export const metadata = { title: "Política de privacidad" };
+export const metadata = { title: "Política de privacidad", alternates: { canonical: "/legal/privacidad" } };
 
 export default function Privacy() {
   return (

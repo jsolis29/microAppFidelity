@@ -10,9 +10,44 @@ import "./globals.css";
 const fraunces = Fraunces({ subsets: ["latin", "latin-ext"], axes: ["opsz"], variable: "--font-fraunces", display: "swap" });
 const inter = Inter({ subsets: ["latin", "latin-ext"], variable: "--font-inter", display: "swap" });
 
+// Dominio canónico público (p. ej. https://miclubcr.com). metadataBase vuelve absolutas las URLs de canonical,
+// Open Graph y la imagen para compartir; sin él, Google y las redes reciben rutas relativas.
+const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+
 export const metadata: Metadata = {
-  title: { default: "MiClubCR", template: "%s · MiClubCR" },
-  description: "Tarjetas de sellos digitales y agenda de citas en línea para negocios locales, compatibles con Apple Wallet y Google Wallet.",
+  metadataBase: new URL(APP_URL),
+  title: { default: "MiClubCR · Tarjetas de sellos y agenda para tu negocio", template: "%s · MiClubCR" },
+  description:
+    "Programa de fidelización con tarjetas de sellos digitales y agenda de citas en línea para negocios locales en Costa Rica. Compatible con Apple Wallet y Google Wallet, sin que tus clientes descarguen apps.",
+  applicationName: "MiClubCR",
+  keywords: [
+    "tarjetas de sellos digitales",
+    "programa de fidelización",
+    "programa de lealtad",
+    "agenda de citas en línea",
+    "reservas en línea",
+    "Apple Wallet",
+    "Google Wallet",
+    "Costa Rica",
+    "negocios locales",
+    "cafetería",
+    "barbería",
+    "salón de belleza",
+    "spa",
+  ],
+  authors: [{ name: "MiClubCR" }],
+  creator: "MiClubCR",
+  publisher: "MiClubCR",
+  category: "business",
+  // Las páginas privadas (panel, admin, cuenta, mis-tarjetas, acceso) fijan su propio robots noindex.
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: { index: true, follow: true, "max-image-preview": "large", "max-snippet": -1, "max-video-preview": -1 },
+  },
+  formatDetection: { telephone: false, email: false, address: false },
+  openGraph: { type: "website", siteName: "MiClubCR", locale: "es_CR" },
+  twitter: { card: "summary_large_image" },
 };
 
 // Toasts en la paleta: cada tipo usa su par *-soft/tono ya medido (docs/DESIGN.md). Sonner añade el icono

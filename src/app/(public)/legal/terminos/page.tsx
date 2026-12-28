@@ -1,4 +1,4 @@
-export const metadata = { title: "Términos y condiciones" };
+export const metadata = { title: "Términos y condiciones", alternates: { canonical: "/legal/terminos" } };
 
 // Texto base para revisión legal antes del lanzamiento comercial (ver PROGRESS.md).
 export default function Terms() {

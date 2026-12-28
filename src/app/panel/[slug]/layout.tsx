@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { AppShell } from "@/components/shell/app-shell";
+// Panel del negocio: fuera de los buscadores.
+export const metadata = { robots: { index: false, follow: false } };
 import type { NavItem } from "@/components/shell/nav";
 import { businessMobileHrefs } from "@/components/shell/nav-items";
 import { SubscriptionBlockedScreen } from "@/components/business/subscription";

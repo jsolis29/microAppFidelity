@@ -11,6 +11,7 @@ import {
   confirmAppointment,
   createAppointment,
   findSlots,
+  getAgendaRevision,
   getAppointment,
   linkAppointmentCustomer,
   markNoShow,
@@ -43,6 +44,20 @@ async function agendaTarget(actor: Awaited<ReturnType<typeof scope>>["actor"], b
 function stampNotice(a: Appointment): ActionNotice {
   if (a.stampStatus !== "DENIED") return {};
   return { notice: t.agenda.stampNotice.replace("{r}", appointmentStampProblemMessage(a.stampDenialReason)) };
+}
+
+/**
+ * Huella del rango visible de la agenda para la auto-actualización: el cliente la consulta cada pocos segundos y
+ * refresca la vista (sin recargar la página) solo cuando cambia. Mismos filtros que la vista mostrada.
+ */
+export async function agendaRevisionAction(
+  slug: string,
+  input: { view: "semana" | "dia"; date?: string; professionalId?: string; professionalIds?: string[]; explicitAll?: boolean },
+) {
+  return runAction("agenda_revision", async () => {
+    const { actor, businessId } = await scope(slug);
+    return { rev: await getAgendaRevision(actor, businessId, input) };
+  });
 }
 
 export async function findSlotsAction(slug: string, input: { serviceId: string; date: string; professionalId?: string; excludeAppointmentId?: string }) {

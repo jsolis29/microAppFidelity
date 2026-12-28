@@ -45,7 +45,7 @@ export async function getCustomerVisits(actor: StaffActor, businessId: string, p
   });
 }
 
-export interface NextAppointment {
+export interface UpcomingAppointment {
   id: string;
   startsAt: Date;
   serviceName: string;
@@ -55,27 +55,29 @@ export interface NextAppointment {
 }
 
 /**
- * Próxima cita activa (PENDING o CONFIRMED, a futuro) del cliente en el negocio, o null si no tiene ninguna o el
- * módulo de citas no está activo. Para mostrar en la ficha del cliente un acceso directo a su cita.
+ * Todas las citas activas (PENDING o CONFIRMED) a futuro del cliente en el negocio, de la más próxima a la más lejana.
+ * Lista vacía si no tiene ninguna o el módulo de citas no está activo. Para mostrar en la ficha del cliente sus citas
+ * agendadas con acceso directo a cada una.
  */
-export async function getNextAppointment(actor: StaffActor, businessId: string, profileId: string): Promise<NextAppointment | null> {
+export async function getUpcomingAppointments(actor: StaffActor, businessId: string, profileId: string): Promise<UpcomingAppointment[]> {
   assertPermission(actor, "appointment:read", businessId);
   const id = parseInput(uuidSchema, profileId);
   return withTenant(businessId, async (tx) => {
-    if (!(await moduleEnabled(tx, businessId))) return null;
-    const appt = await tx.appointment.findFirst({
+    if (!(await moduleEnabled(tx, businessId))) return [];
+    const appts = await tx.appointment.findMany({
       where: { businessId, profileId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] }, startsAt: { gte: new Date() } },
       orderBy: { startsAt: "asc" },
       select: { id: true, startsAt: true, serviceName: true, status: true, professional: { select: { name: true } } },
     });
-    if (!appt) return null;
-    return {
+    if (appts.length === 0) return [];
+    const timezone = await businessTimezone(tx, businessId);
+    return appts.map((appt) => ({
       id: appt.id,
       startsAt: appt.startsAt,
       serviceName: appt.serviceName,
       professionalName: appt.professional?.name ?? "",
       status: appt.status,
-      timezone: await businessTimezone(tx, businessId),
-    };
+      timezone,
+    }));
   });
 }

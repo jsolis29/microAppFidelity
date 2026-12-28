@@ -6,8 +6,8 @@
  * Un código inválido, desactivado o de un negocio que no puede operar responde igual (NOT_FOUND).
  */
 import type { CustomerActor } from "@/server/auth/rbac";
-import { switchToTenant, withPlatform, withTenant } from "@/server/db/tenant";
-import { rethrowCedulaTaken } from "@/server/modules/cards/service";
+import { withPlatform, withTenant } from "@/server/db/tenant";
+import { rethrowCedulaTaken, withCustomerIdentity } from "@/server/modules/cards/service";
 import { audit } from "@/server/lib/audit";
 import { AppError, errors } from "@/server/lib/errors";
 import { ipKey } from "@/server/lib/client-ip";
@@ -98,27 +98,24 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
   await enforceRateLimit(`book:phone:${b.id}:${e164}`, 6, 86_400);
   const { security } = await getPlatformSettings();
 
-  return withPlatform(async (tx) => {
-    // Identidad global por correo. Un correo nuevo (recién creado) o la propia sesión son de confianza.
-    let cust = await tx.customer.findUnique({ where: { email: data.email } });
-    const isNew = !cust;
-    cust ??= await tx.customer.create({ data: { email: data.email } });
-    const trusted = isNew || customer?.customerId === cust.id;
-    const customerActor = { kind: "customer" as const, customerId: cust.id, sessionId: customer?.sessionId ?? "" };
-
-    await switchToTenant(tx, b.id);
+  // Identidad: el correo es la cuenta global; la cédula es el identificador del cliente en el negocio. Si la cédula ya
+  // está registrada, ESE es el cliente (se reutiliza su perfil y, si el correo está libre, se mueve a él); así la
+  // reserva no se rechaza por "cédula ya registrada". Un correo nuevo o la propia sesión son de confianza.
+  return withCustomerIdentity(b.id, { email: data.email, cedula: data.cedula, sessionCustomerId: customer?.customerId ?? null }, async (tx, identity) => {
+    const trusted = identity.trusted;
+    const customerActor = { kind: "customer" as const, customerId: identity.customerId!, sessionId: customer?.sessionId ?? "" };
 
     const { professional, service } = await loadBookable(tx, b.id, data.professionalId, data.serviceId);
 
-    let profile = await tx.customerBusinessProfile.findUnique({
-      where: { businessId_customerId: { businessId: b.id, customerId: cust.id } },
-    });
+    let profile = identity.reuseProfileId
+      ? await tx.customerBusinessProfile.findUniqueOrThrow({ where: { id: identity.reuseProfileId } })
+      : await tx.customerBusinessProfile.findUnique({ where: { businessId_customerId: { businessId: b.id, customerId: identity.customerId! } } });
     if (!profile) {
       profile = await tx.customerBusinessProfile
         .create({
           data: {
             businessId: b.id,
-            customerId: cust.id,
+            customerId: identity.customerId!,
             displayName: data.name,
             cedula: data.cedula,
             phone: data.phone,
@@ -129,6 +126,9 @@ export async function createPublicBooking(token: string, input: unknown, ctx: Re
           },
         })
         .catch(rethrowCedulaTaken);
+    } else if (identity.reusedByCedula && !profile.anonymizedAt) {
+      // La cédula ya identifica al cliente: se actualizan su nombre y teléfono con lo que trae la reserva.
+      profile = await tx.customerBusinessProfile.update({ where: { id: profile.id }, data: { displayName: data.name, phone: data.phone, phoneE164: e164 } });
     } else if (trusted && !profile.anonymizedAt && !profile.cedula) {
       // La cédula es el identificador: solo se fija si el perfil aún no tiene una (no se sobrescribe desde el enlace).
       profile = await tx.customerBusinessProfile.update({ where: { id: profile.id }, data: { cedula: data.cedula } }).catch(rethrowCedulaTaken);

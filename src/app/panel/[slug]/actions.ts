@@ -7,7 +7,7 @@ import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/server/modules/businesses/service";
 import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointment-stamp-service";
-import { anonymizeCustomer, cardWhatsAppLink, createCustomerInPerson, renameCustomer } from "@/server/modules/cards/service";
+import { anonymizeCustomer, cardWhatsAppLink, createCustomerInPerson, renameCustomer, updateCustomer } from "@/server/modules/cards/service";
 import { staffWithdrawConsent } from "@/server/modules/messaging/consent";
 import { addProfileContactExclusion } from "@/server/modules/messaging/exclusions";
 import { addStamp, adjustStamps, findCardByCedula, issueCardForProfile, lookupCard, redeemReward, registerAndIssueByCedula } from "@/server/modules/loyalty/service";
@@ -221,6 +221,17 @@ export async function renameCustomerAction(slug: string, profileId: string, _: A
   return runAction("rename_customer", async () => {
     const { actor, businessId, ctx } = await scope(slug);
     const r = await renameCustomer(actor, businessId, profileId, formToObject(form), ctx);
+    revalidatePath(`/panel/${slug}/clientes/${profileId}`);
+    revalidatePath(`/panel/${slug}/clientes`);
+    return r;
+  });
+}
+
+/** Editar los datos del cliente (nombre, cédula, correo, teléfono) desde su ficha. OWNER y MANAGER. */
+export async function updateCustomerAction(slug: string, profileId: string, _: ActionResult<{ changed: boolean }> | null, form: FormData) {
+  return runAction("update_customer", async () => {
+    const { actor, businessId, ctx } = await scope(slug);
+    const r = await updateCustomer(actor, businessId, profileId, formToObject(form), ctx);
     revalidatePath(`/panel/${slug}/clientes/${profileId}`);
     revalidatePath(`/panel/${slug}/clientes`);
     return r;

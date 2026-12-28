@@ -39,6 +39,14 @@ export function rethrowCedulaTaken(err: unknown): never {
   throw err;
 }
 
+const EMAIL_TAKEN_MSG = "Ese correo ya pertenece a otro cliente.";
+
+/** Traduce la colisión del correo único (cuenta global) a un error de validación del campo. */
+function rethrowEmailTaken(err: unknown): never {
+  if (isUniqueViolation(err, "email")) throw new AppError("VALIDATION", EMAIL_TAKEN_MSG, { email: [EMAIL_TAKEN_MSG] });
+  throw err;
+}
+
 /** Crea una tarjeta ACTIVA con código único (reintenta ante la improbable colisión). */
 export async function issueCardTx(
   tx: Tx,
@@ -582,6 +590,69 @@ export async function renameCustomer(actor: StaffActor, businessId: string, prof
     for (const c of cards) await enqueueWalletSync(tx, businessId, c.id, "customer_renamed");
     await audit(tx, actor, { businessId, action: "customer.renamed", entityType: "customer_profile", entityId: id, ip: ctx.ip });
     return { changed: true };
+  });
+}
+
+const updateCustomerSchema = z.object({
+  name: personNameSchema,
+  cedula: cedulaSchema,
+  email: emailSchema,
+  phone: z.string().trim().max(30, "Máximo 30 caracteres.").optional().transform((v) => v || undefined),
+});
+
+/**
+ * Editar los datos del cliente en ESTE negocio desde su ficha: nombre, cédula, correo y teléfono (OWNER y MANAGER,
+ * `customer:update`). El correo es la cuenta global: se actualiza solo si el nuevo está libre; si pertenece a otra
+ * cuenta no se fusiona (error). La cédula es única por negocio (error si choca). El nombre sale en el pase de Wallet,
+ * así que al cambiarlo se encolan sus pases en la misma transacción. No cambia los consentimientos ni las tarjetas.
+ */
+export async function updateCustomer(actor: StaffActor, businessId: string, profileId: string, input: unknown, ctx: RequestContext): Promise<{ changed: boolean }> {
+  assertPermission(actor, "customer:update", businessId);
+  const id = parseInput(uuidSchema, profileId);
+  const data = parseInput(updateCustomerSchema, input);
+  // El correo vive en `customers` (cuenta global), que solo se escribe con el bypass de RLS: se resuelve en contexto de
+  // plataforma antes de pasar al contexto del negocio para el resto de los campos del perfil.
+  return withPlatform(async (tx) => {
+    const profile = await tx.customerBusinessProfile.findFirst({
+      where: { id, businessId, anonymizedAt: null },
+      select: { id: true, customerId: true, displayName: true, cedula: true, phone: true },
+    });
+    if (!profile) throw errors.notFound("El cliente");
+    const { country } = await tx.business.findUniqueOrThrow({ where: { id: businessId }, select: { country: true } });
+
+    let changed = false;
+    // Correo (cuenta global): se mueve solo si cambió y está libre; si es de otra cuenta, no se fusiona.
+    const currentEmail = (await tx.customer.findUniqueOrThrow({ where: { id: profile.customerId }, select: { email: true } })).email;
+    if (data.email !== currentEmail) {
+      const taken = await tx.customer.findUnique({ where: { email: data.email }, select: { id: true } });
+      if (taken && taken.id !== profile.customerId) throw errors.conflict(EMAIL_TAKEN_MSG);
+      await tx.customer.update({ where: { id: profile.customerId }, data: { email: data.email } }).catch(rethrowEmailTaken);
+      changed = true;
+    }
+
+    // Resto de los campos: con la RLS del negocio.
+    await switchToTenant(tx, businessId);
+    const phone = normalizePhone(data.phone, country);
+    const newPhone = data.phone ?? null;
+    const patch: Prisma.CustomerBusinessProfileUpdateInput = {};
+    if (data.name !== profile.displayName) patch.displayName = data.name;
+    if (data.cedula !== profile.cedula) patch.cedula = data.cedula;
+    if (newPhone !== (profile.phone ?? null)) {
+      patch.phone = newPhone;
+      patch.phoneE164 = phone.ok ? phone.e164 : null;
+    }
+    if (Object.keys(patch).length > 0) {
+      await tx.customerBusinessProfile.update({ where: { id }, data: patch }).catch(rethrowCedulaTaken);
+      // El nombre sale en el pase: al cambiarlo, se actualizan los pases de sus tarjetas.
+      if (patch.displayName !== undefined) {
+        const cards = await tx.loyaltyCard.findMany({ where: { profileId: id, businessId }, select: { id: true } });
+        for (const c of cards) await enqueueWalletSync(tx, businessId, c.id, "customer_renamed");
+      }
+      changed = true;
+    }
+
+    if (changed) await audit(tx, actor, { businessId, action: "customer.updated", entityType: "customer_profile", entityId: id, ip: ctx.ip });
+    return { changed };
   });
 }
 

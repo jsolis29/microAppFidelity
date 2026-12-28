@@ -31,6 +31,7 @@ export const ACTION_LABELS: Record<string, string> = {
   "customer.anonymized": "Datos de cliente eliminados",
   "customer.data_exported": "Datos de cliente exportados",
   "customer.renamed": "Nombre de cliente corregido",
+  "customer.updated": "Datos de cliente actualizados",
   "customer.registered_in_person": "Cliente registrado en el local",
   "user.suspended": "Usuario suspendido",
   "user.reactivated": "Usuario reactivado",

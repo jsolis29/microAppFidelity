@@ -1,4 +1,6 @@
 import { AppShell } from "@/components/shell/app-shell";
+// Panel de administración: fuera de los buscadores.
+export const metadata = { robots: { index: false, follow: false } };
 import type { NavItem } from "@/components/shell/nav";
 import { t } from "@/i18n";
 import { requireSuperAdmin } from "@/server/web/session";

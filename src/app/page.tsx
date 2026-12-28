@@ -4,7 +4,14 @@ import { Logo } from "@/components/brand/logo";
 import { StampCard } from "@/components/cards/stamp-card";
 import { StartTrial } from "@/components/marketing/start-trial";
 import { Button } from "@/components/ui/button";
+import { headers } from "next/headers";
 import { getPlatformSettings } from "@/server/modules/platform/service";
+
+// La home hereda título y descripción del layout raíz; aquí solo fija su canonical (y la URL de Open Graph).
+export const metadata = {
+  alternates: { canonical: "/" },
+  openGraph: { url: "/" },
+};
 
 // Es una secuencia real (del QR al canje), por eso va numerada.
 const steps = [
@@ -29,12 +36,53 @@ const sampleAppointments = [
   { time: "11:15", service: "Corte clásico", customer: "Diego S.", pro: "Luis", status: "Por confirmar", tone: "bg-warning-soft text-warning" },
 ];
 
+const APP_URL = process.env.APP_URL ?? "http://localhost:3000";
+
 export default async function Landing() {
   const { general, subscription } = await getPlatformSettings();
   const salesWhatsApp = general.salesWhatsApp;
   const trialDays = subscription.defaultTrialDays;
+  // El nonce de la CSP (lo fija src/proxy.ts): permite este <script> de datos estructurados sin abrir la política.
+  const nonce = (await headers()).get("x-nonce") ?? undefined;
+  const jsonLd = {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization",
+        "@id": `${APP_URL}/#organization`,
+        name: "MiClubCR",
+        url: APP_URL,
+        logo: `${APP_URL}/icon.svg`,
+        description: "Tarjetas de sellos digitales y agenda de citas en línea para negocios locales en Costa Rica.",
+      },
+      {
+        "@type": "WebSite",
+        "@id": `${APP_URL}/#website`,
+        url: APP_URL,
+        name: "MiClubCR",
+        inLanguage: "es-CR",
+        publisher: { "@id": `${APP_URL}/#organization` },
+      },
+      {
+        "@type": "SoftwareApplication",
+        name: "MiClubCR",
+        applicationCategory: "BusinessApplication",
+        operatingSystem: "Web",
+        inLanguage: "es-CR",
+        description:
+          "Programa de fidelización con tarjetas de sellos digitales y agenda de citas en línea para negocios locales, compatible con Apple Wallet y Google Wallet.",
+        offers: {
+          "@type": "Offer",
+          price: "0",
+          priceCurrency: "CRC",
+          description: `Prueba gratis de ${trialDays} días`,
+        },
+      },
+    ],
+  };
   return (
     <div className="min-h-dvh bg-background">
+      <script type="application/ld+json" nonce={nonce} dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <header className="mx-auto flex max-w-6xl items-center justify-between px-5 py-5 sm:px-8">
         <Logo />
         <nav className="flex items-center gap-1">

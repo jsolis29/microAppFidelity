@@ -8,7 +8,8 @@ import { t } from "@/i18n";
 import { requireStaff } from "@/server/web/session";
 import { Email } from "@/components/ui/email";
 
-export const metadata = { title: "Mi cuenta" };
+// Datos de la cuenta: fuera de los buscadores.
+export const metadata = { title: "Mi cuenta", robots: { index: false, follow: false } };
 
 export default async function AccountPage() {
   const actor = await requireStaff();

@@ -227,6 +227,25 @@ export async function registerAndIssueByCedula(actor: StaffActor, businessId: st
   return getCardForStaff(actor, businessId, cardId);
 }
 
+const issueCardSchema = z.object({ programId: uuidSchema, profileId: uuidSchema });
+
+/**
+ * Inscribe a un cliente ya existente del negocio en un programa (crea su tarjeta ACTIVA), para el botón "Nueva tarjeta"
+ * de la ficha del cliente. Si ya tenía una tarjeta activa en ese programa, devuelve esa misma (no duplica). Devuelve la
+ * vista de la tarjeta lista para mostrar al personal.
+ */
+export async function issueCardForProfile(actor: StaffActor, businessId: string, input: unknown) {
+  assertPermission(actor, "stamp:create", businessId);
+  const { programId, profileId } = parseInput(issueCardSchema, input);
+  const cardId = await withTenant(businessId, async (tx) => {
+    await assertProgramOfBusiness(tx, businessId, programId);
+    const profile = await tx.customerBusinessProfile.findFirst({ where: { id: profileId, businessId, anonymizedAt: null }, select: { id: true } });
+    if (!profile) throw errors.notFound("El cliente");
+    return (await resolveProgramCardTx(tx, businessId, programId, profile.id)).id;
+  });
+  return getCardForStaff(actor, businessId, cardId);
+}
+
 // ───────────────────────── Sellos ─────────────────────────
 
 export interface StampResult {

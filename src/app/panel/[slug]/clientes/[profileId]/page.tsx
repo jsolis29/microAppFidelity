@@ -10,15 +10,18 @@ import { formatDate, formatDateTime, t } from "@/i18n";
 import { can } from "@/server/auth/rbac";
 import { AppError } from "@/server/lib/errors";
 import { getCustomerDetail } from "@/server/modules/cards/service";
-import { getCustomerVisits } from "@/server/modules/barbershop/visits";
+import { getCustomerVisits, getNextAppointment } from "@/server/modules/barbershop/visits";
+import { listPublicPrograms } from "@/server/modules/programs/service";
 import { getConsentOverview } from "@/server/modules/messaging/consent";
 import { getProfileExclusion } from "@/server/modules/messaging/exclusions";
 import Link from "next/link";
 import { Alert } from "@/components/ui/misc";
 import { requireBusiness } from "@/server/web/session";
-import { anonymizeCustomerAction, excludeProfileContactAction } from "../../actions";
+import { anonymizeCustomerAction, cardWhatsAppAction, excludeProfileContactAction } from "../../actions";
 import { AdjustStamps } from "./adjust-stamps";
 import { EditCustomerName } from "./edit-name";
+import { NewCard } from "./new-card";
+import { SendCardWhatsApp } from "./send-whatsapp";
 import { WithdrawConsent } from "./withdraw-consent";
 import { Email } from "@/components/ui/email";
 
@@ -33,6 +36,11 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
   });
   // Solo con el módulo de citas activo (si no, devuelve null y no se muestra el bloque).
   const visits = await getCustomerVisits(b.actor, b.businessId, p.id);
+  // Próxima cita (si el módulo de citas está activo) para enlazar a ella desde la ficha.
+  const nextAppt = await getNextAppointment(b.actor, b.businessId, p.id);
+  const canCreateCard = can(b.actor, "stamp:create", b.businessId) && !p.anonymizedAt;
+  const canSendWhatsApp = can(b.actor, "card:read", b.businessId) && !p.anonymizedAt && !!p.phone;
+  const programs = canCreateCard ? await listPublicPrograms(b.businessId) : [];
   const canAdjust = can(b.actor, "stamp:adjust", b.businessId);
   const canRename = can(b.actor, "customer:update", b.businessId) && !p.anonymizedAt;
   const canPrivacy = can(b.actor, "customer:privacy", b.businessId);
@@ -62,6 +70,25 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
         }
       />
       {canRename ? <EditCustomerName key={p.displayName} slug={slug} profileId={p.id} name={p.displayName} /> : null}
+      {nextAppt ? (
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
+            <div>
+              <CardTitle>Próxima cita</CardTitle>
+              <CardDescription>
+                {formatDateTime(nextAppt.startsAt, nextAppt.timezone)} · {nextAppt.serviceName}
+                {nextAppt.professionalName ? ` · ${nextAppt.professionalName}` : ""}
+              </CardDescription>
+            </div>
+            <div className="flex items-center gap-3">
+              <StatusBadge status={nextAppt.status} label={t.enums.appointmentStatus[nextAppt.status]} />
+              <Button asChild variant="outline" size="sm">
+                <Link href={`/panel/${slug}/agenda/${nextAppt.id}`}>Ver cita</Link>
+              </Button>
+            </div>
+          </CardHeader>
+        </Card>
+      ) : null}
       {visits ? (
         <Card>
           <CardHeader>
@@ -202,6 +229,9 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
             </div>
           </CardHeader>
           <CardContent className="grid gap-4">
+            {canSendWhatsApp && c.status !== "REVOKED" ? (
+              <SendCardWhatsApp openAction={cardWhatsAppAction.bind(null, slug, c.id)} />
+            ) : null}
             {c.rewards.length ? (
               <div>
                 <h3 className="type-eyebrow mb-2">Recompensas</h3>
@@ -242,6 +272,17 @@ export default async function CustomerPage({ params }: PageProps<"/panel/[slug]/
           </CardContent>
         </Card>
       ))}
+      {canCreateCard && programs.length > 0 ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Inscribir en un programa</CardTitle>
+            <CardDescription>Crea una tarjeta de sellos para este cliente en uno de tus programas activos.</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <NewCard slug={slug} profileId={p.id} programs={programs} />
+          </CardContent>
+        </Card>
+      ) : null}
       {canPrivacy && !p.anonymizedAt ? (
         <Card>
           <CardHeader>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "@/generated/prisma/client";
-import { generateCardCode } from "@/server/auth/crypto";
+import { generateCardCode, normalizeCardCode } from "@/server/auth/crypto";
+import { env } from "@/server/env";
 import { assertPermission, type CustomerActor, type StaffActor } from "@/server/auth/rbac";
 import { digitsOf } from "@/server/lib/cedula";
 import { createSession, revokeUnverifiedCustomerSessions } from "@/server/auth/session-store";
@@ -16,6 +17,7 @@ import { sendCustomerLoginLink } from "@/server/modules/auth/service";
 import { addDays, programAvailability, STAMP_DENIAL_MESSAGE } from "@/server/modules/loyalty/domain";
 import { applySignupConsentsTx, consentRecordsTx, requireWhatsAppPhone, setProfilePhoneTx, withdrawAllForAnonymizationTx } from "@/server/modules/messaging/consent";
 import { campaignMessagesForProfileTx, redactCampaignRecipientsForAnonymizationTx } from "@/server/modules/messaging/campaign-send";
+import { waMeUrl } from "@/server/modules/messaging/composer-domain";
 import { normalizePhone } from "@/server/modules/messaging/phone";
 import { getPlatformSettings } from "@/server/modules/platform/service";
 import { getPublicProgram } from "@/server/modules/programs/service";
@@ -248,6 +250,45 @@ export async function getMyCard(customer: CustomerActor, cardId: string) {
   });
 }
 
+export interface PublicCardView {
+  publicCode: string;
+  stampCount: number;
+  rewardAvailable: boolean;
+  business: { name: string; slug: string; logoKey: string | null; primaryColor: string; secondaryColor: string };
+  program: { name: string; stampIcon: string; stampsRequired: number; rewardDescription: string };
+}
+
+/**
+ * Vista pública de solo lectura de una tarjeta, identificada por su código opaco permanente (el mismo del QR). Sin
+ * sesión ni cuenta: el enlace permanente que el negocio comparte por WhatsApp apunta aquí. No expone datos personales
+ * del cliente (ni correo, cédula o teléfono): solo marca, programa y avance de sellos. null si el código no existe o la
+ * tarjeta está revocada o anonimizada.
+ */
+export async function getPublicCardByCode(code: string): Promise<PublicCardView | null> {
+  const publicCode = normalizeCardCode(code);
+  if (!publicCode) return null;
+  return withPlatform(async (tx) => {
+    const card = await tx.loyaltyCard.findFirst({
+      where: { publicCode, status: { in: ["ACTIVE", "COMPLETED", "EXPIRED"] }, profile: { anonymizedAt: null } },
+      select: {
+        publicCode: true,
+        stampCount: true,
+        business: { select: { name: true, slug: true, logoKey: true, primaryColor: true, secondaryColor: true } },
+        program: { select: { name: true, stampIcon: true, stampsRequired: true, rewardDescription: true } },
+        rewards: { where: { status: "AVAILABLE" }, select: { id: true }, take: 1 },
+      },
+    });
+    if (!card) return null;
+    return {
+      publicCode: card.publicCode,
+      stampCount: card.stampCount,
+      rewardAvailable: card.rewards.length > 0,
+      business: card.business,
+      program: card.program,
+    };
+  });
+}
+
 // ───────────────────────── Vistas del negocio ─────────────────────────
 
 export async function listCustomers(actor: StaffActor, businessId: string, query: unknown) {
@@ -313,6 +354,35 @@ export async function getCustomerDetail(actor: StaffActor, businessId: string, p
     if (!profile) throw errors.notFound("El cliente");
     // El correo vive en la cuenta global del cliente: si pidió la eliminación, este negocio ya no lo ve.
     return { ...profile, customer: { email: profile.anonymizedAt ? null : profile.customer.email } };
+  });
+}
+
+/**
+ * Enlace de wa.me para compartir con el cliente el enlace permanente de su tarjeta (vista pública `/t/<código>`).
+ * "Abrir" no es enviar: el personal abre WhatsApp y manda el mensaje. Requiere teléfono válido y que el número no esté
+ * en la lista de "no contactar". No registra consentimiento ni cuenta para campañas: es un mensaje puntual de servicio.
+ */
+export async function cardWhatsAppLink(actor: StaffActor, businessId: string, cardId: string): Promise<{ url: string }> {
+  assertPermission(actor, "card:read", businessId);
+  const id = parseInput(uuidSchema, cardId);
+  return withTenant(businessId, async (tx) => {
+    const card = await tx.loyaltyCard.findFirst({
+      where: { id, businessId, status: { not: "REVOKED" } },
+      select: {
+        publicCode: true,
+        program: { select: { name: true } },
+        business: { select: { name: true } },
+        profile: { select: { displayName: true, phoneE164: true, anonymizedAt: true } },
+      },
+    });
+    if (!card) throw errors.notFound("La tarjeta");
+    if (card.profile.anonymizedAt) throw errors.precondition("Este cliente solicitó la eliminación de sus datos en este negocio.");
+    if (!card.profile.phoneE164) throw errors.precondition("Este cliente no tiene un teléfono válido para WhatsApp.");
+    const excluded = await tx.contactExclusion.findFirst({ where: { businessId, phoneE164: card.profile.phoneE164, removedAt: null }, select: { id: true } });
+    if (excluded) throw errors.precondition("Este número está en la lista de “no contactar”.");
+    const url = `${env().APP_URL}/t/${card.publicCode}`;
+    const text = `¡Hola ${card.profile.displayName}! Aquí tienes tu tarjeta de ${card.program.name} en ${card.business.name}. Ábrela cuando quieras: ${url}`;
+    return { url: waMeUrl(card.profile.phoneE164, text) };
   });
 }
 

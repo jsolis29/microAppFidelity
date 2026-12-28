@@ -1,6 +1,8 @@
+import type { AppointmentStatus } from "@/generated/prisma/enums";
 import { assertPermission, type StaffActor } from "@/server/auth/rbac";
 import { withTenant } from "@/server/db/tenant";
 import { parseInput, uuidSchema } from "@/server/lib/validation";
+import { ACTIVE_APPOINTMENT_STATUSES } from "./appointments";
 import { moduleEnabled } from "./service";
 import { businessTimezone } from "./tx-helpers";
 
@@ -38,6 +40,41 @@ export async function getCustomerVisits(actor: StaffActor, businessId: string, p
       fromAppointments: Number(row?.appointments ?? 0),
       fromStamps: Number(row?.stamps ?? 0),
       lastVisitAt: row?.last ?? null,
+      timezone: await businessTimezone(tx, businessId),
+    };
+  });
+}
+
+export interface NextAppointment {
+  id: string;
+  startsAt: Date;
+  serviceName: string;
+  professionalName: string;
+  status: AppointmentStatus;
+  timezone: string;
+}
+
+/**
+ * Próxima cita activa (PENDING o CONFIRMED, a futuro) del cliente en el negocio, o null si no tiene ninguna o el
+ * módulo de citas no está activo. Para mostrar en la ficha del cliente un acceso directo a su cita.
+ */
+export async function getNextAppointment(actor: StaffActor, businessId: string, profileId: string): Promise<NextAppointment | null> {
+  assertPermission(actor, "appointment:read", businessId);
+  const id = parseInput(uuidSchema, profileId);
+  return withTenant(businessId, async (tx) => {
+    if (!(await moduleEnabled(tx, businessId))) return null;
+    const appt = await tx.appointment.findFirst({
+      where: { businessId, profileId: id, status: { in: [...ACTIVE_APPOINTMENT_STATUSES] }, startsAt: { gte: new Date() } },
+      orderBy: { startsAt: "asc" },
+      select: { id: true, startsAt: true, serviceName: true, status: true, professional: { select: { name: true } } },
+    });
+    if (!appt) return null;
+    return {
+      id: appt.id,
+      startsAt: appt.startsAt,
+      serviceName: appt.serviceName,
+      professionalName: appt.professional?.name ?? "",
+      status: appt.status,
       timezone: await businessTimezone(tx, businessId),
     };
   });

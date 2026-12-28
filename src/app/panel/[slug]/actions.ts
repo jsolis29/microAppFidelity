@@ -7,10 +7,10 @@ import { AppError } from "@/server/lib/errors";
 import { formToObject } from "@/server/lib/validation";
 import { updateBusiness, updateBusinessSettings, uploadBusinessImage } from "@/server/modules/businesses/service";
 import { hasAppointmentStampToday } from "@/server/modules/barbershop/appointment-stamp-service";
-import { anonymizeCustomer, createCustomerInPerson, renameCustomer } from "@/server/modules/cards/service";
+import { anonymizeCustomer, cardWhatsAppLink, createCustomerInPerson, renameCustomer } from "@/server/modules/cards/service";
 import { staffWithdrawConsent } from "@/server/modules/messaging/consent";
 import { addProfileContactExclusion } from "@/server/modules/messaging/exclusions";
-import { addStamp, adjustStamps, findCardByCedula, lookupCard, redeemReward, registerAndIssueByCedula } from "@/server/modules/loyalty/service";
+import { addStamp, adjustStamps, findCardByCedula, issueCardForProfile, lookupCard, redeemReward, registerAndIssueByCedula } from "@/server/modules/loyalty/service";
 import { archiveProgram, createProgram, updateProgram, uploadProgramImage } from "@/server/modules/programs/service";
 import { changeMemberRole, inviteStaff, revokeInvitation, revokeMember } from "@/server/modules/staff/service";
 import { runAction } from "@/server/web/action";
@@ -234,6 +234,24 @@ export async function excludeProfileContactAction(slug: string, profileId: strin
     const r = await addProfileContactExclusion(actor, businessId, profileId, formToObject(form), ctx);
     revalidatePath(`/panel/${slug}/clientes/${profileId}`);
     return { changed: r.changed };
+  });
+}
+
+/** "Nueva tarjeta" desde la ficha del cliente: lo inscribe en el programa elegido. Personal con stamp:create. */
+export async function createCardAction(slug: string, profileId: string, _: ActionResult<{ cardId: string }> | null, form: FormData): Promise<ActionResult<{ cardId: string }>> {
+  return runAction("create_card_for_profile", async () => {
+    const { actor, businessId } = await scope(slug);
+    const card = await issueCardForProfile(actor, businessId, { programId: form.get("programId"), profileId });
+    revalidatePath(`/panel/${slug}/clientes/${profileId}`);
+    return { cardId: card.id };
+  });
+}
+
+/** "Enviar por WhatsApp": devuelve el enlace de wa.me con el enlace permanente de la tarjeta. Personal con card:read. */
+export async function cardWhatsAppAction(slug: string, cardId: string): Promise<ActionResult<{ url: string }>> {
+  return runAction("card_whatsapp_link", async () => {
+    const { actor, businessId } = await scope(slug);
+    return cardWhatsAppLink(actor, businessId, cardId);
   });
 }
 

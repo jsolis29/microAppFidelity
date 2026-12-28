@@ -25,7 +25,7 @@ export function AgendaDateNav({ base, vista, barberos, fecha }: { base: string; 
       <label htmlFor="agenda-fecha" className="type-eyebrow">
         {t.barbershop.date}
       </label>
-      <Input id="agenda-fecha" type="date" defaultValue={fecha} onChange={(e) => go(e.currentTarget.value)} className="min-h-11 w-full min-w-0 sm:w-auto" />
+      <Input id="agenda-fecha" type="date" defaultValue={fecha} onChange={(e) => go(e.currentTarget.value)} className="h-9 min-h-9 w-full min-w-0 text-xs sm:w-auto" />
     </div>
   );
 }

@@ -58,7 +58,8 @@ export function AgendaFilter({
     : selectedIds.length
       ? a.filterShowing.replace("{n}", String(selectedIds.length)).replace("{total}", String(options.length))
       : a.filterAll;
-  const chip = (current: boolean) => chipClassName(current);
+  // Chips compactos, a la misma altura que el conmutador de vista (36px).
+  const chip = (current: boolean) => chipClassName(current, "min-h-9 px-3 text-xs");
   // Al tocar un barbero se suma o se quita del filtro actual (multiselección), conservando vista y fecha.
   const toggleHref = (id: string) => {
     const next = selected.has(id) ? selectedIds.filter((x) => x !== id) : [...selectedIds, id];

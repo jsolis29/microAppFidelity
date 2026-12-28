@@ -15,7 +15,7 @@ export function AgendaViewSwitch({ base, vista, fecha, barberos }: { base: strin
       </span>
       <SegmentedNav
         label={a.viewLabel}
-        className="w-fit gap-0.5 p-0.5 [&>a]:min-h-9 [&>a]:flex-none [&>a]:px-3 [&>a]:text-xs"
+        className="h-9 w-fit gap-0.5 p-0.5 [&>a]:h-full [&>a]:min-h-0 [&>a]:flex-none [&>a]:px-3 [&>a]:text-xs"
         items={[
           { key: "dia", href: agendaHref(base, { vista: "dia", fecha, barberos }), label: a.viewDay, active: vista === "dia" },
           { key: "semana", href: agendaHref(base, { vista: "semana", fecha, barberos }), label: a.viewWeek, active: vista === "semana" },

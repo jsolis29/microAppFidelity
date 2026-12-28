@@ -3,7 +3,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { generateCardCode, normalizeCardCode } from "@/server/auth/crypto";
 import { env } from "@/server/env";
 import { assertPermission, type CustomerActor, type StaffActor } from "@/server/auth/rbac";
-import { digitsOf } from "@/server/lib/cedula";
+import { cedulaSchema, digitsOf } from "@/server/lib/cedula";
 import { createSession, revokeUnverifiedCustomerSessions } from "@/server/auth/session-store";
 import { switchToTenant, withPlatform, withTenant, type Tx } from "@/server/db/tenant";
 import { audit } from "@/server/lib/audit";
@@ -14,6 +14,7 @@ import { enforceRateLimit } from "@/server/lib/rate-limit";
 import type { RequestContext } from "@/server/lib/request-context";
 import { parseInput, toPage, uuidSchema } from "@/server/lib/validation";
 import { sendCustomerLoginLink } from "@/server/modules/auth/service";
+import { emailSchema, personNameSchema } from "@/server/modules/auth/schemas";
 import { addDays, programAvailability, STAMP_DENIAL_MESSAGE } from "@/server/modules/loyalty/domain";
 import { applySignupConsentsTx, consentRecordsTx, requireWhatsAppPhone, setProfilePhoneTx, withdrawAllForAnonymizationTx } from "@/server/modules/messaging/consent";
 import { campaignMessagesForProfileTx, redactCampaignRecipientsForAnonymizationTx } from "@/server/modules/messaging/campaign-send";
@@ -448,6 +449,37 @@ export async function registerCustomerInPersonTx(
     ip: ctx.ip,
   });
   return { profileId: profile.id, created: true };
+}
+
+const createCustomerInPersonSchema = z.object({
+  name: personNameSchema,
+  cedula: cedulaSchema,
+  email: emailSchema,
+  phone: z.string().trim().max(30, "Máximo 30 caracteres.").optional().transform((v) => v || undefined),
+  acceptTerms: z
+    .union([z.boolean(), z.string()])
+    .optional()
+    .transform((v) => v === true || v === "on" || v === "true")
+    .refine((v) => v, "Confirma que el cliente aceptó los términos y la política de privacidad."),
+});
+
+/**
+ * Alta de un cliente desde la lista de clientes del panel (registro en el local): cédula + correo + nombre, con los
+ * términos aceptados en persona. OWNER y MANAGER (`customer:update`). Si el correo ya es cliente del negocio, usa su
+ * perfil (le fija la cédula solo si no tenía). Reutiliza `registerCustomerInPersonTx`.
+ */
+export async function createCustomerInPerson(actor: StaffActor, businessId: string, input: unknown, ctx: RequestContext): Promise<{ profileId: string; created: boolean }> {
+  assertPermission(actor, "customer:update", businessId);
+  const data = parseInput(createCustomerInPersonSchema, input);
+  const { security } = await getPlatformSettings();
+  return withOptionalNewCustomer(businessId, data.email, (tx, customerId) =>
+    registerCustomerInPersonTx(
+      tx,
+      actor,
+      { businessId, customerId: customerId!, name: data.name, cedula: data.cedula, phone: data.phone, termsVersion: security.termsVersion },
+      ctx,
+    ),
+  );
 }
 
 /**

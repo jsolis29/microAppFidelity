@@ -65,7 +65,7 @@ export default async function AgendaPage({ params, searchParams }: PageProps<"/p
             <AgendaFilter base={base} vista="semana" fecha={selectedDate} options={week.options} selectedIds={week.selectedIds} myProfessionalId={week.myProfessionalId} defaultMine={week.defaultMine} />
           </CardContent>
         </Card>
-        {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} />}
+        {week.professionals.length === 0 ? <NoProfessionals slug={slug} /> : <WeekView base={base} week={week} barberos={barberos} slug={slug} canManage={canManage} />}
       </div>
     );
   }

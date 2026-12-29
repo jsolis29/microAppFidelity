@@ -75,6 +75,8 @@ export function siteRewritePath(host: string, pathname: string, appUrl: string |
   if (!domain) return null;
   // Los navegadores y buscadores piden /favicon.ico aunque la página declare su ícono: el del negocio, no el de la plataforma.
   if (pathname === "/favicon.ico") return siteIconPath(domain);
+  // robots.txt y sitemap.xml los sirve la ruta global (según el host), no se reescriben al sitio del negocio.
+  if (pathname === "/robots.txt" || pathname === "/sitemap.xml") return null;
   return `/sitio/${domain}${pathname === "/" ? "" : pathname}`;
 }
 

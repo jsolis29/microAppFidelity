@@ -219,3 +219,10 @@ describe("siteRewritePath: favicon", () => {
     expect(siteRewritePath("app.miclubcr.com", "/favicon.ico", APP)).toBeNull();
   });
 });
+
+describe("siteRewritePath: robots y sitemap", () => {
+  it("en un dominio propio NO se reescriben: los sirve la ruta global según el host", () => {
+    expect(siteRewritePath("esteticapatitos.com", "/robots.txt", APP)).toBeNull();
+    expect(siteRewritePath("esteticapatitos.com", "/sitemap.xml", APP)).toBeNull();
+  });
+});

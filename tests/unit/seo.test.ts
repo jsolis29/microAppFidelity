@@ -1,28 +1,51 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
-import robots from "@/app/robots";
-import sitemap from "@/app/sitemap";
+import { describe, expect, it } from "vitest";
+import { buildRobots, buildSitemap } from "@/server/modules/website/seo";
 
-describe("SEO: robots y sitemap usan el dominio canónico (APP_URL)", () => {
-  afterEach(() => vi.unstubAllEnvs());
+const APP = "https://miclubcr.com";
 
-  it("robots permite la home, bloquea áreas privadas y apunta al sitemap", () => {
-    vi.stubEnv("APP_URL", "https://miclubcr.com");
-    const r = robots();
+describe("SEO: robots según el host", () => {
+  it("plataforma: permite la home, bloquea áreas privadas y apunta a su sitemap", () => {
+    const r = buildRobots("miclubcr.com", APP, undefined, false);
     const rule = Array.isArray(r.rules) ? r.rules[0]! : r.rules;
     expect(rule.allow).toBe("/");
-    // Nada de panel, admin, cuentas, tarjetas de clientes ni API en el índice.
     for (const path of ["/panel/", "/admin/", "/cuenta", "/mis-tarjetas", "/api/", "/n/", "/t/"]) {
       expect(rule.disallow).toContain(path);
     }
-    expect(r.sitemap).toBe("https://miclubcr.com/sitemap.xml");
-    expect(r.host).toBe("https://miclubcr.com");
+    expect(r.sitemap).toBe(`${APP}/sitemap.xml`);
+    expect(r.host).toBe(APP);
   });
 
-  it("sitemap lista las páginas públicas con el dominio canónico", () => {
-    vi.stubEnv("APP_URL", "https://miclubcr.com");
-    const urls = sitemap().map((e) => e.url);
-    expect(urls).toContain("https://miclubcr.com/");
-    expect(urls).toContain("https://miclubcr.com/legal/terminos");
-    expect(urls).toContain("https://miclubcr.com/legal/privacidad");
+  it("dominio de negocio con sitio activo: permite todo y apunta a su propio sitemap", () => {
+    const r = buildRobots("esteticapatitos.com", APP, undefined, true);
+    const rule = Array.isArray(r.rules) ? r.rules[0]! : r.rules;
+    expect(rule.allow).toBe("/");
+    expect(rule.disallow).toBeUndefined();
+    expect(r.sitemap).toBe("https://esteticapatitos.com/sitemap.xml");
+    expect(r.host).toBe("https://esteticapatitos.com");
+  });
+
+  it("dominio apuntado aquí sin sitio activo: no indexar nada", () => {
+    const r = buildRobots("desconocido.com", APP, undefined, false);
+    const rule = Array.isArray(r.rules) ? r.rules[0]! : r.rules;
+    expect(rule.disallow).toBe("/");
+    expect(r.sitemap).toBeUndefined();
+  });
+});
+
+describe("SEO: sitemap según el host", () => {
+  it("plataforma: home + páginas legales con el dominio canónico", () => {
+    const urls = buildSitemap("miclubcr.com", APP, undefined, false).map((e) => e.url);
+    expect(urls).toContain(`${APP}/`);
+    expect(urls).toContain(`${APP}/legal/terminos`);
+    expect(urls).toContain(`${APP}/legal/privacidad`);
+  });
+
+  it("dominio de negocio con sitio activo: solo su home en su dominio", () => {
+    const urls = buildSitemap("esteticapatitos.com", APP, undefined, true).map((e) => e.url);
+    expect(urls).toEqual(["https://esteticapatitos.com/"]);
+  });
+
+  it("dominio de negocio sin sitio activo: sitemap vacío", () => {
+    expect(buildSitemap("desconocido.com", APP, undefined, false)).toEqual([]);
   });
 });

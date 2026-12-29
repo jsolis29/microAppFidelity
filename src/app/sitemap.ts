@@ -1,16 +1,15 @@
 import type { MetadataRoute } from "next";
+import { headers } from "next/headers";
+import { hostFromHeader, isPlatformHost } from "@/server/modules/website/domain";
+import { getSiteIconSource } from "@/server/modules/website/service";
+import { buildSitemap } from "@/server/modules/website/seo";
 
-// Páginas públicas de la plataforma. Los sitios públicos de cada negocio tendrán su propio sitemap por dominio en
-// otro PR; aquí solo van las de MiClubCR.
-// Dinámico: lee APP_URL en tiempo de ejecución (no lo hornea en el build, donde puede no estar).
+// Dinámico: depende del host (plataforma o dominio propio de un negocio) y lee APP_URL en runtime.
 export const dynamic = "force-dynamic";
 
-export default function sitemap(): MetadataRoute.Sitemap {
-  const base = process.env.APP_URL ?? "http://localhost:3000";
-  const now = new Date();
-  return [
-    { url: `${base}/`, lastModified: now, changeFrequency: "weekly", priority: 1 },
-    { url: `${base}/legal/terminos`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
-    { url: `${base}/legal/privacidad`, lastModified: now, changeFrequency: "yearly", priority: 0.3 },
-  ];
+export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  const h = await headers();
+  const host = hostFromHeader(h.get("x-forwarded-host") ?? h.get("host"));
+  const siteActive = host && !isPlatformHost(host, process.env.APP_URL, process.env.PLATFORM_HOSTS) ? !!(await getSiteIconSource(host)) : false;
+  return buildSitemap(host, process.env.APP_URL, process.env.PLATFORM_HOSTS, siteActive);
 }

@@ -14,6 +14,20 @@ export const testOutbox: EmailMessage[] = [];
 
 let transporter: Transporter | undefined;
 
+/**
+ * Límites de espera del envío: el correo sale dentro de la petición del usuario y nodemailer, por defecto,
+ * espera hasta 2 minutos para conectar y 10 de inactividad si el proveedor no responde.
+ */
+export function smtpOptions(url: string, timeoutMs = 10_000) {
+  return {
+    url,
+    dnsTimeout: timeoutMs,
+    connectionTimeout: timeoutMs,
+    greetingTimeout: timeoutMs,
+    socketTimeout: timeoutMs * 2,
+  };
+}
+
 export async function sendEmail(message: EmailMessage): Promise<void> {
   const cfg = env();
   if (cfg.NODE_ENV === "test") {
@@ -30,7 +44,7 @@ export async function sendEmail(message: EmailMessage): Promise<void> {
     await fs.writeFile(`.data/dev-mail/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`, JSON.stringify({ ...message, at: new Date().toISOString() }));
     return;
   }
-  transporter ??= nodemailer.createTransport(cfg.SMTP_URL);
+  transporter ??= nodemailer.createTransport(smtpOptions(cfg.SMTP_URL));
   await transporter.sendMail({ from: cfg.EMAIL_FROM, ...message });
 }
 

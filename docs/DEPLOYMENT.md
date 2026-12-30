@@ -67,7 +67,7 @@ Ver [.env.example](../.env.example). En producción:
 |---|---|---|
 | `DATABASE_URL` | sí | rol sin superusuario/BYPASSRLS; en producción la app no conecta si lo tiene |
 | `APP_URL` | sí | URL pública **HTTPS**; se usa en enlaces de correo, QR y wallets |
-| `SMTP_URL` | sí | `smtps://usuario:clave@host:465`; la app no arranca en producción sin ella |
+| `SMTP_URL` | sí | `smtps://usuario:clave@host:465`; la app no arranca en producción sin ella (sección 2a) |
 | `EMAIL_FROM` | sí | remitente verificado en el proveedor SMTP |
 | `STORAGE_DIR` | sí | directorio **persistente** para logos/iconos (en Docker: volumen `/data/uploads`) |
 | `BUCKET_NAME`, `BUCKET_REGION` | solo con S3 | si están, los archivos van a S3 y `STORAGE_DIR` no se usa |
@@ -76,6 +76,22 @@ Ver [.env.example](../.env.example). En producción:
 | `WALLET_AUTH_SECRET`, `APPLE_*`, `GOOGLE_WALLET_*` | no | ver [WALLETS.md](WALLETS.md) |
 
 No hay secretos en el repositorio. `.env*` está en `.gitignore` (salvo `.env.example`).
+
+### 2a. Correo con Resend
+
+La app envía por SMTP genérico: cambiar de proveedor es cambiar `SMTP_URL` y verificar el dominio, sin tocar código.
+
+1. En Resend, agrega el dominio `miclubcr.com` con el rastreo de clics y aperturas **desactivado** (reescribe los
+   enlaces de acceso).
+2. Crea en Cloudflare los registros DNS que indique Resend, como **DNS only**. Ya existe un registro `_dmarc`: no crees otro.
+3. Crea una API key por entorno, con permiso solo de envío.
+4. Define `SMTP_URL` como secreto: `smtps://resend:API_KEY@smtp.resend.com:465`. `EMAIL_FROM` debe usar el dominio
+   verificado. Se aplican en el siguiente despliegue.
+5. Prueba en `preview` con correos reales: enlace de acceso, invitación y recuperación de contraseña.
+
+El plan gratuito permite 100 correos al día y 3.000 al mes (consultado el 2026-12-30). Al llegar al tope los envíos
+fallan: la app lo registra como `email.failed` y el destinatario no recibe su enlace. Si un envío tarda, la app espera
+10 segundos para conectar y 20 de inactividad antes de darlo por fallido.
 
 ## 3. Primer despliegue
 

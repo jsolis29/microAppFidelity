@@ -516,8 +516,10 @@ Tercer y último PR. La pantalla **Escanear** (`/panel/[slug]/escanear`) ahora o
 - AWS negó dos veces sacar SES del modo de prueba, así que el proveedor pasa a ser Resend. El envío sigue siendo SMTP
   genérico: solo cambian `SMTP_URL` y el DNS (docs/DEPLOYMENT.md §2a).
 - El envío tiene límites de espera (10 s para conectar, 20 s de inactividad) para no dejar colgada la petición del usuario.
-- **Pendiente**: crear la cuenta, verificar el dominio, cargar los secretos y probar con correos reales en `preview` y
-  producción. Aún no se ha enviado ningún correo por Resend.
+- Dominio `miclubcr.com` verificado en Resend y `SMTP_URL` cargado en `preview`. Una invitación real llegó a su
+  destinatario desde `preview` (2026-12-30).
+- **Pendiente**: probar en `preview` la recuperación de contraseña y el enlace de acceso del cliente; crear la clave de
+  producción, cargar su `SMTP_URL`, desplegar y probar ahí. Producción sigue con SES.
 
 ## Bloqueos (externos)
 
@@ -526,7 +528,7 @@ Tercer y último PR. La pantalla **Escanear** (`/panel/[slug]/escanear`) ahora o
 | Apple Wallet real | Pass Type ID, certificado y clave, WWDR, Team ID, dominio HTTPS | Botón oculto; código probado con certificados autofirmados |
 | Google Wallet real | Issuer ID, cuenta de servicio, acceso de publicación | Botón oculto; API simulada en pruebas |
 | Tipo de push APNs | Prueba con un iPhone real | Se envía `apns-push-type: background`; verificar |
-| Correo en producción | Cuenta de Resend, dominio verificado y `SMTP_URL` por entorno | SES en modo de prueba: solo llega a direcciones verificadas |
+| Correo en producción | `SMTP_URL` de Resend en producción y desplegar (ya funciona en `preview`) | SES en modo de prueba: solo llega a direcciones verificadas |
 | Textos legales | Revisión legal | `/legal/*` son borradores |
 | Texto de consentimiento WhatsApp (Ley 8968) | Revisión legal | Versión `wa-2026-12-v2` sin revisar; no lanzar campañas sin ella |
 | Imágenes Docker | Entorno con Docker | Archivos escritos pero no construidos |

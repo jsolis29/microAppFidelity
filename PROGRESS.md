@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-27 · Rama: `feature/cedula-sellar-en-caja`
+Última actualización: 2026-12-30 · Rama: `feature/correo-resend`
 
 ## Funcionalidades terminadas
 
@@ -448,7 +448,7 @@ navegación y responsive se revisó y está correcto).
   `aws amplifygen3 deploy --app selloclub`.
 - Antes del primer cliente real: red privada con grupo de seguridad propio (hoy comparte el de `preview`) y respaldos de más
   de 1 día (el plan gratuito de AWS no lo permite).
-- SES verificó `miclubcr.com` (us-east-2); sigue en modo de prueba hasta pedir acceso a producción.
+- SES verificó `miclubcr.com` (us-east-2), pero AWS negó dos veces el acceso a producción: se cambia a Resend (ver "Correo con Resend").
 - Pendiente fuera del código: el nombre guardado en Ajustes de la plataforma en `preview` y su `EMAIL_FROM`.
 
 ## Citas recurrentes (2026-12-25, rama `feature/citas-recurrentes`)
@@ -511,6 +511,14 @@ Tercer y último PR. La pantalla **Escanear** (`/panel/[slug]/escanear`) ahora o
 
 **Con esto queda completa la identificación del cliente por cédula** (QR, agenda pública, alta en persona y caja).
 
+## Correo con Resend (2026-12-30, rama `feature/correo-resend`)
+
+- AWS negó dos veces sacar SES del modo de prueba, así que el proveedor pasa a ser Resend. El envío sigue siendo SMTP
+  genérico: solo cambian `SMTP_URL` y el DNS (docs/DEPLOYMENT.md §2a).
+- El envío tiene límites de espera (10 s para conectar, 20 s de inactividad) para no dejar colgada la petición del usuario.
+- **Pendiente**: crear la cuenta, verificar el dominio, cargar los secretos y probar con correos reales en `preview` y
+  producción. Aún no se ha enviado ningún correo por Resend.
+
 ## Bloqueos (externos)
 
 | Bloqueo | Necesita | Estado mientras tanto |
@@ -518,7 +526,7 @@ Tercer y último PR. La pantalla **Escanear** (`/panel/[slug]/escanear`) ahora o
 | Apple Wallet real | Pass Type ID, certificado y clave, WWDR, Team ID, dominio HTTPS | Botón oculto; código probado con certificados autofirmados |
 | Google Wallet real | Issuer ID, cuenta de servicio, acceso de publicación | Botón oculto; API simulada en pruebas |
 | Tipo de push APNs | Prueba con un iPhone real | Se envía `apns-push-type: background`; verificar |
-| Correo en producción | Proveedor SMTP | Obligatorio en producción; en desarrollo se usa `.data/dev-mail` |
+| Correo en producción | Cuenta de Resend, dominio verificado y `SMTP_URL` por entorno | SES en modo de prueba: solo llega a direcciones verificadas |
 | Textos legales | Revisión legal | `/legal/*` son borradores |
 | Texto de consentimiento WhatsApp (Ley 8968) | Revisión legal | Versión `wa-2026-12-v2` sin revisar; no lanzar campañas sin ella |
 | Imágenes Docker | Entorno con Docker | Archivos escritos pero no construidos |

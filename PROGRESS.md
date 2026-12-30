@@ -1,6 +1,6 @@
 # MiClubCR — Progreso
 
-Última actualización: 2026-12-30 · Rama: `docs/correo-resend-produccion`
+Última actualización: 2026-12-30 · Rama: `fix/rendimiento-reportes`
 
 ## Funcionalidades terminadas
 
@@ -521,6 +521,17 @@ Tercer y último PR. La pantalla **Escanear** (`/panel/[slug]/escanear`) ahora o
   recuperación de contraseña en producción.
 - A vigilar: el plan gratuito permite 100 correos al día, sumando `preview` y producción.
 - Pendiente: quitar los registros DNS de SES cuando Resend lleve unos días estable.
+
+## Rendimiento del inicio del panel y Reportes (2026-12-30, rama `fix/rendimiento-reportes`)
+
+- La serie de sellos y canjes releía todos los sellos del negocio por cada día del gráfico. Ahora cada tabla se lee y se
+  agrupa una vez (`activitySeriesSql` en `reports/service.ts`); los números no cambian.
+- Medido en local con 10.000 clientes y 120.000 sellos en un negocio: inicio de 7,2 s a 0,34 s; reportes de 30 días de
+  6,8 s a 0,17 s; los de 90 y 365 días pasaban el límite de 10 s y fallaban, ahora 0,31 s y 0,88 s.
+- `tests/integration/reports.test.ts` compara cada periodo con el conteo directo (también con cambio de hora) y revisa el
+  plan de la consulta para que no vuelva la subconsulta por periodo.
+- Pendiente: precargar solo el juego `latin` de las tipografías, caché de los ajustes en la portada e índices para el
+  orden por fecha de clientes y tarjetas.
 
 ## Bloqueos (externos)
 
